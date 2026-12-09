@@ -189,7 +189,7 @@ corr(u_i, Xb) = 1.0000                          Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |         10   
      sigma_e |          0   
-         rho |          1   (fraction of variance due to u_i)
+         rho |          1   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
 
 === Error: i.var on string variable ===

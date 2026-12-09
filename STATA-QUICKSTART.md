@@ -46,11 +46,11 @@ corr(u_i, Xb) = -0.2222                         Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
  ggxwdg_ngdp |  -.0187255   .00242508   -7.72 0.000    -.0234795   -.0139714
 -------------+----------------------------------------------------------------
-     sigma_u |    1.68721
-     sigma_e |    5.63526
-         rho |   .0822668   (fraction of variance due to u_i)
+     sigma_u |    1.68721   
+     sigma_e |    5.63526   
+         rho |   .0822668   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
-F test that all u_i=0:  F(192, 5647) =       3.68      Prob > F = 0.0000
+Test that the panel effects are jointly zero:  F(192, 5647) = 3.68,  p = 0.0000
 ```
 
 Add `scatter pcpipch lur if year==2024` and a publication-grade vector
@@ -133,21 +133,22 @@ hausman
 ```
 
 ```
-                ---- Coefficients ----
-             |      (b)          (B)            (b-B)     sqrt(diag(V_b-V_B))
-             |      fe           re          Difference     S.E.
+Hausman specification test: fixed effects against random effects
+
+             |         fe            re         fe - re       s.e. of
+             |   (within)         (GLS)      difference    difference
 -------------+----------------------------------------------------------------
        value |    .110124       .109785      .000338967     .00549325
      capital |    .310065       .308146       .00191976     .00247942
 ------------------------------------------------------------------------------
-                  b = consistent under H0 and Ha;     obtained from xtreg, fe
-                  B = inconsistent under Ha, efficient under H0; obtained from xtreg, re
+fe stays consistent when the panel effects are correlated with the regressors.
+re is efficient when they are not, and inconsistent when they are.
 
-Test: Ho:  difference in coefficients not systematic
+Null hypothesis: fe and re differ only by sampling error (re is adequate).
 
-              chi2(2) = (b-B)'[(V_b-V_B)^(-1)](b-B)
-                       =     2.07
-            Prob > chi2 =   0.3551
+    chi2(2) = d' [V_fe - V_re]^(-1) d,   d = fe - re
+            =     2.07
+    p-value =   0.3551
 ```
 
 Those are the textbook Grunfeld numbers, to the digit.  `longley`

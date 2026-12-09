@@ -243,8 +243,8 @@ int do_areg(Cmd *c)
     if(!c->quiet){
         printf("Linear regression, absorbing indicators        Number of obs   = %8ld\n", n);
         printf("Absorbed variable: %s                          Categories      = %8d\n", ab, G);
-        printf("%s\n", clustered ? "(Std. err. adjusted for clusters)"
-                     : robust ? "(Robust standard errors)" : "");
+        printf("%s\n", clustered ? "(cluster-robust standard errors)"
+                     : robust ? "(heteroskedasticity-robust standard errors)" : "");
         p2_table(c->f->vars[yi].name, names, b, V, K, (int)dfr, 1);
         printf("Note: coefficients identical to including %d group indicators; df = N - K - G.\n", G);
     }
@@ -399,7 +399,7 @@ int do_xtivreg(Cmd *c)
         printf("Group variable: %s                             Number of groups= %8d\n",
                c->f->vars[pi].name, Ng);
         p2_table(c->f->vars[yi].name, names, b, V, K, (int)dfr, 1);
-        printf("Instrumented: %s...   Instruments: within-demeaned exog + excluded\n",
+        printf("Endogenous: %s...   Instruments: within-demeaned exogenous regressors plus the excluded ones\n",
                c->f->vars[endo[0]].name);
     }
     p2_post(c, "xtivreg", c->f->vars[yi].name, names, b, V, K, n, (int)dfr, used, Nfull);
@@ -700,7 +700,7 @@ int do_xtabond(Cmd *c)
         if(twostep && !robust)
             printf("Note: two-step SEs without Windmeijer correction (staged) are downward biased.\n");
         p2_table(c->f->vars[yi].name, names, b, V, K, (int)(nrow-K), 0);
-        printf("Sargan test of overidentifying restrictions: chi2(%d) = %.4f   Prob > chi2 = %.4f\n",
+        printf("Sargan overidentification test: chi2(%d) = %.4f,  p = %.4f\n",
                jdf, sargan, jdf > 0 ? 1.0 - gsl_cdf_chisq_P(sargan, jdf) : 1.0);
     }
     p2_post(c, "xtabond", c->f->vars[yi].name, names, b, V, K, nrow,

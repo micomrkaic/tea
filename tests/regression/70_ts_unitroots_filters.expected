@@ -19,7 +19,7 @@ Constant only                              Number of lags =         0
 ------------------------------------------------------------------------------
  Z(t)             -1.816          -3.477         -2.882         -2.578
 ------------------------------------------------------------------------------
-MacKinnon approximate p-value for Z(t) = 0.3548
+Approximate p-value for Z(t) = 0.3548  (interpolated between the MacKinnon critical values)
 
 Augmented Dickey-Fuller test for unit root
 Variable: lp                              Number of obs  =       139
@@ -30,7 +30,7 @@ Constant and trend                         Number of lags =         4
 ------------------------------------------------------------------------------
  Z(t)             -5.664          -4.025         -3.443         -3.146
 ------------------------------------------------------------------------------
-MacKinnon approximate p-value for Z(t) = 0.0000
+Approximate p-value for Z(t) = 0.0000  (interpolated between the MacKinnon critical values)
 
 Augmented Dickey-Fuller test for unit root
 Variable: D.lp                            Number of obs  =       138
@@ -41,7 +41,7 @@ Constant only                              Number of lags =         4
 ------------------------------------------------------------------------------
  Z(t)             -6.976          -3.479         -2.883         -2.578
 ------------------------------------------------------------------------------
-MacKinnon approximate p-value for Z(t) = 0.0000
+Approximate p-value for Z(t) = 0.0000  (interpolated between the MacKinnon critical values)
 
 Augmented Dickey-Fuller test for unit root
 Variable: lp                              Number of obs  =       142
@@ -50,9 +50,9 @@ Constant only                              Number of lags =         1
                   Test         1% critical    5% critical   10% critical
                  statistic         value          value          value
 ------------------------------------------------------------------------------
- Z(t)             -2.018          (Z(t) has t(139) distribution under drift)
+ Z(t)             -2.018          (with drift, Z(t) is referred to a t(139) distribution)
 ------------------------------------------------------------------------------
-p-value (one-sided) = 0.0227
+One-sided p-value: 0.0227
 
 Phillips-Perron test for unit root
 Variable: lp                              Number of obs  =       143
@@ -64,7 +64,7 @@ Constant only                              Newey-West lags =        4
  Z(rho)           -5.160
  Z(t)             -1.808          -3.477         -2.882         -2.578
 ------------------------------------------------------------------------------
-MacKinnon approximate p-value for Z(t) = 0.3586
+Approximate p-value for Z(t) = 0.3586  (interpolated between the MacKinnon critical values)
 
 Phillips-Perron test for unit root
 Variable: lp                              Number of obs  =       143
@@ -76,7 +76,7 @@ Constant and trend                         Newey-West lags =        4
  Z(rho)          -47.932
  Z(t)             -5.150          -4.024         -3.442         -3.145
 ------------------------------------------------------------------------------
-MacKinnon approximate p-value for Z(t) = 0.0001
+Approximate p-value for Z(t) = 0.0001  (interpolated between the MacKinnon critical values)
 (hp filter: lambda = 129600, 144 obs)
 (bk filter: periods 6-32, K = 12, 144 obs)
 (hamilton filter: h = 2, p = 1, 142 obs)

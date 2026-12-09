@@ -137,6 +137,6 @@ const char *vce_se_header(const VceSpec *s){
     return s->kind == VCE_DEFAULT ? "Std. err." : "Robust\nstd. err.";
 }
 void vce_print_cluster_note(const char *cluster_var, long G){
-    printf("                                          (Std. err. adjusted for %ld clusters in %s)\n",
-           G, cluster_var);
+    printf("                              (standard errors clustered on %s: %ld clusters)\n",
+           cluster_var, G);
 }

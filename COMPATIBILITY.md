@@ -149,7 +149,7 @@ Documented graphics deviations from Stata:
 
 ## Time-series inference tier (v1.6.35)
 
-- Unit-root p-values ("MacKinnon approximate p-value") are computed by
+- Unit-root p-values (printed as "Approximate p-value for Z(t)") are computed by
   probit-space interpolation through the finite-sample 1/5/10%
   MacKinnon (2010) response-surface quantiles, not the MacKinnon
   (1994) p-value regressions Stata uses.  Test statistics and the
@@ -493,3 +493,39 @@ Documented graphics deviations from Stata:
   the browser bundle, and an IMF source line for the bundled WEO data in
   data/SOURCES.md; both are installed by `make install` and served
   beside the browser bundle.
+
+## Output notes in tea's own words (v1.6.62)
+
+The explanatory text that estimation and test commands print around
+their tables is rewritten.  Table structure, column heads, statistic
+labels and every number are unchanged; only sentences and annotations
+moved.  Anything that parses tea's output by matching these lines needs
+updating.
+
+- `xtreg`: the note beside `rho` now says what it measures (the share
+  of variance from the panel effects), and the closing line reads "Test
+  that the panel effects are jointly zero: F(.., ..) = .., p = ..".
+- `hausman`: new title line; columns are headed `fe`, `re`, `fe - re`
+  and the standard error of the difference; the footer says in plain
+  words when each estimator is consistent, states the null hypothesis,
+  and gives the statistic as d'[V_fe - V_re]^(-1)d with its p-value.
+- `ttest` (all four forms): the footer gives the definition of the
+  tested quantity, the null hypothesis with t and its degrees of
+  freedom, and one line of p-values, one per alternative.
+- `margins`: the header names the standard-error method and covariance
+  in words, the quantity the effect is on, and whether the derivative is
+  averaged over the sample or evaluated at the sample means.
+- `ivregress`: the footer lists "Endogenous regressors" and
+  "Instruments used".
+- Cluster note, everywhere: "(standard errors clustered on VAR: G
+  clusters)".
+- `dfuller`, `pperron`: the p-value line now says how it is obtained
+  (interpolated between the MacKinnon critical values), which is what
+  the code has always done; the drift variant says which t distribution
+  Z(t) is referred to.
+- `areg`, `xtivreg`, `xtabond`: the standard-error and instrument notes
+  and the Sargan line are reworded.
+
+Eleven goldens were re-blessed (29-33, 35, 37, 39, 41, 69, 70).  The
+diff was checked line by line: no digit of any estimate, standard error,
+statistic or p-value changed.

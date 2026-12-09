@@ -20,9 +20,9 @@ number of observations set to 100
 ------------------------------------------------------------------------------
 
 Marginal effects                                Number of obs   =      100
-Model VCE: OIM
-Expression: E(y)
-dy/dx w.r.t.: * (average)
+Standard errors: delta method, observed-information covariance
+Effect on: E(y)
+With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
              |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
@@ -38,9 +38,9 @@ number of observations set to 500
 (500 real changes made)
 
 Marginal effects                                Number of obs   =      500
-Model VCE: OIM
-Expression: Pr(y)
-dy/dx w.r.t.: * (average)
+Standard errors: delta method, observed-information covariance
+Effect on: Pr(y)
+With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
              |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
@@ -52,9 +52,9 @@ dy/dx w.r.t.: * (average)
 === Margins after logit: MEM (atmeans) ===
 
 Marginal effects                                Number of obs   =      500
-Model VCE: OIM
-Expression: Pr(y)
-dy/dx w.r.t.: * (at means)
+Standard errors: delta method, observed-information covariance
+Effect on: Pr(y)
+With respect to: * (evaluated at the sample means)
 
 ------------------------------------------------------------------------------
              |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
@@ -66,9 +66,9 @@ dy/dx w.r.t.: * (at means)
 === Margins after probit (should be very close to logit AME above) ===
 
 Marginal effects                                Number of obs   =      500
-Model VCE: OIM
-Expression: Pr(y)
-dy/dx w.r.t.: * (average)
+Standard errors: delta method, observed-information covariance
+Effect on: Pr(y)
+With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
              |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
@@ -80,9 +80,9 @@ dy/dx w.r.t.: * (average)
 === dydx(x1) only ===
 
 Marginal effects                                Number of obs   =      500
-Model VCE: OIM
-Expression: Pr(y)
-dy/dx w.r.t.: x1 (average)
+Standard errors: delta method, observed-information covariance
+Effect on: Pr(y)
+With respect to: x1 (averaged over the sample)
 
 ------------------------------------------------------------------------------
              |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
@@ -102,9 +102,9 @@ panel variable: p
          delta: 1 unit
 
 Marginal effects                                Number of obs   =       48
-Model VCE: OIM
-Expression: Pr(y)
-dy/dx w.r.t.: * (average)
+Standard errors: delta method, observed-information covariance
+Effect on: Pr(y)
+With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
              |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]

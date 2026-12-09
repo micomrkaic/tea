@@ -400,7 +400,7 @@ static void print_regress_table(const Estimates *e){
         printf("                                                    %-15s =  %9.4f\n","Prob > F",e->F_p);
         printf("                                                    %-15s =  %9.4f\n","R-squared",e->r2);
         printf("                                                    Root MSE        =   %8.4g\n",e->rmse);
-        if(e->se_kind==SE_CLUSTER) printf("                                          (Std. err. adjusted for %ld clusters in %s)\n",e->n_clusters,e->cluster_var);
+        if(e->se_kind==SE_CLUSTER) printf("                              (standard errors clustered on %s: %ld clusters)\n",e->cluster_var,e->n_clusters);
         printf("\n");
     }
     /* coefficient table */
@@ -2182,7 +2182,7 @@ int do_xtreg(Cmd *c)
         printf("-------------+----------------------------------------------------------------\n");
         printf("%12s | %10s   %s\n", "sigma_u", gfit(sigma_u,9), "");
         printf("%12s | %10s   %s\n", "sigma_e", gfit(sigma_e,9), "");
-        printf("%12s | %10s   (fraction of variance due to u_i)\n", "rho", gfit(rho,9));
+        printf("%12s | %10s   (share of variance from the panel effects u_i)\n", "rho", gfit(rho,9));
         if(mode_re){
             if(T_min == T_max){
                 printf("%12s | %10s   (quasi-demeaning factor)\n", "theta", gfit(theta_avg,9));
@@ -2193,11 +2193,11 @@ int do_xtreg(Cmd *c)
         }
         printf("------------------------------------------------------------------------------\n");
         if(!mode_re && F_u > 0){
-            printf("F test that all u_i=0:  F(%ld, %ld) = %10.2f      Prob > F = %.4f\n",
+            printf("Test that the panel effects are jointly zero:  F(%ld, %ld) = %.2f,  p = %.4f\n",
                    G-1, (long)df_r_out, F_u, F_u_p);
         }
         if(se_kind == SE_CLUSTER){
-            printf("(Std. err. adjusted for %ld clusters in %s)\n", n_cluster_groups, clvar);
+            printf("(standard errors clustered on %s: %ld clusters)\n", clvar, n_cluster_groups);
         }
     }
 
@@ -2371,11 +2371,12 @@ int do_hausman(Cmd *c)
     /* p-value: upper-tail chi-square. */
     double pval = tea_pval_chi2(H, (double)nc);
 
-    /* Print Stata-style table. */
+    /* Coefficient comparison table (tea's own layout and wording). */
     printf("\n");
-    printf("                ---- Coefficients ----\n");
-    printf("             |      (b)          (B)            (b-B)     sqrt(diag(V_b-V_B))\n");
-    printf("             |      fe           re          Difference     S.E.\n");
+    printf("Hausman specification test: fixed effects against random effects\n");
+    printf("\n");
+    printf("%12s | %10s    %10s    %12s    %10s\n", "", "fe", "re", "fe - re", "s.e. of");
+    printf("%12s | %10s    %10s    %12s    %10s\n", "", "(within)", "(GLS)", "difference", "difference");
     printf("-------------+----------------------------------------------------------------\n");
     for(int i=0; i<nc; i++){
         double vd = dV[(size_t)i*nc + i];
@@ -2383,16 +2384,16 @@ int do_hausman(Cmd *c)
         printf("%12s | %10s    %10s    %12s    %10s%s\n", fe->xnames[fe_map[i]], gfit(fe->b[fe_map[i]],9), gfit(re->b[re_map[i]],9), gfit(db[i],11), gfit(sd,9), vd < 0 ? "  (V_b-V_B not PSD)" : "");
     }
     printf("------------------------------------------------------------------------------\n");
-    printf("                  b = consistent under H0 and Ha;     obtained from xtreg, fe\n");
-    printf("                  B = inconsistent under Ha, efficient under H0; obtained from xtreg, re\n");
+    printf("fe stays consistent when the panel effects are correlated with the regressors.\n");
+    printf("re is efficient when they are not, and inconsistent when they are.\n");
     printf("\n");
-    printf("Test: Ho:  difference in coefficients not systematic\n");
+    printf("Null hypothesis: fe and re differ only by sampling error (re is adequate).\n");
     printf("\n");
-    printf("              chi2(%d) = (b-B)'[(V_b-V_B)^(-1)](b-B)\n", nc);
-    printf("                       = %8.2f%s\n", H, negative ? "  (sign flipped; V difference not PSD)" : "");
-    printf("            Prob > chi2 = %8.4f\n", pval);
+    printf("    chi2(%d) = d' [V_fe - V_re]^(-1) d,   d = fe - re\n", nc);
+    printf("            = %8.2f%s\n", H, negative ? "  (sign flipped: V_fe - V_re is not positive semidefinite)" : "");
+    printf("    p-value = %8.4f\n", pval);
     if(used_pseudo){
-        printf("            (V_b-V_B is not positive definite; used pseudoinverse)\n");
+        printf("    (V_fe - V_re is not positive definite; a pseudoinverse was used)\n");
     }
     printf("\n");
 
@@ -2671,7 +2672,7 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
         }
         printf("------------------------------------------------------------------------------\n");
         if(se_kind == SE_CLUSTER){
-            printf("(Std. err. adjusted for %ld clusters in %s)\n", n_cluster_groups, clvar);
+            printf("(standard errors clustered on %s: %ld clusters)\n", clvar, n_cluster_groups);
         }
     }
 
@@ -2937,15 +2938,15 @@ int do_margins(Cmd *c)
     /* Print Stata-style margins table. */
     if(!c->quiet){
         printf("\n");
-        const char *kind_lbl = atmeans ? "at means" : "average";
+        const char *kind_lbl = atmeans ? "evaluated at the sample means" : "averaged over the sample";
         const char *outcome_lbl =
             (!strcmp(e->cmd,"logit") || !strcmp(e->cmd,"probit")) ? "Pr(y)" :
             "E(y)";
         printf("Marginal effects                                Number of obs   = %8ld\n", N_used);
-        printf("Model VCE: %s\n", e->se_kind==SE_ROBUST?"Robust":
-                                   e->se_kind==SE_CLUSTER?"Cluster":"OIM");
-        printf("Expression: %s\n", outcome_lbl);
-        printf("dy/dx w.r.t.: %s (%s)\n", dydx_spec, kind_lbl);
+        printf("Standard errors: delta method, %s covariance\n", e->se_kind==SE_ROBUST?"robust":
+                                   e->se_kind==SE_CLUSTER?"cluster-robust":"observed-information");
+        printf("Effect on: %s\n", outcome_lbl);
+        printf("With respect to: %s (%s)\n", dydx_spec, kind_lbl);
         printf("\n");
         printf("------------------------------------------------------------------------------\n");
         printf("             |     dy/dx     Std. err.    z    P>|z|     [95%% conf. interval]\n");
@@ -3451,10 +3452,10 @@ int do_ivregress(Cmd *c)
             printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", D.xnames[k], gfit(b[k],9), gfit(se,9), z, pv, gfit(lo,9), gfit(hi,9));
         }
         printf("------------------------------------------------------------------------------\n");
-        printf("Instrumented: ");
+        printf("Endogenous regressors: ");
         for(int k = 0; k < n_en; k++) printf("%s ", c->f->vars[eni[k]].name);
         printf("\n");
-        printf("Instruments:  ");
+        printf("Instruments used:      ");
         for(int k = 0; k < n_ex; k++) printf("%s ", c->f->vars[exi[k]].name);
         for(int k = 0; k < n_z;  k++) printf("%s ", c->f->vars[zi[k]].name);
         if(!noconst) printf("_cons ");
@@ -3467,7 +3468,7 @@ int do_ivregress(Cmd *c)
                    min_fstat < 10 ? "   ← below conventional 10 threshold" : "");
         }
         if(se_kind == SE_CLUSTER)
-            printf("(Std. err. adjusted for %ld clusters in %s)\n", n_cluster_groups, clvar);
+            printf("(standard errors clustered on %s: %ld clusters)\n", clvar, n_cluster_groups);
     }
 
     /* r() macros + _b[]/_se[] */

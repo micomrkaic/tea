@@ -77,7 +77,7 @@ Full suite run inside the module (`web/run_wasm_tests.cjs`, node):
 ## Two findings for the author (v1.1 candidates, decisions yours)
 1. **Zero-noise-sensitive output.**  Where a variance/SE is mathematically 0,
    display flips qualitatively with BLAS backend (SE 0 → t 0.00, p 1.000 vs
-   SE 1e-16 → t 1e16, p 0.000; xtreg's "F test that all u_i=0" line appears
+   SE 1e-16 → t 1e16, p 0.000; xtreg's joint test of the panel effects appears
    or vanishes).  A relative snap-to-zero tolerance in the display layer
    (e.g. RSS < 1e-12·TSS ⇒ 0) would make output backend-independent.
    Alternatively, regenerate the affected test fixtures with noise added so

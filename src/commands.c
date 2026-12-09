@@ -4370,16 +4370,20 @@ static void ttest_row(const char *lab, long n, double mean, double sd){
     printf("%8.8s |%9ld  %10.6g  %10.6g  %10.6g  %10.6g  %10.6g\n",
            lab, n, mean, se, sd, mean - tcrit*se, mean + tcrit*se);
 }
-static void ttest_tail(const char *what, double t, double df){
-    printf("    diff = %s%*st = %9.4f\n", what,
-           (int)(51 - strlen(what) > 0 ? 51 - strlen(what) : 1), "", t);
-    printf("H0: diff = 0                     Degrees of freedom = %12.4g\n", df);
+/* Footer shared by every ttest variant: what is being tested, the
+ * statistic, and the p-value under each of the three alternatives.
+ * `param` is "diff" or "mean"; `defn` says how it is computed; `null`
+ * is the hypothesised value as text. */
+static void ttest_tail(const char *param, const char *defn, const char *null,
+                       double t, double df){
     double p_lt = gsl_cdf_tdist_P(t, df);
     double p_gt = 1.0 - p_lt;
     double p_2  = 2.0 * (t < 0 ? p_lt : p_gt);
-    printf("\n    Ha: diff < 0                 Ha: diff != 0                 Ha: diff > 0\n");
-    printf(" Pr(T < t) = %6.4f         Pr(|T| > |t|) = %6.4f          Pr(T > t) = %6.4f\n",
-           p_lt, p_2, p_gt);
+    printf("%s = %s\n", param, defn);
+    printf("Null hypothesis: %s = %s        t = %.4f,  df = %.4g\n", param, null, t, df);
+    printf("p-value against each alternative:\n");
+    printf("    %s < %s: %6.4f        %s != %s: %6.4f        %s > %s: %6.4f\n",
+           param, null, p_lt, param, null, p_2, param, null, p_gt);
 }
 static int do_ttest(Cmd *c){
     /* parse "a == b" | "a == #" | "a" (+by) from varlist/args */
@@ -4464,7 +4468,7 @@ static int do_ttest(Cmd *c){
                "diff","",diff,sed,"",diff-tcrit*sed,diff+tcrit*sed);
         printf("------------------------------------------------------------------------------\n");
         char what[160]; snprintf(what,sizeof what,"mean(%s) - mean(%s)",l1,l2);
-        ttest_tail(what, diff/sed, df);
+        ttest_tail("diff", what, "0", diff/sed, df);
     } else if(rhs[0] && var_find(c->f,rhs) >= 0){
         /* paired */
         int wi = var_find(c->f, rhs);
@@ -4491,7 +4495,7 @@ static int do_ttest(Cmd *c){
         ttest_row("diff",n,md,sqrt(vd));
         printf("------------------------------------------------------------------------------\n");
         char what[160]; snprintf(what,sizeof what,"mean(%s - %s)",lhs,rhs);
-        ttest_tail(what, md/(sqrt(vd)/sqrt((double)n)), (double)(n-1));
+        ttest_tail("diff", what, "0", md/(sqrt(vd)/sqrt((double)n)), (double)(n-1));
     } else if(rhs[0]){
         /* one-sample against a constant */
         char *endp=NULL; double mu=strtod(rhs,&endp);
@@ -4511,15 +4515,11 @@ static int do_ttest(Cmd *c){
         printf("---------+--------------------------------------------------------------------\n");
         ttest_row(lhs,n,m,sqrt(v));
         printf("------------------------------------------------------------------------------\n");
-        printf("    mean = mean(%s)%*st = %9.4f\n", lhs,
-               (int)(44-strlen(lhs)>0?44-strlen(lhs):1),"",
-               (m-mu)/(sqrt(v)/sqrt((double)n)));
-        printf("H0: mean = %-10g       Degrees of freedom = %12ld\n", mu, n-1);
         double t=(m-mu)/(sqrt(v)/sqrt((double)n)), df=(double)(n-1);
-        double p_lt=gsl_cdf_tdist_P(t,df), p_gt=1.0-p_lt, p_2=2.0*(t<0?p_lt:p_gt);
-        printf("\n    Ha: mean < %-8g         Ha: mean != %-8g          Ha: mean > %-8g\n",mu,mu,mu);
-        printf(" Pr(T < t) = %6.4f         Pr(|T| > |t|) = %6.4f          Pr(T > t) = %6.4f\n",
-               p_lt,p_2,p_gt);
+        char what[160], nullv[40];
+        snprintf(what,sizeof what,"mean(%s)",lhs);
+        snprintf(nullv,sizeof nullv,"%g",mu);
+        ttest_tail("mean", what, nullv, t, df);
     } else {
         tea_err("ttest: syntax is  ttest var == #  |  ttest var1 == var2  |  ttest var, by(group)\n");
         rc = 198;
