@@ -42,9 +42,9 @@ of the Penn World Table", AER 105(10).  Sample of PWT 10.0 via R package
 Growth-accounting and cross-country panel practice.
 Status: PWT is CC BY 4.0 — redistribution permitted with attribution.
 
-## weo  (10168 obs: 197 economies + 13 aggregates x 1980-2031, 145 indicators)
-International Monetary Fund, World Economic Outlook Database, April 2026
-vintage (published 2026-04-14; snapshot of the public database, not live
+## weo  (10174 obs: 197 economies + 13 aggregates x 1980-2031, 145 indicators)
+International Monetary Fund, World Economic Outlook Database, October 2026
+vintage (snapshot of the public database, not live
 updates).  Downloaded from the IMF data portal ("entire dataset" export)
 and reshaped to a long panel: `country iso year aggregate` plus one
 variable per WEO subject code, lowercased (`ngdp_rpch` = real GDP growth,
@@ -52,7 +52,7 @@ variable per WEO subject code, lowercased (`ngdp_rpch` = real GDP growth,
 table is in data/weo_codes.txt.  `aggregate==1` marks World/regional
 groups (G7, Euro Area, ...): use `keep if aggregate==0` for country
 panels.  Years past the publication date are WEO projections.
-Citation: IMF, World Economic Outlook Database, April 2026.
+Citation: IMF, World Economic Outlook Database, October 2026.
 Status: public IMF database; use with attribution.  To refresh to a newer
 vintage: download the portal export, run tools/curate_weo.py FILE, rerun
 tools/gen_sysdata.py, update this entry.

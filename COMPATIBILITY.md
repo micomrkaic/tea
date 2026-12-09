@@ -465,3 +465,16 @@ Documented graphics deviations from Stata:
   in a terminal.  New pty gate (tests/embed/complete_pty_test.py, in
   make gate) presses TAB in command position, after `help`, and on
   variable names; it crashes the v1.6.58 binary and passes the fix.
+
+## WEO vintage refresh (v1.6.60)
+
+- Bundled `sysuse weo` refreshed from the April 2026 to the October
+  2026 WEO database (data portal export, tools/curate_weo.py, same
+  schema: 197 economies + 13 aggregates x 1980-2031, 145 indicators;
+  10174 obs, was 10168).  History is unchanged; 2024 actuals and
+  projections are revised, so goldens 41/65/71 were re-blessed (71's
+  VAR runs into the revised years; 70's unit-root sample is historical
+  and did not move).
+- The TS pin scripts draw weo_usa from the bundled weo via
+  tools/make_pin_data.do, so Stata pins taken from now on are against
+  the October 2026 vintage; no pins had been recorded against April.

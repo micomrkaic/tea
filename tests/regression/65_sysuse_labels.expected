@@ -59,10 +59,10 @@ year             double   %9.0g      Year
 month            double   %9.0g      Month (1-12)
 passengers       double   %9.0g      International airline passengers (thousands)
 -------------------------------------------------------------
-(weo: 10168 obs loaded — IMF World Economic Outlook, April 2026: 197 countries + 13 aggregates, 145 indicators)
+(weo: 10174 obs loaded — IMF World Economic Outlook, October 2026: 197 countries + 13 aggregates, 145 indicators)
 
 Contains data
-  obs: 10168
+  obs: 10174
  vars: 7 (filtered)
 -------------------------------------------------------------
 variable         type     format     label
