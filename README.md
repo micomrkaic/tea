@@ -8,9 +8,10 @@
 
 *Data prep, brewed cleanly.*
 
-A small C17 program for the data-prep phase economists use Stata for: import,
-clean, define variables, prepare for econometrics. Interactive REPL plus batch
-do-files for repeatability. Deliberately *not* pandas — the syntax is close to
+A small C17 program for the slice of Stata applied economists use daily:
+import, clean, define variables, reshape and merge — then estimate, with the
+standard cross-section, panel and time-series estimators, and plot.
+Interactive REPL plus batch do-files for repeatability. Deliberately *not* pandas — the syntax is close to
 Stata's and the semantics are faithful where it matters.
 
 > tea is an independent open-source project.  It is not affiliated with,
@@ -32,7 +33,7 @@ Stata's and the semantics are faithful where it matters.
 | Time-series ops         | `L.x`, `F.x`, `D.x`, `S.x` with `(1/3)` ranges; gap-aware via `tsset` |
 | Factor variables        | `i.var`, `ib<n>.var`, `c.var`, `#` and `##` interactions across estimators |
 
-**Estimators** (all support `if`/`in`/weights, vce(robust|cluster)):
+**Estimators** (`help CMD` gives each one's exact syntax and options):
 
 | Command                 | Notes |
 |-------------------------|-------|
@@ -44,7 +45,18 @@ Stata's and the semantics are faithful where it matters.
 | `logit` / `probit`      | Newton-Raphson MLE on a reusable driver |
 | `poisson`               | Same MLE driver |
 | `ivregress 2sls`        | Two-stage least squares with first-stage F diagnostic |
-| `arima`                 | ARIMA(p,d,q) via conditional likelihood (no Kalman in v1.0) |
+| `areg`                  | OLS with one absorbed fixed effect, `absorb(v)` |
+| `xtabond`               | Arellano-Bond dynamic-panel GMM (`twostep`, `robust`) |
+| `xtivreg, fe`           | Panel IV (within) |
+| `newey`                 | OLS with Newey-West (HAC) standard errors |
+| `arima`                 | ARIMA/ARMAX with `sarima()` seasonal terms; exact ML via the Kalman filter |
+| `var`, `vargranger`, `irf` | Reduced-form VAR, Granger Wald tests, impulse responses |
+| `lpirf`                 | Local-projection impulse responses |
+| `vecrank`               | Johansen trace test |
+| `dfuller`, `pperron`    | Unit-root tests |
+| `ucm`, `sspace`, `dfactor` | Unobserved components, linear state-space models, dynamic factors |
+| `tsfilter`              | HP, Baxter-King and Hamilton filters |
+| `ttest`, `correlate`, `pwcorr` | t tests and correlation matrices |
 
 **Post-estimation**:
 
@@ -56,6 +68,16 @@ Stata's and the semantics are faithful where it matters.
 | `_b[name]`, `_se[name]` | Coefficient and SE macros |
 | `estimates store/restore/dir/drop/table` | Named saved estimates ledger |
 | `estout`                | Publication-ready LaTeX/markdown/plain tables with stars and fit stats |
+| `outreg2`               | Regression-table exporter (tab-separated; opens in Excel) |
+
+**Graphics** (native SVG renderer, no gnuplot or graphics library):
+
+| Command                 | Notes |
+|-------------------------|-------|
+| `scatter`, `line`, `histogram` | Single-series plots with `title()`, `saving()`, `if`/`in` |
+| `twoway`                | Overlays of `scatter`, `line`, `connected`, `lowess` series |
+| `graph box`             | Grouped box plots with `over()` |
+| `graph combine`         | Compose named graphs into one figure |
 
 **Reproducibility & I/O**:
 
@@ -66,20 +88,20 @@ to enforce Stata-only syntax.
 
 ## When to leave tea (escape hatches)
 
-tea is excellent at the data-prep-to-quick-estimate loop and the common
-estimators above.  For more specialized work, escape to:
+tea covers the data-prep-to-estimate loop and the estimators above.  For
+more specialized work, escape to:
 
 | Need                    | Use                                          |
 |-------------------------|----------------------------------------------|
 | GARCH / EGARCH / TGARCH | Python's `arch` package, or R `rugarch`     |
-| Exact-ML ARIMA (Kalman) | R's `arima()` or `forecast::Arima`           |
+| Tobit, quantile, ordered / multinomial models | R, or Python's `statsmodels` |
 | Bayesian inference      | PyMC, Stan (via `rstan`/`cmdstanpy`)         |
 | Mixed-effects models    | R's `lme4`, Python's `statsmodels.MixedLM`   |
 | Survival analysis       | R's `survival`, Python's `lifelines`         |
 | Machine learning        | `scikit-learn`, `xgboost`, `lightgbm`        |
 | Network / graph models  | `networkx`, R's `igraph`                     |
 | Spatial econometrics    | R's `spdep`, Python's `pysal`                |
-| Plotting                | Pipe to `gnuplot`, or `export delimited` and load in Python/R |
+| Plots beyond `twoway` / `graph box` | `export delimited` and plot in Python/R, or pipe to `gnuplot` |
 
 The `shell` command makes the bridge frictionless: write a Python or R
 script that reads your `export delimited` output, and call it from a
@@ -95,17 +117,22 @@ weights, varlists with `*`/`?` and ranges, factor variables, TS ops.
 **Tea-specific differences** (call them out):
 - `m:m` merge is rejected (design choice — it's almost never what you want).
 - `xtreg, be` uses simple OLS on panel means (no T_i weighting variant).
-- `arima` uses conditional likelihood; for exact ML use R's `arima()`.
-- No `.gph` graphs — use `gnuplot` or escape to Python/R for plotting.
+- Graphs are SVG files, not `.gph`.  There is no `graph export`; write a
+  graph to a file with `saving(name.svg)`.
+- Not implemented: `append`, `while`, `program define` / ado-files, `mata`,
+  `svy:`, `mixed`, general `gmm`.  The full list is in `COMPATIBILITY.md`.
 
-## Updating from a release tarball
+## Updating
 
-`./tools/update.sh path/to/tea-vX.Y.Z.tar.gz` extracts a release over
-this repo from anywhere, detects the tarball layout (never creates a
-nested `tea/tea/`), and prints `git status` so you can review what
-changed before committing.  Or by hand: official tarballs contain a
-top-level `tea/`, so `cd` to the repo's *parent* directory and plain
-`tar xzf` lands everything in the right place.
+```
+git pull && make && make test
+```
+
+Releases are tagged `vX.Y.Z` on `master`; the browser editions are
+served from `docs/` on the same branch, so a merged release updates the
+web pages as well.  `tools/update.sh path/to/tea-vX.Y.Z.tar.gz` still
+deploys a release tarball over a checkout (it syncs with `origin`
+first and refuses a diverged tree).
 
 ## Coming from Stata?
 
@@ -220,8 +247,8 @@ produce.
 - A C17 compiler (`gcc` 8+ or `clang` 7+).
 - `libm` (always present).
 - **`libreadline`** — line editing, history, tab completion in the REPL.
-- **`libopenblas`** + **`liblapacke`** — linear algebra for `regress` and
-  later econometric estimators.
+- **`libopenblas`** + **`liblapacke`** — linear algebra for the estimation
+  tier (`tea-decaf` links neither).
 - **`libgsl`** — distributions (t, F, chi²) for p-values and CIs.
 - **`libreadstat`** — Stata `.dta` (and SAS/SPSS) file I/O for `use`/`save`.
   The MIT-licensed C library by Evan Miller, also used under the hood by
@@ -280,9 +307,23 @@ sits on it.
   `if`/`in`/`,options` split, the physical stable multi-key sort, contiguous
   by-group construction, and dispatch.
 - `commands.c` — the command implementations and the dispatch table.
+- `estimates.{h,c}` — the workspace-level `Estimates` struct every
+  estimator fills and every post-estimation command (`test`, `predict`,
+  `lincom`, `margins`, `estout`) reads, without knowing what produced it.
+- `regress.c`, `mle.c`, `panel2.c`, `vce.c`, `arima.c`, `kalman.c`,
+  `sspace.c`, `dfactor.c`, `tsinfer.c` — the estimation tier, compiled out
+  of `tea-decaf`.  `linalg.h` is the thin shim over LAPACKE (native) or
+  reference CLAPACK (WebAssembly).
+- `plot.c`, `graph.c` — the SVG renderer and the `twoway`/`graph` layer.
+- `dta.c`, `xlsx.c` — Stata `.dta` I/O (via readstat) and the native
+  `.xlsx` reader.
+- `sysdata.c` — the bundled datasets, generated by `tools/gen_sysdata.py`.
 - `interp.{h,c}` — macros (`` `local' ``, `$global`, `r()`), `=exp`
   evaluation, control flow (`foreach`/`forvalues`/`if`-`else`/`capture`/
   `quietly`), comment handling (`* // /* */ ///`), and the do-file/REPL driver.
+- `tea_embed.{h,c}` — the neutral embedding API (init, exec, run a
+  do-file, completion, interrupt, frame accessors) that the Qt GUI is
+  built on.
 - `main.c` — entry point.
 
 ## Semantics decisions (locked)
@@ -296,10 +337,11 @@ sits on it.
   invalidate the sort and the panel settings.
 - `by:` is faithful — it errors if the data isn't sorted; `bysort` sorts
   first. `by g (s):` groups by `g` and sorts within by `s`.
-- `reshape` is in-place only (the user must `frame copy` first). `merge`
-  supports 1:1 and m:1 only — m:m is deliberately excluded as a footgun.
+- `reshape` is in-place only (`preserve` or `frame copy` first to keep
+  the original). `merge` supports 1:1, m:1 and 1:m — m:m is deliberately
+  excluded as a footgun.
 - C17, no novelties — toolchain stability over newer-standard ergonomics.
-- **Backend-independent output (v1.1).** The same do-file produces
+- **Backend-independent output.** The same do-file produces
   byte-identical output on every machine, BLAS library, and CPU.  To make
   that true, quantities that are *mathematical zeros* are displayed as
   exactly 0 rather than as floating-point noise, which differs across
@@ -320,74 +362,91 @@ sits on it.
   different backends (gcc + OpenBLAS natively; clang + reference
   CLAPACK/BLAS + musl under WebAssembly) with byte-identical output.
 
-## Implemented in Milestone 1 (verified by tests/demo.do)
+## Data-management details
 
-import/export delimited, use/save (native `TEA1` binary), clear, set obs;
-generate/replace (with type tokens, `by:`, `if`/`in`), egen
-(mean/sum/total/count/min/max/sd/group/rowtotal/rowmean, `by()`),
-drop/keep/rename/order/label/format; describe/list/count/summarize (sets
-`r()`)/tabulate; sort/gsort; tsset/xtset; collapse; frames; the calendar suite
-(`ym yq yh yw mdy` constructors, `%tm %tq %td %tw %th %ty` display formats,
-`dofm`/`mofd`-type converters, `date()` parser); macros and loops; `display`
-with mixed strings and expressions.
-
-The demo exercises and passes the hard cases: the missing-value footgun,
-gap-aware TS operators across panel units, `_n`/`_N` and running `sum()`
-resetting per `by`-group, `replace … if` change counts, and the calendar
-formats.
-
-## Implemented in Milestone 2 (also verified by tests/demo.do)
-
-- `merge 1:1 | m:1 | 1:m keyvars using FILE` with `_merge` (1/2/3), and
-  options `nogenerate`, `generate(name)`, `keep(master match using | 1 2 3)`,
-  `assert(...)`, `keepusing(varlist)`, `update`, `update replace`. `m:m` is
-  rejected by design with an explanatory message. The `using` file may be a
-  native `.tea` or a `.csv`/`.tsv`. Output is the Stata-style match table.
-- `reshape long | wide stub[s], i(idvars) j(jvar)`, in-place (the user must
-  `frame copy` first if they want to keep the original — `frame copy` is a
-  later item). Numeric `j` levels are auto-discovered. Verified lossless on a
-  wide↔long round trip, missing values preserved.
-
-## Implemented in Milestone 3 (also verified by tests/demo.do)
-
+- **Core commands**: import/export delimited, use/save, clear, set obs;
+  generate/replace (with type tokens, `by:`, `if`/`in`), egen
+  (mean/sum/total/count/min/max/sd/median/rank/pctile/group/rowtotal/
+  rowmean, `by()`), drop/keep/rename/order/label/format;
+  describe/list/count/summarize (sets `r()`)/tabulate (one- and
+  two-way)/tabstat/codebook; sort/gsort; tsset/xtset; collapse; frames;
+  `preserve`/`restore`; macros and loops; `display` with mixed strings
+  and expressions.
+- **`merge 1:1 | m:1 | 1:m keyvars using FILE`** with `_merge` (1/2/3),
+  and options `nogenerate`, `generate(name)`, `keep(master match using |
+  1 2 3)`, `assert(...)`, `keepusing(varlist)`, `update`, `update
+  replace`.  `m:m` is rejected by design with an explanatory message.
+  The `using` file may be `.dta`, `.tea`, or `.csv`/`.tsv`.  Output is
+  the Stata-style match table.
+- **`reshape long | wide stub[s], i(idvars) j(jvar) [string]`**,
+  in-place.  Numeric `j` levels are auto-discovered; string `j()` works
+  in both directions.  Lossless on a wide↔long round trip, missing
+  values preserved.
 - **Value labels**: `label define name # "txt" ...`, `label values varlist
   name` (or `.` to clear), `label list`. Labels render in `list`,
   `tabulate`, `export`, and `codebook`.
 - **`recode`**: rules `(1/3 = 1)`, `(7 = .)`, `(missing = 9)`,
   `(nonmissing = 1)`, `(else = .)`; in-place or `, gen(newvar)`.
-- **`codebook [varlist]`**: type, unique-value count, missing count,
-  range and mean (numeric).
 - **Weights**: `[fw=exp]` / `[aw=exp]` / `[pw=exp]` / `[iw=exp]` on
   `summarize`, `count` (fw), `tabulate`, and `collapse`. Frequency weights
   use `Σw` as N with a `Σw−1` variance denominator; analytic/probability
   weights report n and normalize so the weighted variance uses `n−1`.
-- **`t*()` literal-date constructors**: `td(15jan2020)` / `td(2020-01-15)`,
-  `tm(2020m3)`, `tq(2020q4)`, `tw(2020w5)`, `th(2020h1)`, `ty(2020)` — the
-  literal is captured raw by the parser, not parsed as an expression.
-- **`frame copy old new [, replace]`**, **`frame rename old new`**,
-  **`frame put varlist, into(name)`**, leak-free **`frame drop`**. This
-  enables the safe pattern for the in-place-only `reshape`:
-  `frame copy default backup` → `frame change backup` → `reshape …`.
+- **Calendar**: `ym yq yh yw mdy` constructors, `%tm %tq %td %tw %th %ty`
+  display formats, `dofm`/`mofd`-type converters, the `date()` parser,
+  and the `t*()` literal-date constructors `td(15jan2020)` /
+  `td(2020-01-15)`, `tm(2020m3)`, `tq(2020q4)`, `tw(2020w5)`,
+  `th(2020h1)`, `ty(2020)`.
+- **Frames**: `frame copy old new [, replace]`, `frame rename old new`,
+  `frame put varlist, into(name)`, `frame drop`.
+- **Spreadsheets**: `import excel FILE [, sheet(name) cellrange()
+  firstrow]` reads `.xlsx` natively; `import ods` shells out to
+  LibreOffice or `ssconvert`, and errors out cleanly if neither is on
+  `$PATH`.
 
-## Implemented in v1.1 (plots, browser, reproducibility)
+## Shell and do-file details
+
+- **Shell escape**: `! cmd` (start of line) or `shell cmd` runs the command
+  through `$SHELL -c`, returning its exit code in `_rc`.
+- **`assert exp [if]`**: fails loud with `rc=9` if the expression is false
+  for any selected observation.  Aborts do-files; in the REPL it prints
+  and lets you continue.
+- **`#delimit ;`** / **`#delimit cr`**: switch statement terminator between
+  semicolon and newline, so long commands can span lines without `///`.
+- **`log using FILE [, replace append]`** / **`log close`** — writes both
+  each command (with a `. ` prefix) and its output, matching Stata.
+- **`use` and `import` require `, clear`** if data is in memory (rc=4).
+- **Line-annotated errors** in do-file mode: errors print as
+  `line N: ...` and aborts include the line number and `rc`, e.g.
+  `do-file aborted at line 4 (rc=110)`.
+- **Context-aware tab completion** in the REPL: command names at the
+  start of a line and as the argument of `help`; filenames after
+  `using`, `cd`, `save`, `use`, `log using`, and `!`; variable names of
+  the current frame everywhere else.
+- **File-system commands**: `pwd`, `cd [DIR]`, `dir`/`ls [pattern]`,
+  `mkdir DIR`, `rmdir DIR`, `erase`/`rm FILE`, `copy SRC DST [, replace]`.
+
+## Plots, browser, embedding, bundled data
 
 - **SVG plotting, no dependencies**: `scatter`, `line`, `histogram` (`hist`)
   with `[if]`/`[in]`, `title() xtitle() ytitle()`, `saving()`, `bins()`,
-  `freq`, `sort`, `noview`.  A self-contained renderer (`src/plot.c`) writes
-  publication-grade vector SVG — no gnuplot, no graphics library.  In the
-  REPL, plots open in the OS viewer; in do-files they only write files, so
-  batch runs stay deterministic.  Golden-SVG regression test included.
+  `freq`, `sort`, `noview`; `twoway` overlays, `graph box`, and
+  `graph combine` on the same engine.  A self-contained renderer
+  (`src/plot.c`) writes publication-grade vector SVG — no gnuplot, no
+  graphics library.  In the REPL, plots open in the OS viewer; in
+  do-files they only write files, so batch runs stay deterministic.
+  Golden-SVG regression test included.
 - **WebAssembly build** (`make wasm`): tea runs entirely in the browser —
   REPL via xterm.js, `.dta`/`.csv` upload into an in-memory filesystem,
   plots rendered inline, exports downloadable.  Backed by reference
   CLAPACK/BLAS through a thin `linalg.h` shim; readline stubbed out.  The
-  full regression suite runs inside the WASM module (`web/run_wasm_tests.cjs`)
-  and passes 40/40, byte-identical with native.  Static bundle in `web/`
-  deploys directly to GitHub Pages.
-- **Push-mode session API**: the REPL loop is now a state machine
+  full regression suite runs inside the WASM module
+  (`web/run_wasm_tests.cjs`) and must match the native output byte for
+  byte; CI runs it on every push.  The static bundle in `docs/` is what
+  GitHub Pages serves.  Toolchain notes: `WASM_NOTES.md`.
+- **Push-mode session API**: the REPL loop is a state machine
   (`TeaSession` in `interp.h`) fed one line at a time — same semantics
-  (`#delimit ;`, `///`, `{}` blocks), enabling event-driven front-ends and
-  future embeddings.
+  (`#delimit ;`, `///`, `{}` blocks) — which is what the event-driven
+  front-ends sit on.
 - **Backend-independent output**: see "Semantics decisions" above.  The
   suite passes byte-identically under gcc+OpenBLAS and clang+reference-BLAS.
 - **Bundled practice datasets** (`sysuse`): seven serious datasets are
@@ -401,155 +460,19 @@ formats.
   identically in the browser build.  Provenance and citations in
   data/SOURCES.md; regenerate the embedded source with tools/gen_sysdata.py.
 
-## Not yet implemented (later)
+## Not implemented
 
-`pw`/`aw` variance for clustered/survey designs beyond the basic form,
-`reshape` with string `j()`, `encode`/`decode`, `egen` rank/pctile family,
-`tabulate` two-way, and `merge` assertion as a hard error (currently warns).
-The dispatch and qualifier plumbing accommodates these without structural
-change.
+`append`, `while`, `program define` / ado-files, `mata`, `graph export`
+(use `saving()`), survey estimation (`svy:`), `mixed`, general `gmm`,
+`tobit`, `qreg`, `ologit`/`mlogit`, survival analysis (`stset`).
+`merge m:m` is excluded on purpose.  `COMPATIBILITY.md` holds the full
+contract and the differences list.
 
-## Implemented in v0.2 (shell & REPL polish)
+## History
 
-- **`help [cmd]`** — lists all commands or shows one's syntax.  Knows
-  aliases (`l` → `list`, `su` → `summarize`, etc.).
-- **`exit [N] [, clear]`** — leaves with optional exit code; `, clear`
-  drops data first.  Also `quit` as an alias.
-- **`version`** / **`about`** — version, build date, GPL notice,
-  non-affiliation statement.
-- **`pwd`** / **`cd [DIR]`** — current directory; `cd` with no argument
-  goes to `$HOME`.
-- **`log using FILE [, replace append]`** / **`log close`** — tees stdout
-  to a file (implemented with a pipe + tee subprocess, so all output is
-  captured transparently).
-- **GNU readline REPL** — line editing, persistent history, tab completion
-  on command names (start of line) and variable names (elsewhere).
-
-## Implemented in v0.3 (REPL polish, shell, spreadsheets)
-
-- **Shell escape**: `! cmd` (start of line) or `shell cmd` runs the command
-  through `$SHELL -c`, returning its exit code in `_rc`.  This makes a
-  separate "calculator" command unnecessary — `! echo $((2+2))` works,
-  along with `! ls`, `! wc -l file.csv`, etc.
-- **`assert exp [if]`**: fails loud with `rc=9` if the expression is false
-  for any selected observation.  Aborts do-files; in the REPL it prints
-  and lets you continue.
-- **`#delimit ;`** / **`#delimit cr`**: switch statement terminator between
-  semicolon and newline, so long commands can span lines without `///`.
-- **Spreadsheet import**: `import excel using FILE [, sheet(name)]` and
-  `import ods using FILE` — shells out to `ssconvert` (gnumeric) or
-  `libreoffice --headless --convert-to csv`, then loads the resulting
-  CSV.  Errors out cleanly if neither is on `$PATH`.  Note: `sheet()` is
-  honoured by ssconvert; libreoffice exports only the first sheet.
-- **Context-aware tab completion** in the REPL:
-  - command names at the start of a line, and as the argument of `help`;
-  - filenames after `using`, `cd`, `save`, `use`, `log using`, and `!`;
-  - variable names of the current frame everywhere else.
-- **Line-annotated errors** in do-file mode: errors print as
-  `line N: ...` and aborts include the line number and `rc`, making
-  debugging long do-files practical.
-
-## Implemented in v0.4 (econometrics)
-
-- **`regress y x1 x2 ... [if] [in] [weight] [, noconstant robust cluster(var)]`** —
-  OLS via QR (LAPACKE `dgels`), with `dgelsd` + column-pivoting QR fallback
-  to detect and drop collinear regressors, marked `(omitted)` in the table
-  like Stata.  Classical SEs (default), HC1 robust SEs (`, robust`), and
-  CR1 clustered SEs (`, cluster(var)`).  Stata-style coefficient table
-  with t-stats, p-values, and 95% CIs.  Sets `e(N)`, `e(r2)`, `e(r2_a)`,
-  `e(rmse)`, `e(F)`, `e(p)`, `e(df_m)`, `e(df_r)`.
-- **`predict newvar [, xb residuals]`** — fitted values or residuals from
-  the last estimation.  Listwise-deletion-safe: any obs with a missing X
-  gets a missing prediction, matching Stata.
-- **`test v1 v2 ...`** — joint Wald F-test that listed coefficients are
-  zero.  Uses the stored variance, so honours whichever SE option was
-  passed to the original `regress`.
-- **`lincom <linear combo>`** — point estimate and SE of any linear
-  combination of coefficients, e.g. `lincom x1 - x2`, `lincom 0.5*x1`.
-
-### Architecture
-
-Estimators populate a workspace-level `Estimates` struct (in
-`src/estimates.h`).  Postestimation commands (`test`, `predict`, `lincom`)
-consume it without knowing what produced it.  This is the same shape as
-Stata's `e()` macro family, generalized — and it's exactly the hook
-`xtreg` will need next.
-
-### Numerical stack
-
-- **OpenBLAS** (BLAS) + **LAPACKE** (LAPACK C interface) for linear algebra.
-- **GSL** for distributions (t, F, chi²) and inverse-CDFs used in p-values
-  and CIs.
-
-Install on Debian/Ubuntu: `apt install libopenblas-dev liblapacke-dev libgsl-dev`.
-On macOS: `brew install readline openblas lapack gsl && make deps-readstat`.
-
-## Implemented in v0.5.3 (reshape crash hotfix)
-
-Real-data testing surfaced a segfault in `reshape long` when:
-
-- the stub-discovery loop matched variables of **mixed types** at
-  different j-levels (e.g. `z1`, `z2` numeric but `z4`, `z5` loaded as
-  string because the CSV had mixed values like `"jajca"`), or
-- the user passed `i(z*)` so the i() vars overlapped the stub vars.
-
-Both now error cleanly with rc=109 ("type mismatch in stub levels") or
-rc=198 ("variable appears in both i() and stub list").  No more crash.
-
-## Implemented in v0.5.2 (round 2 of real-data fixes)
-
-After a second round of testing against real Stata workflows:
-
-- **`list` column widths** now computed as `max(header, max(cell))` over
-  the selection, so columns containing both `0.0001234` and `1.67e-05`
-  align cleanly.  Matches Stata's behavior.
-- **`?` and arbitrary wildcards** in varlists.  Switched from prefix-only
-  `*` matching to `fnmatch()`, so `list z?`, `describe z*1`, etc. work.
-- **`dir [pattern]`** / **`ls [pattern]`** — list files in current
-  directory with optional wildcard.
-- **`use` and `import` require `, clear`** if data is in memory (rc=4).
-  Match Stata's behavior; prevents accidental data loss.
-- **Math functions**: added `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
-  `atan2`, `sinh`, `cosh`, `tanh`, plus distributions `normal`,
-  `invnormal`, `ttail`, `invttail`, `Ftail`, `chi2tail`, `chi2`.  All
-  Stata-named.
-- **Log captures commands too** — `log using` now writes both the
-  command (with `. ` prefix) and its output, matching Stata.
-- **`reshape long`** parsing of stub specifications fixed.  Previously
-  treating wildcards in the stub spec as literal characters; now strips
-  trailing `*`/`?` to recover the stub.  `reshape long z, i(x) j(tt)`
-  and `reshape long z*, i(x) j(tt)` both work and round-trip via
-  `reshape wide`.
-
-## Implemented in v0.5 (bug-fix release after real-data testing)
-
-After the first round of testing against real Stata workflows on a Mac,
-the following issues were fixed:
-
-- **`log using FILE` no longer hangs the interactive REPL.** Replaced
-  the fork+pipe tee with a direct `tea_printf` mirror; output now goes
-  to stdout and the log file simultaneously without fighting readline.
-- **`local v "GDP_N"` now strips the surrounding double quotes**, so
-  `\`v'` expands to `GDP_N`, not `"GDP_N"`.  This was the root cause of
-  apparent `foreach` failures — locals containing quoted lists couldn't
-  be re-used to drive loops.
-- **`bysort g: summarize`** honors the by: prefix, producing per-group
-  headers and per-group statistics.
-- **`describe varlist`** filters to the requested variables (e.g.
-  `describe GDP*`).
-- **`encode strvar, generate(newvar) [label(name)]`** maps a string
-  variable's distinct values to integers `1..K` (alphabetically) and
-  attaches a value label.  **`decode encvar, generate(newstrvar)`** is
-  the inverse.  Round-trip is value-preserving.
-- **File-system commands**: `mkdir DIR [, recursive]`, `rmdir DIR`,
-  `erase FILE` / `rm FILE`, `copy SRC DST [, replace]`, and
-  `do FILENAME` (source a do-file from inside a session).
-- **macOS spreadsheet conversion** now auto-detects `soffice` and the
-  LibreOffice app bundle at
-  `/Applications/LibreOffice.app/Contents/MacOS/soffice` if `libreoffice`
-  isn't on `$PATH`.
-- **Do-file errors** include the line number and `rc` of the aborting
-  command, e.g. `do-file aborted at line 4 (rc=110)`.
+Release-by-release notes: the "Done" list in `ROADMAP.md` for the early
+versions, the per-version sections of `COMPATIBILITY.md` from v1.6.6 on,
+and `git log`.  Open defects and their fixes: `KNOWN_BUGS.md`.
 
 ## Build hygiene
 

@@ -364,7 +364,7 @@ Documented graphics deviations from Stata:
   and were submitted as commands on the next Enter.  Two layers, both
   in gui/ only: output arriving while a prompt is active now inserts
   ABOVE the prompt (terminal semantics; the editable tail cannot be
-  polluted), and the worker writes a one-byte \x01 sentinel down both
+  polluted), and the worker writes a one-byte `\x01` sentinel down both
   captured fds after each command — the window prompts only after
   lineDone AND both sentinels, so output always precedes its prompt.
 - The GUI smoke now runs `help` (the original trigger) and asserts

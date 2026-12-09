@@ -1,5 +1,5 @@
 % shared styling for companion-doc PDFs (no title page)
-\usepackage[margin=1.1in]{geometry}
+\usepackage[margin=0.9in]{geometry}
 \usepackage{fancyhdr}
 \pagestyle{fancy}\fancyhf{}
 \fancyhead[L]{\small\texttt{tea} --- quick start for Stata users}
@@ -13,3 +13,9 @@
 \makeatletter
 \@ifundefined{Shaded}{\newenvironment{Shaded}{\begin{snugshade}}{\end{snugshade}}}{}
 \makeatother
+% Code blocks at 8pt: with 0.9in margins that is 100 columns, so program
+% output (tables are 78 wide, `sysuse dir` up to 99) is never re-wrapped.
+\makeatletter
+\renewcommand{\verbatim@font}{\normalfont\ttfamily\fontsize{8}{9.6}\selectfont}
+\makeatother
+\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontsize=\fontsize{8}{9.6}\selectfont}

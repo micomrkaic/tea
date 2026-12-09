@@ -541,8 +541,10 @@ dist: test
 
 # PDF renditions of the companion documents (same styling as the manual).
 docs-pdf:
+	@# the CI badge is a remote image; a PDF build must not depend on
+	@# the network returning a valid SVG, so the badge line is dropped
 	for f in README COMPATIBILITY KNOWN_BUGS WASM_NOTES; do \
-	  pandoc $$f.md -o $$f.pdf --pdf-engine=xelatex \
+	  sed '/badge\.svg/d' $$f.md | pandoc -f markdown -o $$f.pdf --pdf-engine=xelatex \
 	    -V mainfont="DejaVu Serif" -V monofont="DejaVu Sans Mono" \
 	    -H manual/docheader.tex --toc -V colorlinks=true || exit 1; \
 	done
@@ -551,7 +553,7 @@ docs-pdf:
 	  -H manual/docheader.tex -V colorlinks=true
 	@echo "built README.pdf COMPATIBILITY.pdf KNOWN_BUGS.pdf WASM_NOTES.pdf data/SOURCES.pdf"
 
-# The Stata-user quickstart ("hook" document): 5-page pitch, real output.
+# The Stata-user quickstart ("hook" document): short pitch, real output.
 quickstart:
 	pandoc STATA-QUICKSTART.md -o STATA-QUICKSTART.pdf --pdf-engine=xelatex \
 	  -V mainfont="DejaVu Serif" -V monofont="DejaVu Sans Mono" -V fontsize=11pt \

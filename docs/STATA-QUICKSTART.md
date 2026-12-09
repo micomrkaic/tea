@@ -5,10 +5,10 @@
 `tea` (tiny econometric assistant) is a free, open-source (GPLv3),
 single-binary program that covers the slice of Stata applied economists
 use daily — import, clean, `generate`, `reshape`, `regress`, `xtreg`,
-`ivregress`, `logit`, `poisson`, `arima`, publication tables, plots —
-with Stata's syntax and, where it matters, Stata's exact semantics.
-It runs on Linux and macOS, and **in any web browser with nothing
-installed**.  It ships with seven serious practice datasets embedded in
+`ivregress`, `logit`, `poisson`, `arima`, `var`, publication tables,
+plots — with Stata's syntax and, where it matters, Stata's exact
+semantics.  It runs on Linux and macOS — in a terminal or as a desktop
+app — and **in any web browser with nothing installed**.  It ships with seven serious practice datasets embedded in
 the binary, including the complete IMF World Economic Outlook database.
 
 No license server.  No installation on locked-down machines.  No
@@ -77,6 +77,8 @@ ivregress 2sls y (x = z1 z2) w
 logit employed education experience
 poisson visits chronic income
 arima y, arima(1 0 1)
+var dy dx, lags(1/2)
+twoway (scatter y x) (line yhat x)
 predict yhat
 estimates store m1
 estimates table m1 m2, se
@@ -131,12 +133,18 @@ hausman
 ```
 
 ```
+                ---- Coefficients ----
+             |      (b)          (B)            (b-B)     sqrt(diag(V_b-V_B))
              |      fe           re          Difference     S.E.
 -------------+----------------------------------------------------------------
-       value |   0.110124      0.109785     0.000338967    0.00549325
-     capital |   0.310065      0.308146      0.00191976    0.00247942
+       value |    .110124       .109785      .000338967     .00549325
+     capital |    .310065       .308146       .00191976     .00247942
 ------------------------------------------------------------------------------
+                  b = consistent under H0 and Ha;     obtained from xtreg, fe
+                  B = inconsistent under Ha, efficient under H0; obtained from xtreg, re
+
 Test: Ho:  difference in coefficients not systematic
+
               chi2(2) = (b-B)'[(V_b-V_B)^(-1)](b-B)
                        =     2.07
             Prob > chi2 =   0.3551
@@ -161,15 +169,17 @@ and binary models; the WEO's World and regional aggregates are one
    verified by running the entire regression suite on two maximally
    different numerical stacks.  Referee asks "does this replicate?" —
    the answer is `diff`.
-3. **A single 4 MB binary, free forever.**  GPLv3.  No license file,
+3. **A single 5 MB binary, free forever.**  GPLv3.  No license file,
    no seat count, no expiry, readable source on GitHub.
 
 ## Honesty section: what tea is not
 
 tea is a deliberately small tool, not a Stata replacement.  It has no
-`mixed`, no `gmm`, no Bayesian suite, no survey (`svy:`) machinery, no
-`twoway` graphics grammar, no matrix language (`mata`), and `merge m:m`
-is refused on purpose.  The full differences list ships as
+`mixed`, no general `gmm` (only Arellano–Bond via `xtabond`), no
+`tobit`/`qreg`/ordered or multinomial models, no Bayesian suite, no
+survey (`svy:`) machinery, no matrix language (`mata`), no `program
+define` or ado-files, and — today — no `append` and no `while`.
+`merge m:m` is refused on purpose.  The full differences list ships as
 `COMPATIBILITY.md`.  For anything outside scope, the escape hatch is
 built in:
 
@@ -188,12 +198,18 @@ applied days — tea covers it.  For the other 20%, it hands off cleanly.
 
   ```
   git clone https://github.com/micomrkaic/tea
-  cd tea && make && make test     # 42/42 expected
+  cd tea && make && make test     # every test must pass
+  make install                    # ~/.local/bin, no sudo; then: man tea
   ```
 
-- **Manual:** `tea-manual.pdf` — 38 pages, full command and
-  function reference, generated from the program itself so it cannot
-  drift from the implementation.
+- **Desktop app:** `make gui` builds `tea-qt` (Qt6) — console, data
+  browser, do-file editor and plots in one window.
+- **Data management only:** `make decaf` builds `tea-decaf`, the same
+  program with the estimation tier compiled out; it also runs in the
+  browser at <https://micomrkaic.github.io/tea/decaf/>.
+- **Manual:** `tea-manual.pdf` — the full command and function
+  reference, generated from the program itself so it cannot drift from
+  the implementation.
 
 Found a bug, or a missing feature you cannot live without?  Open an
 issue — this project moves fast, and field reports drive it.
