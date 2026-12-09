@@ -1,14 +1,14 @@
 number of observations set to 4
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-(1 real change made)
-(1 real change made)
-(1 real change made)
-(1 real change made)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
 --- before save ---
      +          +          +          +          +            +          +
      | b        | i        | l        | fp       | dp         | country  |
@@ -16,7 +16,7 @@ number of observations set to 4
    2.| .        | 200      | 2000000  | 1        |     6.2832 | FRA      |
    3.| 3        | 300      | 3000000  | 1.5      |     9.4248 | JPN      |
    4.| 4        | 400      | 4000000  | 2        |    12.5664 |          |
-file /tmp/tea_reg14.dta saved
+(saved /tmp/tea_reg14.dta)
 (6 vars, 4 obs)
 --- after reload ---
      +          +          +          +          +            +          +

@@ -134,7 +134,7 @@ double vce_adj_ml_robust(long N){ return (double)N / (double)(N - 1); }
 double vce_adj_ml_cluster(long G){ return (double)G / (double)(G - 1); }
 
 const char *vce_se_header(const VceSpec *s){
-    return s->kind == VCE_DEFAULT ? "Std. err." : "Robust\nstd. err.";
+    return s->kind == VCE_DEFAULT ? "Std. error" : "Robust SE";
 }
 void vce_print_cluster_note(const char *cluster_var, long G){
     printf("                              (standard errors clustered on %s: %ld clusters)\n",

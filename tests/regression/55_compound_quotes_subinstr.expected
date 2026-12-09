@@ -3,14 +3,14 @@ expanded: abc end
 He said ""hi"" twice: ""hi""
 He said "bye" twice: "hi"
 number of observations set to 2
-(2 real changes made)
-(2 real changes made)
-(2 real changes made)
-(2 real changes made)
+(2 values changed)
+(2 values changed)
+(2 values changed)
+(2 values changed)
 
-Contains data
-  obs: 2
- vars: 4
+Dataset in memory
+  observations: 2
+  variables:    4
 -------------------------------------------------------------
 variable         type     format     label
 nm               str      %9s        

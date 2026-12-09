@@ -1,31 +1,31 @@
 number of observations set to 18
-(18 real changes made)
-(6 real changes made)
-(6 real changes made)
-(18 real changes made)
-(18 real changes made)
-panel variable: p
- time variable: t
-         delta: 1 unit
-(18 real changes made)
-(6 real changes made)
-(6 real changes made)
-(6 real changes made)
+(18 values changed)
+(6 values changed)
+(6 values changed)
+(18 values changed)
+(18 values changed)
+panel id: p
+    time: t
+    step: 1 unit
+(18 values changed)
+(6 values changed)
+(6 values changed)
+(6 values changed)
 === xtreg with TS ops ===
 
-Fixed-effects (within) regression               Number of obs     =         12
-Group variable: p                               Number of groups  =          3
+Panel regression, fixed effects (within)        Observations      =         12
+Panel variable: p                               Number of panels  =          3
 
-R-squared:                                      Obs per group:
+R-squared:                                      Obs per panel:
      Within  = 0.9993                           min               =          4
      Between = 0.0000                           avg               =        4.0
      Overall = 0.9722                           max               =          4
 
                                                 F(1, 7)           =    9712.27
-corr(u_i, Xb) = 1.0000                          Prob > F          =     0.0000
+corr(u_i, Xb) = 1.0000                          p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
-           y | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
+           y |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
          L.x |    .551671   .00559783   98.55 0.000      .538434     .564908
         L2.x |          0  (omitted)
@@ -38,34 +38,30 @@ Test that the panel effects are jointly zero:  F(2, 7) = 41993.80,  p = 0.0000
 
 === test L.x (= 0 default) ===
 
- ( 1)  L.x = 0
+  [1]  L.x = 0
 
-       F(1, 7) =  9712.27
-            Prob > F =   0.0000
+       F(1, 7) = 9712.27,   p-value = 0.0000
 
 
 === test L.x = 0 (explicit) — should give same F ===
 
- ( 1)  L.x = 0
+  [1]  L.x = 0
 
-       F(1, 7) =  9712.27
-            Prob > F =   0.0000
+       F(1, 7) = 9712.27,   p-value = 0.0000
 
 
 === test L.x = 0.5 (numeric RHS) ===
 
- ( 1)  L.x = 0.5
+  [1]  L.x = 0.5
 
-       F(1, 7) =    85.20
-            Prob > F =   0.0000
+       F(1, 7) = 85.20,   p-value = 0.0000
 
 
 === test L.x = L2.x (equality of coefficients) ===
 
- ( 1)  L.x = L2.x
+  [1]  L.x = L2.x
 
-       F(1, 7) =  9712.27
-            Prob > F =   0.0000
+       F(1, 7) = 9712.27,   p-value = 0.0000
 
 
 === test L.x L2.x (joint zero) ===

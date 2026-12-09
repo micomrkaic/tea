@@ -1,6 +1,6 @@
 number of observations set to 4
-(4 real changes made)
-(4 real changes made)
+(4 values changed)
+(4 values changed)
 --- before save ---
      +          +          +
      | sex      | region   |
@@ -16,7 +16,7 @@ regionlbl:
 sexlbl:
           1 Male
           0 Female
-file /tmp/tea_reg16.dta saved
+(saved /tmp/tea_reg16.dta)
 --- after clear, label list is empty ---
 (2 vars, 4 obs)
 --- after reload ---

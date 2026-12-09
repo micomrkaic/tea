@@ -3,11 +3,11 @@
 . set obs 2
 number of observations set to 2
 . gen x = _n
-(2 real changes made)
+(2 values changed)
 . display x[1] + x[2]
 3
 . set echo off
 number of observations set to 2
-(2 real changes made)
+(2 values changed)
 3
 198

@@ -336,11 +336,11 @@ int do_ucm(Cmd *c){
         printf("Components: %s%s%s\n", mnames[u.model],
                u.s>1? " + seasonal (dummy)":"",
                u.cyc? " + cycle (stochastic, order 1)":"");
-        printf("\nSample: %ld obs (%ld missing inside range)      Number of obs   = %8ld\n",
+        printf("\nSample: %ld obs (%ld missing inside range)      Observations    = %8ld\n",
                Tn, Tn-nobs, nobs);
-        printf("Log likelihood = %.5f                     Diffuse steps   = %8ld\n", ll, d);
+        printf("Log-likelihood = %.5f                     Diffuse steps   = %8ld\n", ll, d);
         printf("------------------------------------------------------------------------------\n");
-        printf("%12.12s | Coefficient  Std. err.      z    P>|z|     [95%% conf. interval]\n",
+        printf("%12.12s |   Estimate  Std. error      z p-value     lower 95%%   upper 95%%\n",
                yv->name);
         printf("-------------+----------------------------------------------------------------\n");
     }

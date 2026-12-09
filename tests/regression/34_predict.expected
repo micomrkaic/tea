@@ -1,6 +1,6 @@
 number of observations set to 50
-(50 real changes made)
-(50 real changes made)
+(50 values changed)
+(50 values changed)
 (option xb assumed; 50 observations)
 (option residuals assumed; 50 observations)
 (option stdp assumed; 50 observations)
@@ -17,9 +17,9 @@ stdp non-zero:
    2.| 0.003034 |
    3.| 0.002941 |
 number of observations set to 100
-(100 real changes made)
-(100 real changes made)
-(10 real changes made)
+(100 values changed)
+(100 values changed)
+(10 values changed)
 (option Pr(y) assumed; 100 observations)
 (option xb assumed; 100 observations)
 
@@ -35,9 +35,9 @@ Logit checks: at xb = idx, p should equal 1/(1+exp(-idx)):
   51.| 0.05     | 0.03781  | 0.5095   |
   52.| 0.15     | 0.1134   | 0.5283   |
 number of observations set to 100
-(100 real changes made)
-(100 real changes made)
-(10 real changes made)
+(100 values changed)
+(100 values changed)
+(10 values changed)
 (option Pr(y) assumed; 100 observations)
 (option xb assumed; 100 observations)
 
@@ -48,25 +48,25 @@ Probit checks: p = normal(idx):
    2.| -4.85    | -1.964   | 0.02479  |
    3.| -4.75    | -1.923   | 0.02726  |
 number of observations set to 12
-(12 real changes made)
-(4 real changes made)
-(4 real changes made)
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-panel variable: panel
- time variable: year
-         delta: 1 unit
+(12 values changed)
+(4 values changed)
+(4 values changed)
+(12 values changed)
+(12 values changed)
+(12 values changed)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+panel id: panel
+    time: year
+    step: 1 unit
 (option xb assumed; 12 observations)
 (option u_i assumed; 12 observations)
 (option e_it assumed; 12 observations)
 (option u_i + e_it assumed; 12 observations)
 (option xb + u_i assumed; 12 observations)
-(12 real changes made)
-(12 real changes made)
+(12 values changed)
+(12 values changed)
 
 xtreg FE perfect-fit case:
   xb = beta*x = x (since beta=1, no _cons)
@@ -91,15 +91,15 @@ xtreg FE perfect-fit case:
 
 === TS-op coef name resolution after keep if ===
 number of observations set to 20
-(20 real changes made)
-(20 real changes made)
-(20 real changes made)
-panel variable: p
- time variable: t
-         delta: 1 unit
+(20 values changed)
+(20 values changed)
+(20 values changed)
+panel id: p
+    time: t
+    step: 1 unit
 (option xb assumed; 19 observations)
 (option residuals assumed; 19 observations)
-(20 real changes made)
+(20 values changed)
 First few rows (row 1 has L.g missing -> all missing):
      +          +          +          +          +
      | t        | g        | gh       | gr       |
@@ -111,24 +111,24 @@ First few rows (row 1 has L.g missing -> all missing):
 
 === predict ,pr after regress should error ===
 number of observations set to 10
-(10 real changes made)
-(10 real changes made)
+(10 values changed)
+(10 values changed)
 rc=198
 
 === predict ,resid after xtreg should error ===
 number of observations set to 12
-(12 real changes made)
-(8 real changes made)
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
-panel variable: p
- time variable: t
-         delta: 1 unit
+(12 values changed)
+(8 values changed)
+(12 values changed)
+(12 values changed)
+(12 values changed)
+panel id: p
+    time: t
+    step: 1 unit
 rc=198
 
 === predict ,u after regress should error ===
 number of observations set to 10
-(10 real changes made)
-(10 real changes made)
+(10 values changed)
+(10 values changed)
 rc=198

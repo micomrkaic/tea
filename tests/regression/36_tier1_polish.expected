@@ -8,24 +8,24 @@ lnnormal(-10)      = -53.23157396
 lnnormalden(0)     = -0.9189385332
 
 === regex submatch ===
-(1 real change made)
-(1 real change made)
-(1 real change made)
-(1 real change made)
-(1 real change made)
+(1 value changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
      +                  +          +          +          +          +
      | s                | m        | first    | last     | age      |
    1.| John Doe, age 42 | 1        | John     | Doe      | 42       |
 
 === regexr replace ===
-(1 real change made)
+(1 value changed)
      +           +
      | replaced  |
    1.| hello tea |
 
 === egen median/iqr/percentile ===
 number of observations set to 10
-(10 real changes made)
+(10 values changed)
      +          +          +          +          +          +
      | x        | med      | iqr1     | p10      | p90      |
    1.| 1        | 5.5      | 4        | 1.9      | 9.1      |
@@ -34,7 +34,7 @@ number of observations set to 10
 
 === egen rank ===
 number of observations set to 5
-(5 real changes made)
+(5 values changed)
      +          +          +
      | z        | r        |
    1.| 4        | 5        |
@@ -45,7 +45,7 @@ number of observations set to 5
 
 === egen tag ===
 number of observations set to 6
-(6 real changes made)
+(6 values changed)
      +          +          +
      | g        | tg       |
    1.| 0        | 1        |
@@ -57,9 +57,9 @@ number of observations set to 6
 
 === egen row functions over multiple vars ===
 number of observations set to 3
-(3 real changes made)
-(3 real changes made)
-(3 real changes made)
+(3 values changed)
+(3 values changed)
+(3 values changed)
      +          +          +          +          +          +          +          +
      | a        | b        | c        | tot      | avg      | rmin     | rmax     |
    1.| 1        | 2        | 3        | 6        | 2        | 1        | 3        |
@@ -68,7 +68,7 @@ number of observations set to 3
 
 === custom format ===
 number of observations set to 3
-(3 real changes made)
+(3 values changed)
      +          +
      | pct      |
    1.|  0.077   |
@@ -77,14 +77,14 @@ number of observations set to 3
 
 === _b[] and _se[] macros ===
 number of observations set to 100
-(100 real changes made)
-(100 real changes made)
+(100 values changed)
+(100 values changed)
 _b[x]      = 2.9879988
 _se[x]     = 0.04947478987
 _b[_cons]  = 2.060606061
 _se[_cons] = 0.2877842677
 t-stat of x = 60.39437071
-(100 real changes made)
+(100 values changed)
      +          +          +
      | x        | pred     |
    1.| 0.1      | 2.359    |
@@ -93,19 +93,19 @@ t-stat of x = 60.39437071
 
 === _b/_se with TS-op coefficient name ===
 number of observations set to 30
-(30 real changes made)
-(10 real changes made)
-(10 real changes made)
-(30 real changes made)
-(30 real changes made)
-panel variable: cid
- time variable: t
-         delta: 1 unit
+(30 values changed)
+(10 values changed)
+(10 values changed)
+(30 values changed)
+(30 values changed)
+panel id: cid
+    time: t
+    step: 1 unit
 _b[L.z]      = 1
 _se[L.z]     = 0
 
 === e(N) not substituted inside double quotes ===
 number of observations set to 25
-(25 real changes made)
-(25 real changes made)
+(25 values changed)
+(25 values changed)
 the string e(N) is literal; the value follows: 25

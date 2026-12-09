@@ -1,10 +1,10 @@
 number of observations set to 12
-(12 real changes made)
-(12 real changes made)
+(12 values changed)
+(12 values changed)
 
-Summary statistics: mean, n
-  for variables: growth
-  by categories of: year
+Statistics: mean, n
+  variables:  growth
+  grouped by: year
 
         year |       mean          N
 -------------+----------------------

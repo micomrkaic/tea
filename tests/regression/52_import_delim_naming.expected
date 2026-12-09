@@ -1,8 +1,8 @@
 (6 vars, 1 obs)
 
-Contains data
-  obs: 1
- vars: 6
+Dataset in memory
+  observations: 1
+  variables:    6
 -------------------------------------------------------------
 variable         type     format     label
 countrycode      str      %9.0g      
@@ -14,9 +14,9 @@ v6               double   %9.0g
 -------------------------------------------------------------
 (6 vars, 1 obs)
 
-Contains data
-  obs: 1
- vars: 6
+Dataset in memory
+  observations: 1
+  variables:    6
 -------------------------------------------------------------
 variable         type     format     label
 CountryCode      str      %9.0g      
@@ -28,9 +28,9 @@ v6               double   %9.0g
 -------------------------------------------------------------
 (6 vars, 1 obs)
 
-Contains data
-  obs: 1
- vars: 6
+Dataset in memory
+  observations: 1
+  variables:    6
 -------------------------------------------------------------
 variable         type     format     label
 COUNTRYCODE      str      %9.0g      

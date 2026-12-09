@@ -1,10 +1,10 @@
 number of observations set to 2
-(2 real changes made)
-(1 real change made)
-(2 real changes made)
-(1 real change made)
-(2 real changes made)
-(2 real changes made)
+(2 values changed)
+(1 value changed)
+(2 values changed)
+(1 value changed)
+(2 values changed)
+(2 values changed)
 (reshaped long; now 4 vars, 4 obs)
      +          +          +          +          +
      | id       | year     | y        | name     |
@@ -18,9 +18,9 @@ number of observations set to 2
    1.| A        | 1        | 10       | alpha    |
    2.| B        | 2        | 20       | beta     |
 number of observations set to 4
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
+(4 values changed)
+(4 values changed)
+(4 values changed)
 (reshaped wide; now 3 vars, 2 obs)
      +          +          +          +
      | id       | vX_ONE   | vY_TWO   |
@@ -34,19 +34,19 @@ number of observations set to 4
    3.| B        | X_ONE    | 3        |
    4.| B        | Y_TWO    | 4        |
 number of observations set to 4
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+(4 values changed)
 9
 number of observations set to 2
-(2 real changes made)
-(2 real changes made)
-(2 real changes made)
+(2 values changed)
+(2 values changed)
+(2 values changed)
 109
 198
 number of observations set to 2
-(2 real changes made)
-(2 real changes made)
-(2 real changes made)
+(2 values changed)
+(2 values changed)
+(2 values changed)
 9

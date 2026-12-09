@@ -1,11 +1,11 @@
 number of observations set to 90
-(90 real changes made)
-(90 real changes made)
-(90 real changes made)
+(90 values changed)
+(90 values changed)
+(90 values changed)
 
-Summary statistics: mean
-  for variables: y
-  by categories of: g
+Statistics: mean
+  variables:  y
+  grouped by: g
 
            g |       mean
 -------------+-----------
@@ -14,9 +14,9 @@ Summary statistics: mean
          LIC |   4.912018
        Total |   3.945928
 
-Summary statistics: mean
-  for variables: y
-  by categories of: g
+Statistics: mean
+  variables:  y
+  grouped by: g
 
            g |       mean
 -------------+-----------
@@ -25,9 +25,9 @@ Summary statistics: mean
          LIC |       4.91
        Total |       3.95
 
-Summary statistics: mean, sd
-  for variables: y z
-  by categories of: g
+Statistics: mean, sd
+  variables:  y z
+  grouped by: g
 
            g |          y          z
 -------------+----------------------
@@ -43,9 +43,9 @@ Summary statistics: mean, sd
        Total |       3.95     199.89    (mean)
              |       0.86      82.17    (sd)
 
-Summary statistics: mean
-  for variables: y
-  by categories of: g
+Statistics: mean
+  variables:  y
+  grouped by: g
 
            g |       mean
 -------------+-----------

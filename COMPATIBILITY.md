@@ -529,3 +529,51 @@ updating.
 Eleven goldens were re-blessed (29-33, 35, 37, 39, 41, 69, 70).  The
 diff was checked line by line: no digit of any estimate, standard error,
 statistic or p-value changed.
+
+## Tea's own labels throughout (v1.6.63)
+
+Second pass over printed output.  v1.6.62 rewrote the explanatory notes;
+this release gives titles, column heads, statistic labels and the
+data-management messages tea's own wording.  Table structure, column
+positions and every number are unchanged.  Output-parsing scripts need
+updating.
+
+- Coefficient tables, every estimator: columns are headed `Estimate`,
+  `Std. error` (or `Robust SE` / `Cluster SE`), `t` or `z`, `p-value`,
+  `lower 95%`, `upper 95%`, and now line up exactly over the numbers.
+- Header blocks: `Observations`, `p-value (F)`, `p-value (chi2)`,
+  `Adjusted R-sq`, `McFadden R2`, `Log-likelihood`, `Panel variable`,
+  `Number of panels`, `Obs per panel`.
+- Titles: panel regressions are "Panel regression, fixed effects
+  (within)", "... random effects (GLS)", "... between (on panel means)";
+  also "IV regression, two-stage least squares", "ARIMA model",
+  "... unit-root test", "Johansen cointegration rank test", "OLS with
+  Newey-West (HAC) standard errors".
+- `regress, robust` now prints the same compact header as the cluster
+  variant instead of an ANOVA header with no rows.
+- `logit` / `probit` / `poisson`: the two likelihood lines read
+  "Log-likelihood at the start" and "Log-likelihood after N steps".
+- `test` and `lincom`: hypotheses are numbered `[1]`, `[2]`; `test`
+  prints the statistic and its p-value on one line.
+- `summarize` and `ttest`: the count column is `N`; `summarize, detail`
+  uses `Quantiles`, `Lowest`, `Highest`, `Sum weights`.
+- `describe`: "Dataset in memory", `observations:`, `variables:`.
+- `tabulate`: `Count`.  `tabstat`: "Statistics:", "variables:",
+  "grouped by:".  `codebook`: `kind`, `distinct values`, `min, max`.
+- `tsset` / `xtset`: `panel id:`, `time:`, `step:`; `xtdescribe` follows.
+- `merge`: the result table reads "Merge result", "Unmatched", "master
+  only", "using only", "In both".
+- Messages: "(N values changed)" after `generate` and `replace`,
+  "(saved FILE)", "(N observations)" for `correlate`, "(N duplicate
+  observations removed)".
+- Unchanged on purpose: error messages, and terms that are plain
+  statistics rather than anyone's house style (R-squared, Root MSE,
+  the ANOVA table, Mean, Std. dev., Min, Max, sigma_u, rho).
+
+Fixed on the way: an unknown command in a do-file printed its "line N:"
+prefix twice.
+
+74 goldens were re-blessed.  The set of numbers in each file was
+compared before and after: the only differences are digits that belong
+to labels (the two `95`s in the new interval heads, the `0` of the old
+"Iteration 0" line, the `2` of two retired labels).

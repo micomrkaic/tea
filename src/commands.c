@@ -488,7 +488,7 @@ static int do_genrep(Cmd *c,int is_replace){
     free(lo);free(hi);
     tsidx_free(ec.tsidx); accs_free(&ec.accs);
     node_free(ast); node_free(ifn);
-    if(!c->quiet) printf("(%zu real change%s made)\n",nch,nch==1?"":"s");
+    if(!c->quiet) printf("(%zu value%s changed)\n",nch,nch==1?"":"s");
     /* a destructive replace on a sort key invalidates the sort */
     if(is_replace) for(int k=0;k<c->f->nsort;k++) if(c->f->sortvars[k]==vi){ frame_unsort(c->f); break; }
     return 0;
@@ -858,7 +858,7 @@ static int do_summarize(Cmd *c){
             }
             printf("\n");
         }
-        if(!c->quiet) printf("\n    Variable |        Obs        Mean    Std. dev.         Min         Max\n-------------+--------------------------------------------------------------\n");
+        if(!c->quiet) printf("\n    Variable |          N        Mean    Std. dev.         Min         Max\n-------------+--------------------------------------------------------------\n");
         bool detail = opt_present(c->options,"detail") || opt_present(c->options,"d");
         for(int j=0;j<nv;j++){
             Variable *v=&c->f->vars[vs[j]]; if(v->type!=VT_NUM)continue;
@@ -923,20 +923,20 @@ static int do_summarize(Cmd *c){
                        lg2 = nx>=2? xs[nx-2] : SV_MISS,
                        lg3 = nx>=3? xs[nx-3] : SV_MISS,
                        lg4 = nx>=4? xs[nx-4] : SV_MISS;
-                /* Render Stata-style detail block */
+                /* detail block: quantiles on the left, moments on the right */
                 if(!c->quiet){
                     /* on detail, suppress the brief header for this var so it
                      * doesn't compete with the detail block */
                     printf("\n%s\n", v->name);
                     printf("-------------------------------------------------------------\n");
-                    printf("      Percentiles      Smallest\n");
+                    printf("        Quantiles        Lowest\n");
                     printf(" 1%%    %10.6g   %10.6g\n", p1,  sm1);
                     printf(" 5%%    %10.6g   %10.6g\n", p5,  sm2);
-                    printf("10%%    %10.6g   %10.6g       Obs        %ld\n", p10, sm3, n);
-                    printf("25%%    %10.6g   %10.6g       Sum of wgt. %.0f\n", p25, sm4, sw);
+                    printf("10%%    %10.6g   %10.6g       N          %ld\n", p10, sm3, n);
+                    printf("25%%    %10.6g   %10.6g       Sum weights %.0f\n", p25, sm4, sw);
                     printf("\n");
                     printf("50%%    %10.6g                       Mean        %10.6g\n", p50, mean);
-                    printf("                          Largest    Std. dev.   %10.6g\n", sv_is_miss(sd)?0.0:sd);
+                    printf("                          Highest    Std. dev.   %10.6g\n", sv_is_miss(sd)?0.0:sd);
                     printf("75%%    %10.6g   %10.6g\n", p75, lg4);
                     printf("90%%    %10.6g   %10.6g       Variance    %10.6g\n", p90, lg3, sv_is_miss(var)?0.0:var);
                     printf("95%%    %10.6g   %10.6g       Skewness    %10.6g\n", p95, lg2, sv_is_miss(skew)?0.0:skew);
@@ -997,9 +997,9 @@ static int do_describe(Cmd *c){
         if(nv < 0){ tea_err("describe: variable not found\n"); return 111; }
     }
     int ndisp = c->varlist[0] ? nv : c->f->nvar;
-    printf("\nContains data\n");
+    printf("\nDataset in memory\n");
     if(c->f->data_label[0]) printf("  data label: %s\n", c->f->data_label);
-    printf("  obs: %zu\n vars: %d%s\n",
+    printf("  observations: %zu\n  variables:    %d%s\n",
            c->f->nobs, ndisp, c->varlist[0] ? " (filtered)" : "");
     printf("-------------------------------------------------------------\n");
     /* name column: pad to the longest name in view (16..32) so 26-char
@@ -1428,7 +1428,7 @@ static int do_tabulate(Cmd *c){
     } while(0)
 
     /* header */
-    printf("%*s |      Freq.     Percent\n", w, v->name);
+    printf("%*s |      Count     Percent\n", w, v->name);
     for(int i=0;i<w+1;i++) putchar('-'); printf("+----------------------\n");
     for(int i=0;i<nt;i++){
         char shown[300]; RENDER_KEY(shown, sizeof shown, t[i].key);
@@ -1687,13 +1687,13 @@ static int do_tabstat(Cmd *c){
          * once if no by).  Print on the first group that survives the
          * if/in filter, not necessarily g==0. */
         if(!header_printed){
-            printf("\nSummary statistics: ");
+            printf("\nStatistics: ");
             for(int s=0;s<nstats;s++) printf("%s%s", s? ", ":"", statnames[s]);
-            printf("\n  for variables: ");
+            printf("\n  variables:  ");
             for(int j=0;j<nv;j++) printf("%s%s", j? " ":"", c->f->vars[vs[j]].name);
             printf("\n");
             if(byvar >= 0){
-                printf("  by categories of: %s\n", c->f->vars[byvar].name);
+                printf("  grouped by: %s\n", c->f->vars[byvar].name);
             }
             /* Don't mark header_printed yet — the by-table column header
              * below also needs to fire once, and it's keyed off the same
@@ -1910,11 +1910,11 @@ static int do_tabstat(Cmd *c){
          * Total row has context.  The header layout has to match the body
          * layout chosen by columns(). */
         if(!header_printed){
-            printf("\nSummary statistics: ");
+            printf("\nStatistics: ");
             for(int s=0;s<nstats;s++) printf("%s%s", s? ", ":"", statnames[s]);
-            printf("\n  for variables: ");
+            printf("\n  variables:  ");
             for(int j=0;j<nv;j++) printf("%s%s", j? " ":"", c->f->vars[vs[j]].name);
-            printf("\n  by categories of: %s\n", c->f->vars[byvar].name);
+            printf("\n  grouped by: %s\n", c->f->vars[byvar].name);
             if(cols_are_stats){
                 printf("\n%12s |", c->f->vars[byvar].name);
                 for(int s=0;s<nstats;s++){
@@ -1977,7 +1977,7 @@ static int do_tabstat(Cmd *c){
 /* ---- tsset / xtset ----------------------------------------------------- */
 static int do_tsset(Cmd *c,int xt){
     char a[64]="",b[64]=""; int k=sscanf(c->varlist,"%63s %63s",a,b);
-    if(k<1){ if(c->f->ts_time>=0)printf("  time variable: %s\n",c->f->vars[c->f->ts_time].name); return 0; }
+    if(k<1){ if(c->f->ts_time>=0)printf("    time: %s\n",c->f->vars[c->f->ts_time].name); return 0; }
     int pv=-1,tv=-1;
     if(xt){ pv=var_find(c->f,a); tv=k>1?var_find(c->f,b):-1; }
     else  { tv=var_find(c->f,a); }
@@ -1989,9 +1989,9 @@ static int do_tsset(Cmd *c,int xt){
     c->f->ts_panel=pv; c->f->ts_time=tv; c->f->ts_delta=1;
     /* infer display format from option or var format */
     char fb[16]; if(opt_value(c->options,"format",fb,sizeof fb)&&tv>=0)snprintf(c->f->vars[tv].format,33,"%s",fb);
-    if(!c->quiet){ if(pv>=0)printf("panel variable: %s\n",c->f->vars[pv].name);
-        if(tv>=0)printf(" time variable: %s\n",c->f->vars[tv].name);
-        printf("         delta: 1 unit\n"); }
+    if(!c->quiet){ if(pv>=0)printf("panel id: %s\n",c->f->vars[pv].name);
+        if(tv>=0)printf("    time: %s\n",c->f->vars[tv].name);
+        printf("    step: 1 unit\n"); }
     return 0;
 }
 
@@ -2098,11 +2098,11 @@ static int do_xtdescribe(Cmd *c)
            tv->name, t_min_all, t_max_all,
            (int)(30 - strlen(tv->name)), "",
            max_count);
-    printf("              Delta(%s) = %g unit%s\n",
+    printf("              step(%s)  = %g unit%s\n",
            tv->name, (double)f->ts_delta, f->ts_delta == 1 ? "" : "s");
-    printf("              Span(%s)  = %ld periods\n",
+    printf("              span(%s)  = %ld periods\n",
            tv->name, (long)(t_max_all - t_min_all + 1));
-    printf("              (%s*%s uniquely identifies each observation)\n",
+    printf("              (each %s-%s pair occurs once)\n",
            pv->name, tv->name);
     printf("\n");
 
@@ -2121,14 +2121,14 @@ static int do_xtdescribe(Cmd *c)
     long p75 = cs[(n_panels-1) * 75 / 100];
     long p95 = cs[(n_panels-1) * 95 / 100];
 
-    printf("     Distribution of T_i:   min      5%%     25%%     50%%     75%%     95%%     max\n");
+    printf("     Periods per panel:     min      5%%     25%%     50%%     75%%     95%%     max\n");
     printf("                          %5ld %7ld %7ld %7ld %7ld %7ld %7ld\n",
            min_count, p5, p25, p50, p75, p95, max_count);
     free(cs);
 
     printf("\n");
     if(balanced){
-        printf("     %d panels x %ld periods = %ld observations (strongly balanced)\n",
+        printf("     %d panels x %ld periods = %ld observations (balanced)\n",
                n_panels, max_count, total_obs);
     } else {
         printf("     %d panels, %ld total observations (unbalanced)\n",
@@ -2692,7 +2692,7 @@ static int do_export(Cmd *c){
         csv_quote_write(fp, b, delim);
         fputc(j+1<c->f->nvar?delim:'\n', fp);
     }
-    fclose(fp); if(!c->quiet)printf("file %s saved\n",fn); return 0;
+    fclose(fp); if(!c->quiet)printf("(saved %s)\n",fn); return 0;
 }
 
 /* ---- native save / use ------------------------------------------------- */
@@ -3210,12 +3210,12 @@ static int do_merge(Cmd *c){
     frame_unsort(c->f);
     free(km); free(kuv);
     if(!c->quiet){
-        printf("\n    Result                      Number of obs\n");
+        printf("\n    Merge result                 Observations\n");
         printf("    -----------------------------------------\n");
-        printf("    Not matched%30ld\n",n1+n2);
-        printf("        from master (_merge==1)%14ld\n",n1);
-        printf("        from using  (_merge==2)%14ld\n",n2);
-        printf("    Matched     (_merge==3)%18ld\n",n3);
+        printf("    Unmatched  %30ld\n",n1+n2);
+        printf("        master only (_merge==1)%14ld\n",n1);
+        printf("        using only  (_merge==2)%14ld\n",n2);
+        printf("    In both     (_merge==3)%18ld\n",n3);
         printf("    -----------------------------------------\n");
     }
     return 0;
@@ -4083,8 +4083,8 @@ static int do_codebook(Cmd *c){
             for(size_t i=0;i<c->f->nobs;i++){ if(!v->str[i][0]){miss++;continue;}
                 int dup=0; for(size_t u=0;u<uniq;u++)if(!strcmp(seen[u],v->str[i])){dup=1;break;}
                 if(!dup)seen[uniq++]=v->str[i]; }
-            printf("                  type:  string\n");
-            printf("         unique values:  %zu\n",uniq);
+            printf("                  kind:  text\n");
+            printf("       distinct values:  %zu\n",uniq);
             printf("           missing \"\":  %ld/%zu\n",miss,c->f->nobs);
             free(seen);
         } else {
@@ -4095,10 +4095,10 @@ static int do_codebook(Cmd *c){
                 sm+=x;n++; if(x<mn)mn=x; if(x>mx)mx=x;
                 int dup=0; for(size_t u=0;u<uniq;u++)if(seen[u]==x){dup=1;break;}
                 if(!dup&&uniq<(size_t)c->f->nobs)seen[uniq++]=x; }
-            printf("                  type:  numeric%s\n",v->vallab[0]?" (labeled)":"");
-            printf("         unique values:  %zu\n",uniq);
+            printf("                  kind:  number%s\n",v->vallab[0]?" (labeled)":"");
+            printf("       distinct values:  %zu\n",uniq);
             printf("           missing .:  %ld/%zu\n",miss,c->f->nobs);
-            if(n) printf("                 range:  [%g, %g]\n                  mean:  %g\n",mn,mx,sm/n);
+            if(n) printf("              min, max:  %g, %g\n                  mean:  %g\n",mn,mx,sm/n);
             free(seen);
         }
     }
@@ -4148,7 +4148,7 @@ static int do_save(Cmd *c){
         int rc = dta_write(c->f, c->ws, fn, version, &err);
         if(rc){ tea_err("save: %s\n", err ? err : "write failed"); return rc; }
         snprintf(c->f->source,sizeof c->f->source,"%s",fn);
-        if(!c->quiet) printf("file %s saved\n", fn);
+        if(!c->quiet) printf("(saved %s)\n", fn);
         return 0;
     }
 
@@ -4157,7 +4157,7 @@ static int do_save(Cmd *c){
     int wrc = pst_write(c->f, fn);
     if(wrc) return wrc;
     snprintf(c->f->source,sizeof c->f->source,"%s",fn);
-    if(!c->quiet)printf("file %s saved\n",fn);
+    if(!c->quiet)printf("(saved %s)\n",fn);
     return 0;
 }
 /* ---- sysuse: load a bundled practice dataset ---------------------------
@@ -4271,7 +4271,7 @@ static int do_duplicates(Cmd *c){
     for(size_t i=1;i<n;i++)
         if(!strcmp(keys[idx[i]],keys[idx[i-1]])){ surplus++; dropmask[idx[i]]=1; }
     if(!strcmp(sub,"report")){
-        printf("Duplicates in terms of %s\n", nv==c->f->nvar?"all variables":"the varlist");
+        printf("Duplicate check on %s\n", nv==c->f->nvar?"all variables":"the varlist");
         printf("  total observations: %zu\n  surplus (would drop): %zu\n", n, surplus);
     } else if(!strcmp(sub,"drop")){
         if(surplus){
@@ -4280,7 +4280,7 @@ static int do_duplicates(Cmd *c){
                 if(!dropmask[i]){ if(w!=i) frame_move_row(c->f,i,w); w++; }
             frame_set_nobs(c->f,w);
         }
-        printf("(%zu observation%s deleted)\n", surplus, surplus==1?"":"s");
+        printf("(%zu duplicate observation%s removed)\n", surplus, surplus==1?"":"s");
     } else {
         tea_err("duplicates: use `duplicates report [varlist]` or `duplicates drop [varlist]`\n");
         surplus=0; /* fallthrough cleanup */
@@ -4442,9 +4442,9 @@ static int do_ttest(Cmd *c){
         char l1[65],l2[65];
         if(bv->type==VT_NUM){ snprintf(l1,65,"%g",g1v); snprintf(l2,65,"%g",g2v); }
         else { snprintf(l1,65,"%s",g1s); snprintf(l2,65,"%s",g2s); }
-        printf("Two-sample t test with %s variances\n", unequal?"unequal":"equal");
+        printf("Two-sample t test, %s variances\n", unequal?"unequal":"equal");
         printf("------------------------------------------------------------------------------\n");
-        printf("   Group |     Obs        Mean    Std. err.   Std. dev.   [95%% conf. interval]\n");
+        printf("   Group |        N        Mean  Std. error   Std. dev.   lower 95%%   upper 95%%\n");
         printf("---------+--------------------------------------------------------------------\n");
         ttest_row(l1,n1,m1,d1);
         ttest_row(l2,n2,m2,d2);
@@ -4487,7 +4487,7 @@ static int do_ttest(Cmd *c){
         double va=(ssa-sa*sa/n)/(n-1), vb=(ssb-sb*sb/n)/(n-1), vd=(ssd-sd_*sd_/n)/(n-1);
         printf("Paired t test\n");
         printf("------------------------------------------------------------------------------\n");
-        printf("Variable |     Obs        Mean    Std. err.   Std. dev.   [95%% conf. interval]\n");
+        printf("Variable |        N        Mean  Std. error   Std. dev.   lower 95%%   upper 95%%\n");
         printf("---------+--------------------------------------------------------------------\n");
         ttest_row(lhs,n,ma,sqrt(va));
         ttest_row(rhs,n,mb,sqrt(vb));
@@ -4511,7 +4511,7 @@ static int do_ttest(Cmd *c){
         double m=sx/n, v=(ssx-sx*sx/n)/(n-1);
         printf("One-sample t test\n");
         printf("------------------------------------------------------------------------------\n");
-        printf("Variable |     Obs        Mean    Std. err.   Std. dev.   [95%% conf. interval]\n");
+        printf("Variable |        N        Mean  Std. error   Std. dev.   lower 95%%   upper 95%%\n");
         printf("---------+--------------------------------------------------------------------\n");
         ttest_row(lhs,n,m,sqrt(v));
         printf("------------------------------------------------------------------------------\n");
@@ -4531,9 +4531,9 @@ static int do_ttest(Cmd *c){
 #endif /* !TEA_DECAF */
 /* ---- correlate ------------------------------------------------------- *
  * Stata: correlate [varlist] [if] [in] [, means covariance]
- * LISTWISE deletion (pwcorr is the pairwise sibling).  Output layout
- * follows [R] correlate: "(obs=N)", optional means table, then the
- * lower-triangular matrix with the variable-name column stub. */
+ * LISTWISE deletion (pwcorr is the pairwise sibling).  Output: the
+ * observation count, an optional means table, then the lower-triangular
+ * matrix with the variable-name column stub. */
 static int do_correlate(Cmd *c){
     int *vs=NULL, nv, n_temps=0; const char *vlerr=NULL;
     const char *vl = c->varlist[0] ? c->varlist : "_all";
@@ -4578,7 +4578,7 @@ static int do_correlate(Cmd *c){
                 cov[(size_t)j*nv+k]+=dj*dk; } } }
     for(int j=0;j<nv;j++){ for(int k=0;k<=j;k++) cov[(size_t)j*nv+k]/=(N-1);
         sd[j]=sqrt(cov[(size_t)j*nv+j]); }
-    printf("(obs=%ld)\n", N);
+    printf("(%ld observations)\n", N);
     if(opt_present(c->options,"means")){
         printf("\n%12s |%11s%11s%11s%11s\n","Variable","Mean","Std. dev.","Min","Max");
         printf("-------------+--------------------------------------------\n");
@@ -4819,7 +4819,10 @@ static int do_sysuse(Cmd *c){
     const SysDataset *d=NULL;
     for(int i=0;i<SYSDATA_N;i++) if(!strcmp(name,SYSDATA[i].name)){ d=&SYSDATA[i]; break; }
     if(!d){
-        tea_err("sysuse: no bundled dataset '%s' (try: sysuse dir)\n", name);
+        if(!strcmp(name,"auto"))
+            tea_err("sysuse: no auto in this garage; tea brings its own data (try: sysuse dir)\n");
+        else
+            tea_err("sysuse: no bundled dataset '%s' (try: sysuse dir)\n", name);
         return 601;
     }
     bool sys_clear = opt_present(c->options,"clear");   /* query unconditionally */
@@ -5267,6 +5270,15 @@ static int do_help(Cmd *c){
         if(d->help) printf("\n  %s\n\n",d->help);
         else for(Disp *p=TABLE;p->name;p++) if(p->fn==d->fn && p->help){ printf("\n  %s\n  (alias for '%s')\n\n",p->help,p->name); break; }
         return 0;
+    }
+    if(!strcmp(what,"tea")){
+        /* not a command, so still rc 111, but worth an answer */
+        printf("\n  tea: brewing notes\n"
+               "    leaves   2 g per 100 ml\n"
+               "    water    95 C (80 C for green)\n"
+               "    steep    3 minutes; the regression will keep\n"
+               "  For the program rather than the drink: help\n\n");
+        return 111;
     }
     tea_err("help: unknown command '%s'\n",what); return 111;
 }
@@ -5954,8 +5966,20 @@ int run_command(Cmd *c){
             return 0;
         }
         return 0; }
-    extern int g_current_line;
-    if(g_current_line) tea_err("line %d: unrecognized command: %s\n",g_current_line,c->cmd);
-    else tea_err("unrecognized command: %s\n",c->cmd);
+    /* A few words that are not commands get their own reply.  Each is
+     * still an error with a nonzero return code, so a do-file that uses
+     * one stops exactly as it would on any unknown command. */
+    static const struct { const char *word, *reply; int rc; } EGGS[] = {
+        { "coffee", "coffee: I'm a teapot.",                                          418 },
+        { "tea",    "tea: already steeping.  Type help to see what is on the menu.",  199 },
+        { "sudo",   "sudo: tea runs unprivileged, and that is how it likes it.",      199 },
+        { NULL, NULL, 0 }
+    };
+    for(int i=0; EGGS[i].word; i++) if(!strcmp(c->cmd, EGGS[i].word)){
+        tea_err("%s\n", EGGS[i].reply);
+        return EGGS[i].rc;
+    }
+    /* tea_err adds the "line N:" prefix itself when a do-file is running */
+    tea_err("unrecognized command: %s\n",c->cmd);
     return 199;
 }

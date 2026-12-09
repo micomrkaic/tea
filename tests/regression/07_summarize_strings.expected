@@ -1,13 +1,13 @@
 number of observations set to 4
-(4 real changes made)
-(1 real change made)
-(1 real change made)
-(1 real change made)
-(4 real changes made)
-(4 real changes made)
+(4 values changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
+(4 values changed)
+(4 values changed)
 --- wildcard ---
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
        score |          4          25        12.91          10          40
       weight |          4         2.5        1.291           1           4

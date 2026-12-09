@@ -27,22 +27,22 @@ xtreg ngdp_rpch ggxwdg_ngdp if year<=2025, fe
 
 That is the complete October-2026 World Economic Outlook — 197 economies,
 145 indicators — and a growth-on-debt fixed-effects regression across
-193 of them.  The output is laid out the way you expect:
+193 of them.  The output is a table you can read at a glance:
 
 ```
-Fixed-effects (within) regression               Number of obs     =       5841
-Group variable: iso                             Number of groups  =        193
+Panel regression, fixed effects (within)        Observations      =       5841
+Panel variable: iso                             Number of panels  =        193
 
-R-squared:                                      Obs per group:
+R-squared:                                      Obs per panel:
      Within  = 0.0104                           min               =         14
      Between = 0.0066                           avg               =       30.3
      Overall = 0.0085                           max               =         46
 
                                                 F(1, 5647)        =      59.62
-corr(u_i, Xb) = -0.2222                         Prob > F          =     0.0000
+corr(u_i, Xb) = -0.2222                         p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
-   ngdp_rpch | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
+   ngdp_rpch |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
  ggxwdg_ngdp |  -.0187255   .00242508   -7.72 0.000    -.0234795   -.0139714
 -------------+----------------------------------------------------------------

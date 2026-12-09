@@ -679,13 +679,13 @@ int do_arima(Cmd *c)
     /* Print Stata-style header + coefficient table. */
     if(!c->quiet){
         printf("\n");
-        printf("ARIMA regression                                Number of obs   = %8ld\n", n_d);
+        printf("ARIMA model                                     Observations    = %8ld\n", n_d);
         if(d > 0) printf("                                                D.%s                 \n", c->f->vars[yi].name);
         printf("Sample (after differencing): %ld obs\n", n_d);
-        printf("Log likelihood = %.4f                          \n", loglik);
+        printf("Log-likelihood = %.4f                          \n", loglik);
         printf("\n");
         printf("------------------------------------------------------------------------------\n");
-        printf("%12s | Coefficient  Std. err.     z    P>|z|     [95%% conf. interval]\n",
+        printf("%12s |   Estimate  Std. error      z p-value   lower 95%%   upper 95%%\n",
                c->f->vars[yi].name);
         printf("-------------+----------------------------------------------------------------\n");
         if(hc || K_ex > 0){

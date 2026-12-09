@@ -1,8 +1,8 @@
 (4 vars, 3 obs)
 
-Contains data
-  obs: 3
- vars: 4
+Dataset in memory
+  observations: 3
+  variables:    4
 -------------------------------------------------------------
 variable         type     format     label
 INDEXCOL         double   %9.0g      
@@ -17,9 +17,9 @@ VALB             double   %9.0g
    3.| 3        | CountryThree | 50       | 60       |
 (4 vars, 4 obs)
 
-Contains data
-  obs: 4
- vars: 4
+Dataset in memory
+  observations: 4
+  variables:    4
 -------------------------------------------------------------
 variable         type     format     label
 IndexCol         double   %9.0g      

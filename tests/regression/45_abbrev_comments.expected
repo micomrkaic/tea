@@ -1,17 +1,17 @@
 number of observations set to 3
-(3 real changes made)
-(3 real changes made)
+(3 values changed)
+(3 values changed)
 abbrev read: 1
-(3 real changes made)
+(3 values changed)
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
         lics |          3           5            0           5           5
 ambiguous rc: 111
-(3 real changes made)
+(3 values changed)
 exact creation: 99
 after block comment
 2
-(3 real changes made)
+(3 values changed)
 nested ok: 7
 10

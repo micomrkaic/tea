@@ -141,13 +141,13 @@ int do_newey(Cmd *c){
         }
         free(Vss); free(bb);
     }
-    printf("Regression with Newey-West standard errors      Number of obs  = %10ld\n", N);
+    printf("OLS with Newey-West (HAC) standard errors       Observations   = %10ld\n", N);
     printf("Maximum lag = %-4d                              F(%3d,%7ld)  = %10.2f\n",
            L, q, N-(long)K, F);
-    printf("%48s Prob > F       = %10.4f\n","",Fp);
+    printf("%48s p-value (F)    = %10.4f\n","",Fp);
     printf("------------------------------------------------------------------------------\n");
     printf("             |             Newey-West\n");
-    printf("%12s | Coefficient  std. err.      t    P>|t|     [95%% conf. interval]\n",
+    printf("%12s |   Estimate  std. error      t p-value     lower 95%%   upper 95%%\n",
            c->f->vars[vs[0]].name);
     printf("-------------+----------------------------------------------------------------\n");
     double tcrit = gsl_cdf_tdist_Pinv(0.975,(double)(N-K));
@@ -266,7 +266,7 @@ static long df_regression(Frame *f, int yi, int aug, int cons, int trend,
     if(se_rho_out) *se_rho_out = se0;
     if(print_reg){
         printf("\n------------------------------------------------------------------------------\n");
-        printf("        D.%s | Coefficient  Std. err.      t    P>|t|     [95%% conf. interval]\n",
+        printf("        D.%s |   Estimate  Std. error      t p-value     lower 95%%   upper 95%%\n",
                f->vars[yi].name);
         printf("-------------+----------------------------------------------------------------\n");
         double tcrit = gsl_cdf_tdist_Pinv(0.975,(double)(T-K));
@@ -315,9 +315,9 @@ int do_dfuller(Cmd *c){
     T = df_regression(c->f, yi, aug, cons, trend, &tau, NULL, NULL, NULL, NULL,
                       opt_present(c->options,"regress"));
     if(T < 0) return 111;
-    printf("\n%s test for unit root\n",
+    printf("\n%s unit-root test\n",
            aug>0 ? "Augmented Dickey-Fuller" : "Dickey-Fuller");
-    printf("Variable: %-12s                    Number of obs  = %9ld\n", v, T);
+    printf("Variable: %-12s                    Observations   = %9ld\n", v, T);
     printf("%-42s Number of lags = %9d\n",
            trend?"Constant and trend":(nocons?"No constant or trend":"Constant only"), aug);
     printf("\n                  Test         1%% critical    5%% critical   10%% critical\n");
@@ -374,8 +374,8 @@ int do_pperron(Cmd *c){
     double Zt = tau*sqrt(g0/lrv) - (lrv - g0)*(double)T*se_rho/(2.0*sqrt(lrv)*sqrt(s2));
     double Zrho = (double)T*rho - ((double)T*(double)T*se_rho*se_rho/s2)*(lrv-g0)/2.0;
     free(e);
-    printf("\nPhillips-Perron test for unit root\n");
-    printf("Variable: %-12s                    Number of obs  = %9ld\n", v, T);
+    printf("\nPhillips-Perron unit-root test\n");
+    printf("Variable: %-12s                    Observations   = %9ld\n", v, T);
     printf("%-42s Newey-West lags = %8d\n",
            trend?"Constant and trend":(nocons?"No constant or trend":"Constant only"), L);
     printf("\n                  Test         1%% critical    5%% critical   10%% critical\n");
@@ -632,13 +632,13 @@ int do_var(Cmd *c){
         double hq  = (-2.0*ll + 2.0*log(log((double)T))*(double)m*K)/T;
         double sb  = (-2.0*ll + log((double)T)*(double)m*K)/T;
         printf("Vector autoregression\n\n");
-        printf("Sample: %ld obs                                 Number of obs = %8ld\n", T, T);
-        printf("Log likelihood = %10.4f                     AIC           = %10.5f\n", ll, aic);
+        printf("Sample: %ld obs                                 Observations  = %8ld\n", T, T);
+        printf("Log-likelihood = %10.4f                     AIC           = %10.5f\n", ll, aic);
         printf("                                                HQIC          = %10.5f\n", hq);
         printf("                                                SBIC          = %10.5f\n", sb);
         free(Sg);
     }
-    printf("\nEquation           Parms      RMSE     R-sq\n");
+    printf("\nEquation          Params      RMSE     R-sq\n");
     printf("--------------------------------------------\n");
     for(int i=0;i<m;i++)
         printf("%-18s %5d %9.4g %8.4f\n", g_var.names[i], K, rmse[i], r2[i]);
@@ -646,7 +646,7 @@ int do_var(Cmd *c){
     double zc = gsl_cdf_ugaussian_Pinv(0.975);
     for(int i=0;i<m;i++){
         printf("\n------------------------------------------------------------------------------\n");
-        printf("%12.12s | Coefficient  Std. err.      z    P>|z|     [95%% conf. interval]\n",
+        printf("%12.12s |   Estimate  Std. error      z p-value     lower 95%%   upper 95%%\n",
                g_var.names[i]);
         printf("-------------+----------------------------------------------------------------\n");
         double *b = g_var.beq + (size_t)i*K;
@@ -676,7 +676,7 @@ int do_vargranger(Cmd *c){
     int m=g_var.m, p=g_var.p, K=g_var.Keq;
     printf("Granger causality Wald tests\n");
     printf("------------------------------------------------------------------\n");
-    printf("  Equation           Excluded             chi2     df  Prob > chi2\n");
+    printf("  Equation           Excluded             chi2     df      p-value\n");
     printf("------------------------------------------------------------------\n");
     for(int i=0;i<m;i++){
         double *b = g_var.beq + (size_t)i*K;
@@ -812,7 +812,7 @@ int do_lpirf(Cmd *c){
     if(n<0){ free(rows); return 111; }
     printf("Local-projection impulse responses of %s to its own shock\n", v);
     printf("(Jorda 2005; Newey-West SEs, lag = horizon)\n\n");
-    printf("  step   coefficient    std. err.        z     [95%% conf. interval]\n");
+    printf("  step      estimate   std. error        z     lower 95%%   upper 95%%\n");
     printf("---------------------------------------------------------------------\n");
     Variable *yv=&c->f->vars[yi];
     double zc = gsl_cdf_ugaussian_Pinv(0.975);
@@ -918,12 +918,12 @@ int do_vecrank(Cmd *c){
     for(int i=0;i<m/2;i++){ double t2=lam[i]; lam[i]=lam[m-1-i]; lam[m-1-i]=t2; }
     /* Osterwald-Lenum (1992) 5% trace CVs, unrestricted constant */
     static const double ol5[6] = {3.76, 15.41, 29.68, 47.21, 68.52, 94.15};
-    printf("Johansen tests for cointegration\n");
-    printf("Trend: constant                                 Number of obs = %8ld\n", T);
+    printf("Johansen cointegration rank test\n");
+    printf("Trend: constant                                 Observations  = %8ld\n", T);
     printf("Sample: %ld obs                                 Number of lags = %7d\n", T, p);
     printf("\n---------------------------------------------------------------\n");
-    printf(" Maximum                                 Trace       5%% critical\n");
-    printf("   rank     Parms    Eigenvalue      statistic          value\n");
+    printf("    Rank                                 Trace       5%% critical\n");
+    printf("   (max)   Params    Eigenvalue      statistic          value\n");
     printf("---------------------------------------------------------------\n");
     int sel = -1;
     for(int r=0;r<=m;r++){

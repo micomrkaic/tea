@@ -1,12 +1,12 @@
 (weo: 10174 obs loaded — IMF World Economic Outlook, October 2026: 197 countries + 13 aggregates, 145 indicators)
 Vector autoregression
 
-Sample: 50 obs                                 Number of obs =       50
-Log likelihood =  -191.3754                     AIC           =    8.49501
+Sample: 50 obs                                 Observations  =       50
+Log-likelihood =  -191.3754                     AIC           =    8.49501
                                                 HQIC          =    8.80082
                                                 SBIC          =    9.29806
 
-Equation           Parms      RMSE     R-sq
+Equation          Params      RMSE     R-sq
 --------------------------------------------
 ngdp_rpch              7     1.614   0.2912
 pcpipch                7      1.03   0.5451
@@ -14,7 +14,7 @@ lur                    7      1.03   0.6973
 --------------------------------------------
 
 ------------------------------------------------------------------------------
-   ngdp_rpch | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+   ngdp_rpch |   Estimate  Std. error      z p-value     lower 95%   upper 95%
 -------------+----------------------------------------------------------------
 ngdp_rpch L1 |   0.509563    0.221407    2.30  0.021     0.0756124    0.943514
   pcpipch L1 |  -0.320751    0.223167   -1.44  0.151     -0.758151    0.116649
@@ -25,7 +25,7 @@ ngdp_rpch L2 |    0.25342    0.138663    1.83  0.068    -0.0183541    0.525194
        _cons |   -1.03378     1.24142   -0.83  0.405      -3.46692     1.39935
 
 ------------------------------------------------------------------------------
-     pcpipch | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+     pcpipch |   Estimate  Std. error      z p-value     lower 95%   upper 95%
 -------------+----------------------------------------------------------------
 ngdp_rpch L1 |   0.504481    0.141253    3.57  0.000       0.22763    0.781332
   pcpipch L1 |   0.704669    0.142376    4.95  0.000      0.425617     0.98372
@@ -36,7 +36,7 @@ ngdp_rpch L2 |  -0.200117   0.0884637   -2.26  0.024     -0.373502   -0.026731
        _cons |   0.532588    0.791997    0.67  0.501       -1.0197     2.08487
 
 ------------------------------------------------------------------------------
-         lur | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+         lur |   Estimate  Std. error      z p-value     lower 95%   upper 95%
 -------------+----------------------------------------------------------------
 ngdp_rpch L1 |  -0.159597    0.141298   -1.13  0.259     -0.436536    0.117342
   pcpipch L1 |  0.0898212    0.142421    0.63  0.528     -0.189319    0.368962
@@ -48,7 +48,7 @@ ngdp_rpch L2 | -0.00197117   0.0884919   -0.02  0.982     -0.175412     0.17147
 ------------------------------------------------------------------------------
 Granger causality Wald tests
 ------------------------------------------------------------------
-  Equation           Excluded             chi2     df  Prob > chi2
+  Equation           Excluded             chi2     df      p-value
 ------------------------------------------------------------------
   ngdp_rpch          pcpipch               4.094      2       0.129
   ngdp_rpch          lur                  10.464      2       0.005
@@ -112,20 +112,20 @@ Responses to lur impulse (simple)
 Local-projection impulse responses of ngdp_rpch to its own shock
 (Jorda 2005; Newey-West SEs, lag = horizon)
 
-  step   coefficient    std. err.        z     [95% conf. interval]
+  step      estimate   std. error        z     lower 95%   upper 95%
 ---------------------------------------------------------------------
      1      0.155769      0.19728     0.79     -0.230893    0.542431
      2    0.00514024     0.135923     0.04     -0.261264    0.271545
      3    -0.0101754     0.075887    -0.13     -0.158911     0.13856
      4     0.0264719    0.0759594     0.35     -0.122406     0.17535
 ---------------------------------------------------------------------
-Johansen tests for cointegration
-Trend: constant                                 Number of obs =       50
+Johansen cointegration rank test
+Trend: constant                                 Observations  =       50
 Sample: 50 obs                                 Number of lags =       2
 
 ---------------------------------------------------------------
- Maximum                                 Trace       5% critical
-   rank     Parms    Eigenvalue      statistic          value
+    Rank                                 Trace       5% critical
+   (max)   Params    Eigenvalue      statistic          value
 ---------------------------------------------------------------
       0        12           -        56.8161          29.68
       1        17     0.50306        21.8518          15.41

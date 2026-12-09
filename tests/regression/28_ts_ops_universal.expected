@@ -1,13 +1,13 @@
 number of observations set to 12
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
-panel variable: panel
- time variable: year
-         delta: 1 unit
+(12 values changed)
+(12 values changed)
+(12 values changed)
+(12 values changed)
+panel id: panel
+    time: year
+    step: 1 unit
 === tabulate L.x ===
-           L.x |      Freq.     Percent
+           L.x |      Count     Percent
 ---------------+----------------------
              . |          1       8.33
            1.5 |          1       8.33
@@ -26,8 +26,8 @@ panel variable: panel
 
 === tabstat with TS-op varlist: x L.x D.x ===
 
-Summary statistics: mean, sd, min, max
-  for variables: x L.x D.x
+Statistics: mean, sd, min, max
+  variables:  x L.x D.x
 
        stats |          x        L.x        D.x
 -------------+---------------------------------
@@ -38,8 +38,8 @@ Summary statistics: mean, sd, min, max
 
 === tabstat L(1/3).x — cross product, expect 3 cols with decreasing N ===
 
-Summary statistics: mean, sd, n
-  for variables: L.x L2.x L3.x
+Statistics: mean, sd, n
+  variables:  L.x L2.x L3.x
 
        stats |        L.x       L2.x       L3.x
 -------------+---------------------------------
@@ -49,14 +49,14 @@ Summary statistics: mean, sd, n
 
 === collapse (mean) L.x by panel ===
 number of observations set to 30
-(30 real changes made)
-(10 real changes made)
-(10 real changes made)
-(30 real changes made)
-(30 real changes made)
-panel variable: cid
- time variable: year
-         delta: 1 unit
+(30 values changed)
+(10 values changed)
+(10 values changed)
+(30 values changed)
+(30 values changed)
+panel id: cid
+    time: year
+    step: 1 unit
 (collapsed to 3 observations)
      +          +          +
      | cid      | L.x      |
@@ -66,14 +66,14 @@ panel variable: cid
 
 === collapse with cross-product L(1/2).x ===
 number of observations set to 30
-(30 real changes made)
-(10 real changes made)
-(10 real changes made)
-(30 real changes made)
-(30 real changes made)
-panel variable: cid
- time variable: year
-         delta: 1 unit
+(30 values changed)
+(10 values changed)
+(10 values changed)
+(30 values changed)
+(30 values changed)
+panel id: cid
+    time: year
+    step: 1 unit
 (collapsed to 3 observations)
      +          +          +          +
      | cid      | L.x      | L2.x     |

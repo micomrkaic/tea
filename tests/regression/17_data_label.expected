@@ -1,31 +1,31 @@
 number of observations set to 2
-(2 real changes made)
+(2 values changed)
 --- before save ---
 
-Contains data
+Dataset in memory
   data label: tea regression dataset (2 rows)
-  obs: 2
- vars: 1
+  observations: 2
+  variables:    1
 -------------------------------------------------------------
 variable         type     format     label
 x                double   %9.0g      
 -------------------------------------------------------------
-file /tmp/tea_reg17.dta saved
+(saved /tmp/tea_reg17.dta)
 --- after clear, no data label ---
 
-Contains data
-  obs: 0
- vars: 0
+Dataset in memory
+  observations: 0
+  variables:    0
 -------------------------------------------------------------
 variable         type     format     label
 -------------------------------------------------------------
 (1 vars, 2 obs)
 --- after reload, data label restored ---
 
-Contains data
+Dataset in memory
   data label: tea regression dataset (2 rows)
-  obs: 2
- vars: 1
+  observations: 2
+  variables:    1
 -------------------------------------------------------------
 variable         type     format     label
 x                double   %9.0g      

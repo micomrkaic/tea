@@ -74,8 +74,8 @@ static int p2_groups(const double *vals, long n, int *g){
 static void p2_table(const char *dep, char (*names)[33], const double *b,
                      const double *V, int K, int dfr, int use_t){
     printf("------------------------------------------------------------------------------\n");
-    printf("%12.12s | Coefficient  Std. err.  %s    P>|%s|    [95%% conf. interval]\n",
-           dep, use_t ? "    t" : "    z", use_t ? "t" : "z");
+    printf("%12.12s |   Estimate  Std. error      %s p-value     lower 95%%   upper 95%%\n",
+           dep, use_t ? "t" : "z");
     printf("-------------+----------------------------------------------------------------\n");
     double crit = use_t ? gsl_cdf_tdist_Pinv(0.975, dfr)
                         : gsl_cdf_ugaussian_Pinv(0.975);
@@ -241,7 +241,7 @@ int do_areg(Cmd *c)
     char (*names)[33] = calloc(K, 33);
     for(int k = 0; k < K; k++) snprintf(names[k], 33, "%s", c->f->vars[vv[k+1]].name);
     if(!c->quiet){
-        printf("Linear regression, absorbing indicators        Number of obs   = %8ld\n", n);
+        printf("Linear regression, one absorbed fixed effect   Observations    = %8ld\n", n);
         printf("Absorbed variable: %s                          Categories      = %8d\n", ab, G);
         printf("%s\n", clustered ? "(cluster-robust standard errors)"
                      : robust ? "(heteroskedasticity-robust standard errors)" : "");
@@ -395,8 +395,8 @@ int do_xtivreg(Cmd *c)
     for(int k = 0; k < Kx; k++) snprintf(names[k], 33, "%s", c->f->vars[vy_exog[k+1]].name);
     for(int k = 0; k < nend; k++) snprintf(names[Kx+k], 33, "%s", c->f->vars[endo[k]].name);
     if(!c->quiet){
-        printf("Fixed-effects (within) IV regression           Number of obs   = %8ld\n", n);
-        printf("Group variable: %s                             Number of groups= %8d\n",
+        printf("Panel IV regression, fixed effects (within)    Observations    = %8ld\n", n);
+        printf("Panel variable: %s                             Number of panels= %8d\n",
                c->f->vars[pi].name, Ng);
         p2_table(c->f->vars[yi].name, names, b, V, K, (int)dfr, 1);
         printf("Endogenous: %s...   Instruments: within-demeaned exogenous regressors plus the excluded ones\n",
@@ -692,8 +692,8 @@ int do_xtabond(Cmd *c)
     for(int k = 0; k < Kx; k++)
         snprintf(names[1+k], 33, "D.%s", c->f->vars[vv[k+1]].name);
     if(!c->quiet){
-        printf("Arellano-Bond dynamic panel-data estimation    Number of obs   = %8ld\n", nrow);
-        printf("Group variable: %s                             Number of groups= %8d\n",
+        printf("Arellano-Bond dynamic panel GMM                Observations    = %8ld\n", nrow);
+        printf("Panel variable: %s                             Number of panels= %8d\n",
                c->f->vars[pi].name, npan_used);
         printf("Number of instruments = %d                     %s GMM\n", L,
                twostep ? "Two-step" : "One-step");

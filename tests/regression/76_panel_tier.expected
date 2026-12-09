@@ -1,28 +1,28 @@
 number of observations set to 200
-(200 real changes made)
-(200 real changes made)
-(200 real changes made)
-(200 real changes made)
-(200 real changes made)
+(200 values changed)
+(200 values changed)
+(200 values changed)
+(200 values changed)
+(200 values changed)
 areg b ok: 1
 areg se ok: 1
 areg cluster se ok: 1
 number of observations set to 300
-(300 real changes made)
-(300 real changes made)
-(300 real changes made)
-(300 real changes made)
-(300 real changes made)
-(300 real changes made)
-(300 real changes made)
+(300 values changed)
+(300 values changed)
+(300 values changed)
+(300 values changed)
+(300 values changed)
+(300 values changed)
+(300 values changed)
 xtivreg b ok: 1
 xtivreg se ok: 1
 number of observations set to 1600
-(1600 real changes made)
-(1600 real changes made)
-(1600 real changes made)
-(1600 real changes made)
-(1600 real changes made)
+(1600 values changed)
+(1600 values changed)
+(1600 values changed)
+(1600 values changed)
+(1600 values changed)
 xtabond b ok: 1
 xtabond se ok: 1
 xtabond sargan ok: 1

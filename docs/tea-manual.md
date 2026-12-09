@@ -462,7 +462,7 @@ single equivalent):
     WB_final.dta — 25,808,384 obs, 7 vars, 1.9 GB  (sorted: CountryCode year; xtset: ifscode year)
 
 The source name is tracked through `use` / `import` / `sysuse`, updated
-by `save` (as Stata's "Contains data from" is), and cleared by `clear`.
+by `save`, and cleared by `clear`.
 The memory figure is the exact in-memory data size: 8 bytes per numeric
 cell, pointer plus string length per string cell.
 

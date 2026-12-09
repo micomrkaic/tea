@@ -1,12 +1,12 @@
 number of observations set to 10
-(10 real changes made)
-(10 real changes made)
-(10 real changes made)
-panel variable: panel
- time variable: year
-         delta: 1 unit
+(10 values changed)
+(10 values changed)
+(10 values changed)
+panel id: panel
+    time: year
+    step: 1 unit
 --- L2.y at row 3 should be y[1] = 10, NOT y[-9] = . ---
-(10 real changes made)
+(10 values changed)
      +          +          +          +
      | year     | y        | lag2     |
    1.| 1        | 10       | .        |
@@ -22,7 +22,7 @@ panel variable: panel
 Expected: lag2 missing in rows 1-2, lag2=10 at row 3, lag2=20 at row 4, etc.
 
 --- F2.y at row 1 should be y[3] = 30 ---
-(10 real changes made)
+(10 values changed)
      +          +          +          +
      | year     | y        | lead2    |
    1.| 1        | 10       | 30       |
@@ -38,7 +38,7 @@ Expected: lag2 missing in rows 1-2, lag2=10 at row 3, lag2=20 at row 4, etc.
 Expected: lead2=30 at row 1, lead2=40 at row 2, ..., lead2 missing in rows 9-10.
 
 --- S3.y (seasonal diff, 3 periods) at row 4: y[4]-y[1] = 40-10 = 30 ---
-(10 real changes made)
+(10 values changed)
      +          +          +          +
      | year     | y        | sdiff    |
    1.| 1        | 10       | .        |

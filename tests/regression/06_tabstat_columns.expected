@@ -1,13 +1,13 @@
 number of observations set to 9
-(9 real changes made)
-(3 real changes made)
-(3 real changes made)
-(9 real changes made)
+(9 values changed)
+(3 values changed)
+(3 values changed)
+(9 values changed)
 --- columns(statistics) ---
 
-Summary statistics: mean, sd, n
-  for variables: gdp
-  by categories of: region
+Statistics: mean, sd, n
+  variables:  gdp
+  grouped by: region
 
       region |       mean         sd          N
 -------------+---------------------------------
@@ -17,9 +17,9 @@ Summary statistics: mean, sd, n
        Total |        500   273.8613          9
 --- columns(variables) ---
 
-Summary statistics: mean, sd, n
-  for variables: gdp
-  by categories of: region
+Statistics: mean, sd, n
+  variables:  gdp
+  grouped by: region
 
       region |        gdp
 -------------+-----------
