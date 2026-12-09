@@ -1,4 +1,4 @@
-WEO subject codes in the bundled extract (April 2026 WEO (data.imf.org portal export)):
+WEO subject codes in the bundled extract (October 2026):
 
   bca              Current account balance (credit less debit), US dollar (US dollar [Billions])
   bca_ngdpd        Current account balance (credit less debit), Percent of GDP (Percent [Units])
