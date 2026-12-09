@@ -577,3 +577,24 @@ prefix twice.
 compared before and after: the only differences are digits that belong
 to labels (the two `95`s in the new interval heads, the `0` of the old
 "Iteration 0" line, the `2` of two retired labels).
+
+## Desktop app: theme, font, layout, line editing (v1.6.64)
+
+This release changes `tea-qt` only.  The interpreter, its output and
+every golden are untouched.
+
+- View > Theme: System, Light or Dark, switched at once and
+  remembered.
+- View > Console font…, Larger text, Smaller text, Default font.  The
+  default is now the desktop's own fixed-pitch font instead of a
+  family requested by name.
+- The window layout (size, position, where each dock sits) is
+  remembered between sessions; View > Reset layout restores the
+  shipped arrangement.
+- The prompt takes the readline editing keys: Ctrl+A, Ctrl+E, Ctrl+B,
+  Ctrl+F, Ctrl+K, Ctrl+U, Ctrl+W, Ctrl+Y, Ctrl+P, Ctrl+N, and Ctrl+R
+  for a backward search of the history.  `GUI.md` has the table.
+- Two things moved to make room: Ctrl+A in the console no longer
+  selects everything (use the right-click menu), and File > Quit now
+  closes the window, so the layout is saved on the way out.
+- `make gui-test` drives each of those keys and the theme switch.

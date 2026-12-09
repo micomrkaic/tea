@@ -1,23 +1,17 @@
 /****************************************************************************
 ** Meta object code from reading C++ file 'tea_qt.cpp'
 **
-** Created by: The Qt Meta Object Compiler version 68 (Qt 6.8.2)
+** Created by: The Qt Meta Object Compiler version 68 (Qt 6.4.2)
 **
 ** WARNING! All changes made in this file will be lost!
 *****************************************************************************/
 
-#include <QtCore/qmetatype.h>
-
-#include <QtCore/qtmochelpers.h>
-
 #include <memory>
-
-
-#include <QtCore/qxptype_traits.h>
+#include <QtCore/qmetatype.h>
 #if !defined(Q_MOC_OUTPUT_REVISION)
 #error "The header file 'tea_qt.cpp' doesn't include <QObject>."
 #elif Q_MOC_OUTPUT_REVISION != 68
-#error "This file was generated using the moc from 6.8.2. It"
+#error "This file was generated using the moc from 6.4.2. It"
 #error "cannot be used with the include files from this version of Qt."
 #error "(The moc has changed too much.)"
 #endif
@@ -26,30 +20,41 @@
 #define Q_CONSTINIT
 #endif
 
+QT_BEGIN_MOC_NAMESPACE
 QT_WARNING_PUSH
 QT_WARNING_DISABLE_DEPRECATED
-QT_WARNING_DISABLE_GCC("-Wuseless-cast")
 namespace {
-struct qt_meta_tag_ZN10OutputPumpE_t {};
-} // unnamed namespace
-
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN10OutputPumpE = QtMocHelpers::stringData(
+struct qt_meta_stringdata_OutputPump_t {
+    uint offsetsAndSizes[10];
+    char stringdata0[11];
+    char stringdata1[10];
+    char stringdata2[1];
+    char stringdata3[5];
+    char stringdata4[6];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_OutputPump_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_OutputPump_t qt_meta_stringdata_OutputPump = {
+    {
+        QT_MOC_LITERAL(0, 10),  // "OutputPump"
+        QT_MOC_LITERAL(11, 9),  // "textReady"
+        QT_MOC_LITERAL(21, 0),  // ""
+        QT_MOC_LITERAL(22, 4),  // "text"
+        QT_MOC_LITERAL(27, 5)   // "isErr"
+    },
     "OutputPump",
     "textReady",
     "",
     "text",
     "isErr"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
+};
+#undef QT_MOC_LITERAL
+} // unnamed namespace
 
-Q_CONSTINIT static const uint qt_meta_data_ZN10OutputPumpE[] = {
+Q_CONSTINIT static const uint qt_meta_data_OutputPump[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        1,   14, // methods
@@ -70,11 +75,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN10OutputPumpE[] = {
 
 Q_CONSTINIT const QMetaObject OutputPump::staticMetaObject = { {
     QMetaObject::SuperData::link<QObject::staticMetaObject>(),
-    qt_meta_stringdata_ZN10OutputPumpE.offsetsAndSizes,
-    qt_meta_data_ZN10OutputPumpE,
+    qt_meta_stringdata_OutputPump.offsetsAndSizes,
+    qt_meta_data_OutputPump,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN10OutputPumpE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_OutputPump_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<OutputPump, std::true_type>,
         // method 'textReady'
@@ -87,18 +92,18 @@ Q_CONSTINIT const QMetaObject OutputPump::staticMetaObject = { {
 
 void OutputPump::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<OutputPump *>(_o);
     if (_c == QMetaObject::InvokeMetaMethod) {
+        auto *_t = static_cast<OutputPump *>(_o);
+        (void)_t;
         switch (_id) {
         case 0: _t->textReady((*reinterpret_cast< std::add_pointer_t<QString>>(_a[1])),(*reinterpret_cast< std::add_pointer_t<bool>>(_a[2]))); break;
         default: ;
         }
-    }
-    if (_c == QMetaObject::IndexOfMethod) {
+    } else if (_c == QMetaObject::IndexOfMethod) {
         int *result = reinterpret_cast<int *>(_a[0]);
         {
-            using _q_method_type = void (OutputPump::*)(const QString & , bool );
-            if (_q_method_type _q_method = &OutputPump::textReady; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (OutputPump::*)(const QString & , bool );
+            if (_t _q_method = &OutputPump::textReady; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 0;
                 return;
             }
@@ -114,7 +119,7 @@ const QMetaObject *OutputPump::metaObject() const
 void *OutputPump::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN10OutputPumpE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_OutputPump.stringdata0))
         return static_cast<void*>(this);
     return QObject::qt_metacast(_clname);
 }
@@ -128,8 +133,7 @@ int OutputPump::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
         if (_id < 1)
             qt_static_metacall(this, _c, _id, _a);
         _id -= 1;
-    }
-    if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
+    } else if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
         if (_id < 1)
             *reinterpret_cast<QMetaType *>(_a[0]) = QMetaType();
         _id -= 1;
@@ -144,12 +148,36 @@ void OutputPump::textReady(const QString & _t1, bool _t2)
     QMetaObject::activate(this, &staticMetaObject, 0, _a);
 }
 namespace {
-struct qt_meta_tag_ZN6WorkerE_t {};
-} // unnamed namespace
-
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN6WorkerE = QtMocHelpers::stringData(
+struct qt_meta_stringdata_Worker_t {
+    uint offsetsAndSizes[22];
+    char stringdata0[7];
+    char stringdata1[6];
+    char stringdata2[1];
+    char stringdata3[9];
+    char stringdata4[3];
+    char stringdata5[9];
+    char stringdata6[5];
+    char stringdata7[9];
+    char stringdata8[2];
+    char stringdata9[10];
+    char stringdata10[2];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_Worker_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_Worker_t qt_meta_stringdata_Worker = {
+    {
+        QT_MOC_LITERAL(0, 6),  // "Worker"
+        QT_MOC_LITERAL(7, 5),  // "ready"
+        QT_MOC_LITERAL(13, 0),  // ""
+        QT_MOC_LITERAL(14, 8),  // "lineDone"
+        QT_MOC_LITERAL(23, 2),  // "rc"
+        QT_MOC_LITERAL(26, 8),  // "needMore"
+        QT_MOC_LITERAL(35, 4),  // "init"
+        QT_MOC_LITERAL(40, 8),  // "execLine"
+        QT_MOC_LITERAL(49, 1),  // "s"
+        QT_MOC_LITERAL(51, 9),  // "runDofile"
+        QT_MOC_LITERAL(61, 1)   // "p"
+    },
     "Worker",
     "ready",
     "",
@@ -161,15 +189,14 @@ static constexpr auto qt_meta_stringdata_ZN6WorkerE = QtMocHelpers::stringData(
     "s",
     "runDofile",
     "p"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
+};
+#undef QT_MOC_LITERAL
+} // unnamed namespace
 
-Q_CONSTINIT static const uint qt_meta_data_ZN6WorkerE[] = {
+Q_CONSTINIT static const uint qt_meta_data_Worker[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        5,   14, // methods
@@ -202,11 +229,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN6WorkerE[] = {
 
 Q_CONSTINIT const QMetaObject Worker::staticMetaObject = { {
     QMetaObject::SuperData::link<QObject::staticMetaObject>(),
-    qt_meta_stringdata_ZN6WorkerE.offsetsAndSizes,
-    qt_meta_data_ZN6WorkerE,
+    qt_meta_stringdata_Worker.offsetsAndSizes,
+    qt_meta_data_Worker,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN6WorkerE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_Worker_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<Worker, std::true_type>,
         // method 'ready'
@@ -229,8 +256,9 @@ Q_CONSTINIT const QMetaObject Worker::staticMetaObject = { {
 
 void Worker::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<Worker *>(_o);
     if (_c == QMetaObject::InvokeMetaMethod) {
+        auto *_t = static_cast<Worker *>(_o);
+        (void)_t;
         switch (_id) {
         case 0: _t->ready(); break;
         case 1: _t->lineDone((*reinterpret_cast< std::add_pointer_t<int>>(_a[1])),(*reinterpret_cast< std::add_pointer_t<bool>>(_a[2]))); break;
@@ -239,19 +267,18 @@ void Worker::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void
         case 4: _t->runDofile((*reinterpret_cast< std::add_pointer_t<QString>>(_a[1]))); break;
         default: ;
         }
-    }
-    if (_c == QMetaObject::IndexOfMethod) {
+    } else if (_c == QMetaObject::IndexOfMethod) {
         int *result = reinterpret_cast<int *>(_a[0]);
         {
-            using _q_method_type = void (Worker::*)();
-            if (_q_method_type _q_method = &Worker::ready; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (Worker::*)();
+            if (_t _q_method = &Worker::ready; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 0;
                 return;
             }
         }
         {
-            using _q_method_type = void (Worker::*)(int , bool );
-            if (_q_method_type _q_method = &Worker::lineDone; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (Worker::*)(int , bool );
+            if (_t _q_method = &Worker::lineDone; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 1;
                 return;
             }
@@ -267,7 +294,7 @@ const QMetaObject *Worker::metaObject() const
 void *Worker::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN6WorkerE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_Worker.stringdata0))
         return static_cast<void*>(this);
     return QObject::qt_metacast(_clname);
 }
@@ -281,8 +308,7 @@ int Worker::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
         if (_id < 5)
             qt_static_metacall(this, _c, _id, _a);
         _id -= 5;
-    }
-    if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
+    } else if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
         if (_id < 5)
             *reinterpret_cast<QMetaType *>(_a[0]) = QMetaType();
         _id -= 5;
@@ -303,25 +329,34 @@ void Worker::lineDone(int _t1, bool _t2)
     QMetaObject::activate(this, &staticMetaObject, 1, _a);
 }
 namespace {
-struct qt_meta_tag_ZN7ConsoleE_t {};
-} // unnamed namespace
-
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN7ConsoleE = QtMocHelpers::stringData(
+struct qt_meta_stringdata_Console_t {
+    uint offsetsAndSizes[8];
+    char stringdata0[8];
+    char stringdata1[8];
+    char stringdata2[1];
+    char stringdata3[5];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_Console_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_Console_t qt_meta_stringdata_Console = {
+    {
+        QT_MOC_LITERAL(0, 7),  // "Console"
+        QT_MOC_LITERAL(8, 7),  // "command"
+        QT_MOC_LITERAL(16, 0),  // ""
+        QT_MOC_LITERAL(17, 4)   // "line"
+    },
     "Console",
     "command",
     "",
     "line"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
+};
+#undef QT_MOC_LITERAL
+} // unnamed namespace
 
-Q_CONSTINIT static const uint qt_meta_data_ZN7ConsoleE[] = {
+Q_CONSTINIT static const uint qt_meta_data_Console[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        1,   14, // methods
@@ -342,11 +377,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN7ConsoleE[] = {
 
 Q_CONSTINIT const QMetaObject Console::staticMetaObject = { {
     QMetaObject::SuperData::link<QPlainTextEdit::staticMetaObject>(),
-    qt_meta_stringdata_ZN7ConsoleE.offsetsAndSizes,
-    qt_meta_data_ZN7ConsoleE,
+    qt_meta_stringdata_Console.offsetsAndSizes,
+    qt_meta_data_Console,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN7ConsoleE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_Console_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<Console, std::true_type>,
         // method 'command'
@@ -358,18 +393,18 @@ Q_CONSTINIT const QMetaObject Console::staticMetaObject = { {
 
 void Console::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<Console *>(_o);
     if (_c == QMetaObject::InvokeMetaMethod) {
+        auto *_t = static_cast<Console *>(_o);
+        (void)_t;
         switch (_id) {
         case 0: _t->command((*reinterpret_cast< std::add_pointer_t<QString>>(_a[1]))); break;
         default: ;
         }
-    }
-    if (_c == QMetaObject::IndexOfMethod) {
+    } else if (_c == QMetaObject::IndexOfMethod) {
         int *result = reinterpret_cast<int *>(_a[0]);
         {
-            using _q_method_type = void (Console::*)(const QString & );
-            if (_q_method_type _q_method = &Console::command; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (Console::*)(const QString & );
+            if (_t _q_method = &Console::command; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 0;
                 return;
             }
@@ -385,7 +420,7 @@ const QMetaObject *Console::metaObject() const
 void *Console::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN7ConsoleE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_Console.stringdata0))
         return static_cast<void*>(this);
     return QPlainTextEdit::qt_metacast(_clname);
 }
@@ -399,8 +434,7 @@ int Console::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
         if (_id < 1)
             qt_static_metacall(this, _c, _id, _a);
         _id -= 1;
-    }
-    if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
+    } else if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
         if (_id < 1)
             *reinterpret_cast<QMetaType *>(_a[0]) = QMetaType();
         _id -= 1;
@@ -415,26 +449,37 @@ void Console::command(const QString & _t1)
     QMetaObject::activate(this, &staticMetaObject, 0, _a);
 }
 namespace {
-struct qt_meta_tag_ZN8DoEditorE_t {};
-} // unnamed namespace
-
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN8DoEditorE = QtMocHelpers::stringData(
+struct qt_meta_stringdata_DoEditor_t {
+    uint offsetsAndSizes[10];
+    char stringdata0[9];
+    char stringdata1[11];
+    char stringdata2[1];
+    char stringdata3[5];
+    char stringdata4[5];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_DoEditor_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_DoEditor_t qt_meta_stringdata_DoEditor = {
+    {
+        QT_MOC_LITERAL(0, 8),  // "DoEditor"
+        QT_MOC_LITERAL(9, 10),  // "runRequest"
+        QT_MOC_LITERAL(20, 0),  // ""
+        QT_MOC_LITERAL(21, 4),  // "path"
+        QT_MOC_LITERAL(26, 4)   // "what"
+    },
     "DoEditor",
     "runRequest",
     "",
     "path",
     "what"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
+};
+#undef QT_MOC_LITERAL
+} // unnamed namespace
 
-Q_CONSTINIT static const uint qt_meta_data_ZN8DoEditorE[] = {
+Q_CONSTINIT static const uint qt_meta_data_DoEditor[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        1,   14, // methods
@@ -455,11 +500,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN8DoEditorE[] = {
 
 Q_CONSTINIT const QMetaObject DoEditor::staticMetaObject = { {
     QMetaObject::SuperData::link<QWidget::staticMetaObject>(),
-    qt_meta_stringdata_ZN8DoEditorE.offsetsAndSizes,
-    qt_meta_data_ZN8DoEditorE,
+    qt_meta_stringdata_DoEditor.offsetsAndSizes,
+    qt_meta_data_DoEditor,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN8DoEditorE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_DoEditor_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<DoEditor, std::true_type>,
         // method 'runRequest'
@@ -472,18 +517,18 @@ Q_CONSTINIT const QMetaObject DoEditor::staticMetaObject = { {
 
 void DoEditor::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<DoEditor *>(_o);
     if (_c == QMetaObject::InvokeMetaMethod) {
+        auto *_t = static_cast<DoEditor *>(_o);
+        (void)_t;
         switch (_id) {
         case 0: _t->runRequest((*reinterpret_cast< std::add_pointer_t<QString>>(_a[1])),(*reinterpret_cast< std::add_pointer_t<QString>>(_a[2]))); break;
         default: ;
         }
-    }
-    if (_c == QMetaObject::IndexOfMethod) {
+    } else if (_c == QMetaObject::IndexOfMethod) {
         int *result = reinterpret_cast<int *>(_a[0]);
         {
-            using _q_method_type = void (DoEditor::*)(const QString & , const QString & );
-            if (_q_method_type _q_method = &DoEditor::runRequest; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (DoEditor::*)(const QString & , const QString & );
+            if (_t _q_method = &DoEditor::runRequest; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 0;
                 return;
             }
@@ -499,7 +544,7 @@ const QMetaObject *DoEditor::metaObject() const
 void *DoEditor::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN8DoEditorE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_DoEditor.stringdata0))
         return static_cast<void*>(this);
     return QWidget::qt_metacast(_clname);
 }
@@ -513,8 +558,7 @@ int DoEditor::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
         if (_id < 1)
             qt_static_metacall(this, _c, _id, _a);
         _id -= 1;
-    }
-    if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
+    } else if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
         if (_id < 1)
             *reinterpret_cast<QMetaType *>(_a[0]) = QMetaType();
         _id -= 1;
@@ -529,22 +573,25 @@ void DoEditor::runRequest(const QString & _t1, const QString & _t2)
     QMetaObject::activate(this, &staticMetaObject, 0, _a);
 }
 namespace {
-struct qt_meta_tag_ZN9DataModelE_t {};
+struct qt_meta_stringdata_DataModel_t {
+    uint offsetsAndSizes[2];
+    char stringdata0[10];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_DataModel_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_DataModel_t qt_meta_stringdata_DataModel = {
+    {
+        QT_MOC_LITERAL(0, 9)   // "DataModel"
+    },
+    "DataModel"
+};
+#undef QT_MOC_LITERAL
 } // unnamed namespace
 
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN9DataModelE = QtMocHelpers::stringData(
-    "DataModel"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
-
-Q_CONSTINIT static const uint qt_meta_data_ZN9DataModelE[] = {
+Q_CONSTINIT static const uint qt_meta_data_DataModel[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        0,    0, // methods
@@ -559,11 +606,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN9DataModelE[] = {
 
 Q_CONSTINIT const QMetaObject DataModel::staticMetaObject = { {
     QMetaObject::SuperData::link<QAbstractTableModel::staticMetaObject>(),
-    qt_meta_stringdata_ZN9DataModelE.offsetsAndSizes,
-    qt_meta_data_ZN9DataModelE,
+    qt_meta_stringdata_DataModel.offsetsAndSizes,
+    qt_meta_data_DataModel,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN9DataModelE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_DataModel_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<DataModel, std::true_type>
     >,
@@ -572,10 +619,9 @@ Q_CONSTINIT const QMetaObject DataModel::staticMetaObject = { {
 
 void DataModel::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<DataModel *>(_o);
-    (void)_t;
-    (void)_c;
+    (void)_o;
     (void)_id;
+    (void)_c;
     (void)_a;
 }
 
@@ -587,7 +633,7 @@ const QMetaObject *DataModel::metaObject() const
 void *DataModel::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN9DataModelE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_DataModel.stringdata0))
         return static_cast<void*>(this);
     return QAbstractTableModel::qt_metacast(_clname);
 }
@@ -598,22 +644,25 @@ int DataModel::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
     return _id;
 }
 namespace {
-struct qt_meta_tag_ZN9VarsModelE_t {};
+struct qt_meta_stringdata_VarsModel_t {
+    uint offsetsAndSizes[2];
+    char stringdata0[10];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_VarsModel_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_VarsModel_t qt_meta_stringdata_VarsModel = {
+    {
+        QT_MOC_LITERAL(0, 9)   // "VarsModel"
+    },
+    "VarsModel"
+};
+#undef QT_MOC_LITERAL
 } // unnamed namespace
 
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN9VarsModelE = QtMocHelpers::stringData(
-    "VarsModel"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
-
-Q_CONSTINIT static const uint qt_meta_data_ZN9VarsModelE[] = {
+Q_CONSTINIT static const uint qt_meta_data_VarsModel[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        0,    0, // methods
@@ -628,11 +677,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN9VarsModelE[] = {
 
 Q_CONSTINIT const QMetaObject VarsModel::staticMetaObject = { {
     QMetaObject::SuperData::link<QAbstractTableModel::staticMetaObject>(),
-    qt_meta_stringdata_ZN9VarsModelE.offsetsAndSizes,
-    qt_meta_data_ZN9VarsModelE,
+    qt_meta_stringdata_VarsModel.offsetsAndSizes,
+    qt_meta_data_VarsModel,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN9VarsModelE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_VarsModel_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<VarsModel, std::true_type>
     >,
@@ -641,10 +690,9 @@ Q_CONSTINIT const QMetaObject VarsModel::staticMetaObject = { {
 
 void VarsModel::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<VarsModel *>(_o);
-    (void)_t;
-    (void)_c;
+    (void)_o;
     (void)_id;
+    (void)_c;
     (void)_a;
 }
 
@@ -656,7 +704,7 @@ const QMetaObject *VarsModel::metaObject() const
 void *VarsModel::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN9VarsModelE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_VarsModel.stringdata0))
         return static_cast<void*>(this);
     return QAbstractTableModel::qt_metacast(_clname);
 }
@@ -667,12 +715,50 @@ int VarsModel::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
     return _id;
 }
 namespace {
-struct qt_meta_tag_ZN10MainWindowE_t {};
-} // unnamed namespace
-
-
-#ifdef QT_MOC_HAS_STRINGDATA
-static constexpr auto qt_meta_stringdata_ZN10MainWindowE = QtMocHelpers::stringData(
+struct qt_meta_stringdata_MainWindow_t {
+    uint offsetsAndSizes[36];
+    char stringdata0[11];
+    char stringdata1[8];
+    char stringdata2[1];
+    char stringdata3[8];
+    char stringdata4[5];
+    char stringdata5[10];
+    char stringdata6[5];
+    char stringdata7[8];
+    char stringdata8[10];
+    char stringdata9[12];
+    char stringdata10[5];
+    char stringdata11[7];
+    char stringdata12[2];
+    char stringdata13[6];
+    char stringdata14[11];
+    char stringdata15[3];
+    char stringdata16[9];
+    char stringdata17[16];
+};
+#define QT_MOC_LITERAL(ofs, len) \
+    uint(sizeof(qt_meta_stringdata_MainWindow_t::offsetsAndSizes) + ofs), len 
+Q_CONSTINIT static const qt_meta_stringdata_MainWindow_t qt_meta_stringdata_MainWindow = {
+    {
+        QT_MOC_LITERAL(0, 10),  // "MainWindow"
+        QT_MOC_LITERAL(11, 7),  // "reqInit"
+        QT_MOC_LITERAL(19, 0),  // ""
+        QT_MOC_LITERAL(20, 7),  // "reqExec"
+        QT_MOC_LITERAL(28, 4),  // "line"
+        QT_MOC_LITERAL(33, 9),  // "reqDofile"
+        QT_MOC_LITERAL(43, 4),  // "path"
+        QT_MOC_LITERAL(48, 7),  // "onReady"
+        QT_MOC_LITERAL(56, 9),  // "onCommand"
+        QT_MOC_LITERAL(66, 11),  // "onEditorRun"
+        QT_MOC_LITERAL(78, 4),  // "what"
+        QT_MOC_LITERAL(83, 6),  // "onText"
+        QT_MOC_LITERAL(90, 1),  // "t"
+        QT_MOC_LITERAL(92, 5),  // "isErr"
+        QT_MOC_LITERAL(98, 10),  // "onLineDone"
+        QT_MOC_LITERAL(109, 2),  // "rc"
+        QT_MOC_LITERAL(112, 8),  // "needMore"
+        QT_MOC_LITERAL(121, 15)   // "maybeFinishLine"
+    },
     "MainWindow",
     "reqInit",
     "",
@@ -691,15 +777,14 @@ static constexpr auto qt_meta_stringdata_ZN10MainWindowE = QtMocHelpers::stringD
     "rc",
     "needMore",
     "maybeFinishLine"
-);
-#else  // !QT_MOC_HAS_STRINGDATA
-#error "qtmochelpers.h not found or too old."
-#endif // !QT_MOC_HAS_STRINGDATA
+};
+#undef QT_MOC_LITERAL
+} // unnamed namespace
 
-Q_CONSTINIT static const uint qt_meta_data_ZN10MainWindowE[] = {
+Q_CONSTINIT static const uint qt_meta_data_MainWindow[] = {
 
  // content:
-      12,       // revision
+      10,       // revision
        0,       // classname
        0,    0, // classinfo
        9,   14, // methods
@@ -740,11 +825,11 @@ Q_CONSTINIT static const uint qt_meta_data_ZN10MainWindowE[] = {
 
 Q_CONSTINIT const QMetaObject MainWindow::staticMetaObject = { {
     QMetaObject::SuperData::link<QMainWindow::staticMetaObject>(),
-    qt_meta_stringdata_ZN10MainWindowE.offsetsAndSizes,
-    qt_meta_data_ZN10MainWindowE,
+    qt_meta_stringdata_MainWindow.offsetsAndSizes,
+    qt_meta_data_MainWindow,
     qt_static_metacall,
     nullptr,
-    qt_incomplete_metaTypeArray<qt_meta_tag_ZN10MainWindowE_t,
+    qt_incomplete_metaTypeArray<qt_meta_stringdata_MainWindow_t,
         // Q_OBJECT / Q_GADGET
         QtPrivate::TypeAndForceComplete<MainWindow, std::true_type>,
         // method 'reqInit'
@@ -780,8 +865,9 @@ Q_CONSTINIT const QMetaObject MainWindow::staticMetaObject = { {
 
 void MainWindow::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, void **_a)
 {
-    auto *_t = static_cast<MainWindow *>(_o);
     if (_c == QMetaObject::InvokeMetaMethod) {
+        auto *_t = static_cast<MainWindow *>(_o);
+        (void)_t;
         switch (_id) {
         case 0: _t->reqInit(); break;
         case 1: _t->reqExec((*reinterpret_cast< std::add_pointer_t<QString>>(_a[1]))); break;
@@ -794,26 +880,25 @@ void MainWindow::qt_static_metacall(QObject *_o, QMetaObject::Call _c, int _id, 
         case 8: _t->maybeFinishLine(); break;
         default: ;
         }
-    }
-    if (_c == QMetaObject::IndexOfMethod) {
+    } else if (_c == QMetaObject::IndexOfMethod) {
         int *result = reinterpret_cast<int *>(_a[0]);
         {
-            using _q_method_type = void (MainWindow::*)();
-            if (_q_method_type _q_method = &MainWindow::reqInit; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (MainWindow::*)();
+            if (_t _q_method = &MainWindow::reqInit; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 0;
                 return;
             }
         }
         {
-            using _q_method_type = void (MainWindow::*)(const QString & );
-            if (_q_method_type _q_method = &MainWindow::reqExec; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (MainWindow::*)(const QString & );
+            if (_t _q_method = &MainWindow::reqExec; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 1;
                 return;
             }
         }
         {
-            using _q_method_type = void (MainWindow::*)(const QString & );
-            if (_q_method_type _q_method = &MainWindow::reqDofile; *reinterpret_cast<_q_method_type *>(_a[1]) == _q_method) {
+            using _t = void (MainWindow::*)(const QString & );
+            if (_t _q_method = &MainWindow::reqDofile; *reinterpret_cast<_t *>(_a[1]) == _q_method) {
                 *result = 2;
                 return;
             }
@@ -829,7 +914,7 @@ const QMetaObject *MainWindow::metaObject() const
 void *MainWindow::qt_metacast(const char *_clname)
 {
     if (!_clname) return nullptr;
-    if (!strcmp(_clname, qt_meta_stringdata_ZN10MainWindowE.stringdata0))
+    if (!strcmp(_clname, qt_meta_stringdata_MainWindow.stringdata0))
         return static_cast<void*>(this);
     return QMainWindow::qt_metacast(_clname);
 }
@@ -843,8 +928,7 @@ int MainWindow::qt_metacall(QMetaObject::Call _c, int _id, void **_a)
         if (_id < 9)
             qt_static_metacall(this, _c, _id, _a);
         _id -= 9;
-    }
-    if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
+    } else if (_c == QMetaObject::RegisterMethodArgumentMetaType) {
         if (_id < 9)
             *reinterpret_cast<QMetaType *>(_a[0]) = QMetaType();
         _id -= 9;
@@ -872,3 +956,4 @@ void MainWindow::reqDofile(const QString & _t1)
     QMetaObject::activate(this, &staticMetaObject, 2, _a);
 }
 QT_WARNING_POP
+QT_END_MOC_NAMESPACE

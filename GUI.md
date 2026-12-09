@@ -6,7 +6,8 @@ native Qt6 Widgets application:
 
 - a **terminal-style console**: the prompt lives at the tail of the
   results document and input interleaves with output exactly as in
-  the CLI — Tab completion, Up/Down history, read-only scrollback.
+  the CLI — Tab completion, Up/Down history, read-only scrollback,
+  and the usual line-editing keys (see "Keys at the prompt" below).
   Output ordering is protocol-guaranteed: the worker writes an EOL
   sentinel down both captured fds and the prompt appears only after
   every byte of a command's output has drained; any output that
@@ -22,7 +23,64 @@ native Qt6 Widgets application:
 - an SVG **plots dock** that picks up `tea_graph.svg` as graph
   commands write it — baselined at startup, so a stale graph from an
   earlier session in the same directory never surfaces;
-- a **Break** toolbar action, honored at the next command boundary.
+- a **Break** toolbar action, honored at the next command boundary;
+- a **theme switch**, a **console font** setting and a **remembered
+  window layout** (see "Look and layout" below).
+
+## Keys at the prompt
+
+The prompt edits like a readline prompt.  The chords use the Control
+key on every platform, the physical Control key on macOS included.
+
+| Key | Does |
+|---|---|
+| Ctrl+A / Ctrl+E | start / end of the line |
+| Ctrl+B / Ctrl+F | back / forward one character |
+| Ctrl+K | kill from the cursor to the end of the line |
+| Ctrl+U | kill from the start of the line to the cursor |
+| Ctrl+W | kill the word before the cursor |
+| Ctrl+Y | yank back the last thing killed |
+| Ctrl+P / Ctrl+N, Up / Down | previous / next command in the history |
+| Ctrl+R | search the history backwards as you type |
+| Tab | complete a command, variable or file name |
+
+During a Ctrl+R search the prompt reads `(reverse-i-search)'text':`
+and the line shows the newest command that contains the text (case
+is ignored).  Ctrl+R again steps to the next older match, Backspace
+shortens the text, Enter runs the match, Esc or Ctrl+G puts back the
+line you had, and any movement key keeps the match for editing.
+Ctrl+R on an empty search repeats the last one.
+
+Ctrl+D is not a line-editing key here: it is the window's shortcut
+for "Run do-file…".  Use Delete.  Select All moved to the console's
+right-click menu, since Ctrl+A now goes to the start of the line
+(on macOS, Cmd+A still selects all).
+
+## Look and layout
+
+Everything here is under the **View** menu and is remembered between
+sessions.
+
+- **Theme**: System, Light or Dark.  System is whatever style and
+  colors the desktop hands to Qt applications.  Light and Dark switch
+  to Qt's Fusion style with tea's own palettes, because Fusion is the
+  one style that takes a palette on every platform; the switch is
+  immediate and needs no restart.  Plots keep a white page in every
+  theme.
+- **Console font…**: any fixed-pitch font installed on the machine.
+  The default is the desktop's own fixed-pitch font.  Larger text
+  (Ctrl++), Smaller text (Ctrl+-) and Default font (Ctrl+0) apply to
+  the console, the history pane and the do-file editor together.
+  Menus and dialogs always use the desktop's interface font.
+- **Layout**: docks can be dragged, stacked as tabs, floated or
+  closed, and the window comes back the way it was left.  Reset
+  layout returns to the arrangement tea-qt ships with.
+
+The settings live where Qt keeps them for the platform
+(`~/.config/tea/tea-qt.conf` on Linux, the preferences system on
+macOS, the registry on Windows).  Deleting them restores the
+defaults.  The plots dock always starts hidden: it appears when a
+graph command draws something.
 
 ## Architecture
 
@@ -62,7 +120,10 @@ check, the embed interrupt gate, and — when Qt is present — the
 headless GUI smoke.  The GUI is not an untested surface: the smoke
 constructs the real window offscreen, runs a real do-file through
 the real worker thread, and asserts the captured output and both
-model dimensions.
+model dimensions.  It then drives every key in the table above
+through the console's own key handler and checks the line after each
+one, and switches the theme to Dark, to Light and back to System.
+The smoke never reads or writes the saved settings.
 
 ## Planned (v1.1+)
 
