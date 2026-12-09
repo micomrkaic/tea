@@ -1387,7 +1387,7 @@ install, no network, identical in the browser edition:
       longley   Longley (1967) US macro, 16 obs: famously ill-conditioned (regress)
       nmes1988  Deb-Trivedi (1997) medical care demand, 4406 persons 66+ (poisson, logit)
       pwt       Penn World Table 10.0 sample: 22 countries x 1950-2019, CC BY 4.0 (growth)
-      weo       IMF World Economic Outlook, April 2026: 197 countries + 13 aggregates, 145 indicators
+      weo       IMF World Economic Outlook, October 2026: 197 countries + 13 aggregates, 145 indicators
 
 Load one with `sysuse NAME[, clear]` — the same unsaved-data guard as
 `use` applies.
@@ -1395,7 +1395,7 @@ Load one with `sysuse NAME[, clear]` — the same unsaved-data guard as
 ## The WEO database
 
 `weo` is the complete published IMF World Economic Outlook database,
-April 2026 vintage, as a long panel: `country iso year aggregate` plus
+October 2026 vintage, as a long panel: `country iso year aggregate` plus
 one variable per WEO subject code, lowercased.  The codes are the IMF's
 own unambiguous names — `ngdp_rpch` is real GDP growth, `pcpipch` CPI
 inflation (period average), `lur` the unemployment rate, `bca_ngdpd`
@@ -1420,7 +1420,7 @@ carry `aggregate==1`; countries carry `aggregate==0`:
 empty on country rows — faithful to how the IMF publishes the database.
 Years through 2031 are the projections *as published in this vintage*:
 the bundled copy is a practice snapshot, not a live data service.  Cite
-as *IMF, World Economic Outlook Database, April 2026*.
+as *IMF, World Economic Outlook Database, October 2026*.
 
 ## The other five
 
