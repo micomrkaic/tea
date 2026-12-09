@@ -6,8 +6,8 @@
 single-binary program that covers the slice of Stata applied economists
 use daily — import, clean, `generate`, `reshape`, `regress`, `xtreg`,
 `ivregress`, `logit`, `poisson`, `arima`, `var`, publication tables,
-plots — with Stata's syntax and, where it matters, Stata's exact
-semantics.  It runs on Linux and macOS — in a terminal or as a desktop
+plots — with syntax inspired by Stata's and the same conventions for
+missing values, `by:`, and time-series operators.  It runs on Linux and macOS — in a terminal or as a desktop
 app — and **in any web browser with nothing installed**.  It ships with seven serious practice datasets embedded in
 the binary, including the complete IMF World Economic Outlook database.
 
@@ -27,7 +27,7 @@ xtreg ngdp_rpch ggxwdg_ngdp if year<=2025, fe
 
 That is the complete October-2026 World Economic Outlook — 197 economies,
 145 indicators — and a growth-on-debt fixed-effects regression across
-193 of them.  The output is exactly what your eyes expect:
+193 of them.  The output is laid out the way you expect:
 
 ```
 Fixed-effects (within) regression               Number of obs     =       5841
@@ -59,7 +59,7 @@ none of it spent on IT tickets.
 
 ## Your muscle memory transfers
 
-These work exactly as your fingers already type them:
+These are typed the way your fingers already type them:
 
 ```stata
 generate lgdp = ln(gdp)
@@ -90,13 +90,13 @@ foreach v in gdp inflation unemp {
 }
 ```
 
-The semantics are faithful where faithfulness matters most:
+tea follows Stata's documented conventions where they matter most:
 
-- **Missing values** follow Stata's algebra exactly — including the
+- **Missing values** follow Stata's algebra — including the
   classic footgun that `if x > 5` *includes* missing, because missing
   sorts above every number.  Your defensive habits (`& !missing(x)`)
-  work unchanged.
-- **`by:`** errors on unsorted data, exactly like Stata; `bysort`
+  carry over.
+- **`by:`** errors on unsorted data, as in Stata; `bysort`
   sorts first; `by g (s):` groups by `g` sorting within by `s`.
 - **Time-series operators** `L. F. D. S.` are gap-aware against the
   declared panel, not row-shifts.
@@ -156,20 +156,21 @@ regression; `nmes1988` is real health-economics microdata for count
 and binary models; the WEO's World and regional aggregates are one
 `keep if aggregate==1` away.
 
-## Three things Stata does not give you
+## Three things tea gives you
 
-1. **A browser edition.**  The identical program compiled to
-   WebAssembly: same commands, same estimators, same data, same output
-   to the byte.  Send a colleague a link instead of an installation
-   guide.  Uploaded `.dta`/`.csv` files stay in the tab — there is no
-   server.
-2. **Reproducibility as a promise.**  The same do-file prints
-   *byte-identical* output on every machine, CPU, and BLAS library —
-   engineered (degenerate-case zeros are handled deterministically) and
-   verified by running the entire regression suite on two maximally
-   different numerical stacks.  Referee asks "does this replicate?" —
-   the answer is `diff`.
-3. **A single 5 MB binary, free forever.**  GPLv3.  No license file,
+1. **A browser edition.**  The same program compiled to WebAssembly:
+   same commands, same estimators, same data, and output that matches
+   the native build byte for byte.  Send a colleague a link instead of
+   an installation guide.  Uploaded `.dta`/`.csv` files stay in the
+   tab — there is no server.
+2. **Reproducibility by construction.**  tea is engineered to print
+   *byte-identical* output across machines, CPUs, and BLAS libraries
+   (degenerate-case zeros are handled deterministically), and every
+   release is checked by running the entire regression suite on two
+   very different numerical stacks: gcc + OpenBLAS natively and
+   clang + reference BLAS in WebAssembly.  Referee asks "does this
+   replicate?" — the answer is `diff`.
+3. **A single 5 MB binary of free software.**  GPLv3: no license file,
    no seat count, no expiry, readable source on GitHub.
 
 ## Honesty section: what tea is not
@@ -215,7 +216,12 @@ Found a bug, or a missing feature you cannot live without?  Open an
 issue — this project moves fast, and field reports drive it.
 
 *tea is an independent open-source project by Mico Mrkaic, not
-affiliated with or endorsed by StataCorp LLC.  Stata is a trademark of
-StataCorp LLC.  Bundled datasets retain their original licenses and
-citations (`data/SOURCES.md`); WEO figures shown are from the October
-2026 vintage.*
+affiliated with, endorsed by, or sponsored by StataCorp LLC.  Stata is
+a registered trademark of StataCorp LLC, used here only to describe
+what tea is modelled on; tea contains no StataCorp code or
+documentation and is not certified as compatible with any Stata
+release.  tea comes with no warranty (GPLv3).  Bundled datasets retain
+their original licenses and citations (`data/SOURCES.md`).  WEO data —
+Source: International Monetary Fund, World Economic Outlook Database,
+October 2026, <https://data.imf.org/Datasets/WEO>; reshaped and rounded
+for bundling; its inclusion does not imply IMF endorsement.*

@@ -5,17 +5,42 @@
 `tea` is a C17 program that runs as either an interactive REPL or a
 batch processor for do-files. It does the data manipulation and
 econometrics that most applied economists do most days — and nothing
-else. No plotting, no Bayesian inference, no machine learning. For
+else. No Bayesian inference, no machine learning. For
 those, escape to Python or R; see
 the "Escape hatches" chapter.
 
-The design priority is *Stata fidelity in the overlapping subset*. A
-do-file that runs in `tea` should run in Stata with the same results,
-modulo a handful of small documented differences. Where Stata’s behavior
+`tea` is inspired by Stata, and its design priority is *fidelity to
+Stata's documented conventions in the overlapping subset*. The aim is
+that a do-file written for `tea` also runs in Stata with the same
+results, apart from the documented differences; that is a design goal,
+not a guarantee. Where Stata’s behavior
 includes a footgun (`if x > 5` includes missing values, for instance,
 because missing sorts above every number), `tea` keeps the footgun. That
-choice is deliberate: it makes `tea` a drop-in for the data-prep phase,
+choice is deliberate: it lets data-prep work carry over,
 even if you eventually move to Stata or R for the final analysis.
+
+## Notices
+
+`tea` is an independent open-source project. It is not affiliated
+with, endorsed by, or sponsored by StataCorp LLC. *Stata* is a
+registered trademark of StataCorp LLC and is used in this manual only
+to describe what `tea` is modelled on. `tea` contains no StataCorp code
+or documentation. Statements here about how Stata behaves are the
+author's reading of its published documentation and observed
+behaviour; they are not made, reviewed or certified by StataCorp, and
+`tea` is not certified as compatible with any Stata release.
+
+`tea` comes with no warranty (GPLv3, sections 15 and 16). Check any
+result that matters against an independent source.
+
+The bundled `weo` dataset is IMF data. Source: International Monetary
+Fund, World Economic Outlook Database, October 2026,
+<https://data.imf.org/Datasets/WEO>. It is redistributed under the
+Data section of the IMF's Copyright and Usage terms, and has been
+transformed for bundling (annual series, long panel, lower-cased
+variable names, values rounded to three decimals). Its inclusion does
+not imply that the IMF endorses `tea`. Third-party software licences
+are listed in `THIRD_PARTY_NOTICES.md`.
 
 ## What `tea` is not
 
@@ -133,7 +158,7 @@ Start the REPL by invoking `tea` with no arguments:
 ``` bash
 $ tea
         (  (
-         )  )      tea 1.2.2 — tiny econometric assistant
+         )  )      tea X.Y.Z — tiny econometric assistant
       .........    free Stata-like data analysis at the command line
       |       |]   GPLv3 · Mico Mrkaic · github.com/micomrkaic/tea
       \       /
@@ -188,12 +213,12 @@ tea quickstart.do
 This loads the IMF *World Economic Outlook* CSV (shipped with the
 distribution), pivots it from wide to long, restricts to G7 countries,
 sets up the panel structure with `xtset`, and runs a fixed-effects
-regression. Output looks like Stata’s; if you’ve used Stata before,
-nothing here should surprise you.
+regression. The output is laid out like Stata’s; if you’ve used Stata
+before, it should look familiar.
 
 A few things to notice:
 
-- `rename`, `keep if`, `reshape long` all work the same as in Stata.
+- `rename`, `keep if`, `reshape long` follow Stata's syntax.
 
 - `encode` maps string country IDs to consecutive integers 1, 2, 3,
   $\ldots$ and attaches a value label so `list cid` still shows “USA”,
@@ -345,7 +370,7 @@ The `firstrow` option (for Excel) tells `tea` to use the first row as
 variable names; invalid characters are removed (`Country Code` →
 `CountryCode`) and a header that is empty, a duplicate, or starts with a
 digit (`1960`) falls back to the Excel column letter (`F`, `BQ`, ...) —
-exactly Stata's rule.  Without `firstrow`, columns are named `A`, `B`,
+following Stata's rule.  Without `firstrow`, columns are named `A`, `B`,
 ... and row 1 is kept as a data row, again as in Stata; columns mixing a
 text header with numeric data become string columns.
 
@@ -461,7 +486,7 @@ default, a documented tea deviation in favor of stable batch output.
 The browser editor's Run button uses it, so the web terminal shows
 commands with their results.
 
-Long interactive output can be paged, exactly Stata's `more`: after
+Long interactive output can be paged, in the manner of Stata's `more`: after
 `set more on`, `list` and `describe` pause at each screenful with
 `--more--` (any key = next page, Enter = one line, q = stop).  Only the
 interactive REPL with a terminal ever pages; do-files, pipes, and logs
@@ -570,7 +595,7 @@ After `count`, `r(N)` holds the count.
     reshape long y, i(country year) j(indicator_code) string
 
 Variables that are not part of a stub and not in `i()` are **carried
-along**, exactly as in Stata: going long they are replicated across the
+along**, as in Stata: going long they are replicated across the
 j-rows of each wide observation; going wide they must be constant within
 each `i()` group (error r(9) otherwise — drop them or add them to `i()`).
 Formats and variable labels survive on `i()` and carried columns.
@@ -1105,7 +1130,7 @@ book values exactly.
 State equations (marked `, state`) are linear in lag-1 states;
 observation equations are linear in contemporaneous states, with
 optional constants and per-equation `noerror`.  Identification is
-the user's job through the `constraint` subsystem, exactly as in
+the user's job through the `constraint` subsystem, as in
 Stata.  `covstate(identity)` (the default) fixes state disturbance
 variances at 1; `covstate(diagonal)` frees them.  Stationary models
 initialize by Lyapunov solve with a positive-definiteness guard;
@@ -1957,7 +1982,7 @@ percentile selectors after `summarize, detail`.
 
 A quick reference for Stata users adapting to `tea`.
 
-## Same as Stata
+## Follows Stata's conventions
 
 - Syntax: `[prefix:] command [varlist] [if] [in] [weight] [, options]`
 

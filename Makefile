@@ -306,6 +306,9 @@ install: tea man/tea.1
 	@if [ -f docs/tea-manual.pdf ]; then \
 	    install -m 0644 docs/tea-manual.pdf "$(DOCDIR)/tea-manual.pdf"; fi
 	install -m 0644 README.md COMPATIBILITY.md DECAF.md GUI.md "$(DOCDIR)/"
+	@# licence, third-party notices and data terms travel with the binary
+	install -m 0644 LICENSE LICENSE_NOTICE.md THIRD_PARTY_NOTICES.md "$(DOCDIR)/"
+	install -m 0644 data/SOURCES.md "$(DOCDIR)/SOURCES.md"
 	@echo "installed tea $(VER) to $(BINDIR)"
 	@case ":$$PATH:" in \
 	  *":$(BINDIR):"*) : ;; \

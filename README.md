@@ -11,12 +11,25 @@
 A small C17 program for the slice of Stata applied economists use daily:
 import, clean, define variables, reshape and merge — then estimate, with the
 standard cross-section, panel and time-series estimators, and plot.
-Interactive REPL plus batch do-files for repeatability. Deliberately *not* pandas — the syntax is close to
-Stata's and the semantics are faithful where it matters.
+Interactive REPL plus batch do-files for repeatability. Deliberately *not* pandas — the syntax is inspired by
+Stata's, and tea follows Stata's documented conventions for missing values,
+`by:`, time-series operators and factor variables.
 
-> tea is an independent open-source project.  It is not affiliated with,
-> endorsed by, or sponsored by StataCorp LLC.  *Stata* is a registered
-> trademark of StataCorp LLC.
+> **Notices.**  tea is an independent open-source project.  It is not
+> affiliated with, endorsed by, or sponsored by StataCorp LLC.  *Stata* is
+> a registered trademark of StataCorp LLC and is used here only to describe
+> what tea is modelled on.  tea contains no StataCorp code or
+> documentation.  Statements in this repository about how Stata behaves
+> are the author's reading of its published documentation and observed
+> behaviour; they are not made, reviewed or certified by StataCorp, and
+> tea is not certified as compatible with any Stata release.
+>
+> The bundled `weo` dataset is IMF data, redistributed under the IMF's
+> data terms (see `data/SOURCES.md`).  Bundling it does not imply
+> endorsement of tea by the International Monetary Fund.
+>
+> tea comes with **no warranty** (GPLv3 §§15–16).  Check any result that
+> matters against an independent source.
 
 ## What tea does
 
@@ -108,11 +121,12 @@ script that reads your `export delimited` output, and call it from a
 tea do-file with `shell python myscript.py`.  Pull the results back via
 another `import delimited`.
 
-## Stata cheat sheet (what's the same, what's not)
+## Stata cheat sheet (what carries over, what doesn't)
 
-**Same as Stata**: syntax, missing-value algebra (including the `if x > 5`
-footgun that includes missing), value labels, `by:`/`bysort:`, `if`/`in`,
-weights, varlists with `*`/`?` and ranges, factor variables, TS ops.
+**Follows Stata's conventions**: command syntax, missing-value algebra
+(including the `if x > 5` footgun that includes missing), value labels,
+`by:`/`bysort:`, `if`/`in`, weights, varlists with `*`/`?` and ranges,
+factor variables, TS ops.
 
 **Tea-specific differences** (call them out):
 - `m:m` merge is rejected (design choice — it's almost never what you want).
@@ -154,6 +168,19 @@ Rebuild both with `make manual` (requires pandoc + texlive).
 
 GPLv3 or later.  See `LICENSE` at the repository root for the full text.
 Per-file copyright headers identify the upstream authors.
+
+- **Third-party software.**  The browser build statically links
+  ReadStat, CLAPACK/BLAS with libf2c, GSL and zlib, is compiled with
+  Emscripten, and ships xterm.js.  Their licences and copyright notices
+  are in `THIRD_PARTY_NOTICES.md` and `licenses/`.
+- **Bundled data.**  Provenance, licences and required citations are in
+  `data/SOURCES.md`.  The WEO data: Source: International Monetary Fund,
+  World Economic Outlook Database, October 2026,
+  <https://data.imf.org/Datasets/WEO>.  It has been transformed for
+  bundling: annual series only, reshaped to a long panel, variable
+  names lower-cased, values rounded to three decimals.  If you pass
+  the data on, the IMF's terms
+  (<https://www.imf.org/en/about/copyright-and-terms>) go with it.
 
 ## Build & run
 
@@ -219,9 +246,10 @@ tea [options] [do-file]      # do-file of '-' reads from stdin
 After `make install`, `man tea` has the same information.
 
 Tea is **strict-Stata by default**: do-files that use tea-only features
-are rejected.  This guarantees every passing do-file runs unchanged in
-Stata.  See `COMPATIBILITY.md` for the full contract and the (short)
-list of currently-gated extensions.
+are rejected.  The aim is that a do-file tea accepts also runs in Stata;
+that is a design goal, not a guarantee, and it has not been certified
+against any Stata release.  See `COMPATIBILITY.md` for the conventions
+and the (short) list of currently-gated extensions.
 
 ### Supported file formats
 
@@ -235,12 +263,11 @@ list of currently-gated extensions.
 | `.ods`    | yes  | no    | via `import ods`; LibreOffice/ssconvert when installed. |
 
 `use foo` and `save foo` without an extension default to `.dta`
-(Stata-compatible).  Use explicit `.tea` if you want the native format.
+(Stata's file format).  Use explicit `.tea` if you want the native format.
 On read, every Stata storage type (byte/int/long/float/double, str#/strL)
 is upcast to tea's internal double + string representation; on write,
-numeric columns are compressed per-column to the smallest fitting
-storage type, matching what Stata's own `compress` command would
-produce.
+numeric columns are compressed per-column to the smallest storage
+type that holds their values.
 
 ### Dependencies
 
@@ -290,7 +317,7 @@ sits on it.
 
 - `value.h` — the scalar/missing model. Numeric cells are a single `double`;
   missing values (`.`, `.a`..`.z`) are encoded as quiet NaNs carrying a 0..26
-  code. The module guarantees the three Stata invariants: missing sorts after
+  code. The module implements three rules of Stata's missing-value model: missing sorts after
   every real number (`. < .a < ... < .z`); any arithmetic operand missing makes
   the result `.`; comparisons treat missing as +infinity-with-code.
 - `dataset.{h,c}` — typed columnar store, multiple frames, per-frame sort state
@@ -413,7 +440,7 @@ sits on it.
 - **`#delimit ;`** / **`#delimit cr`**: switch statement terminator between
   semicolon and newline, so long commands can span lines without `///`.
 - **`log using FILE [, replace append]`** / **`log close`** — writes both
-  each command (with a `. ` prefix) and its output, matching Stata.
+  each command (with a `. ` prefix) and its output.
 - **`use` and `import` require `, clear`** if data is in memory (rc=4).
 - **Line-annotated errors** in do-file mode: errors print as
   `line N: ...` and aborts include the line number and `rc`, e.g.
