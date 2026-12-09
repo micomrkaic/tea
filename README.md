@@ -225,7 +225,8 @@ One source tree, several faces:
 - **decaf tea** (`make decaf`) — data management only, no estimation,
   no LAPACK in the link; the institutional build.  See `DECAF.md`.
 - **tea-qt** (`make gui`) — native Qt6 desktop shell: terminal-style
-  console, data browser, do-file editor, plots.  See `GUI.md`.
+  console with readline-style editing, data browser, do-file editor,
+  plots; light and dark themes.  See `GUI.md`.
 - **the browser** — full tea at
   <https://micomrkaic.github.io/tea/> and decaf at
   <https://micomrkaic.github.io/tea/decaf/>, both running entirely

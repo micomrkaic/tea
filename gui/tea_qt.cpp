@@ -40,6 +40,78 @@
 /* a dup of the real stderr, taken before the pump steals fd 2 */
 static int g_real_err = 2;
 
+/* ---- look: theme palettes and the editing modifier ----------------
+ * The console takes the usual line-editing chords (C-a, C-e, C-k ...).
+ * Qt swaps Control and Command on macOS, so the physical Control key
+ * arrives there as Meta. */
+#ifdef Q_OS_MACOS
+static const Qt::KeyboardModifier EDIT_MOD = Qt::MetaModifier;
+#else
+static const Qt::KeyboardModifier EDIT_MOD = Qt::ControlModifier;
+#endif
+static const Qt::KeyboardModifiers CHORD_MASK =
+    Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier;
+
+enum { THEME_SYSTEM = 0, THEME_LIGHT = 1, THEME_DARK = 2 };
+static QString  g_sysStyle;      /* style and palette the platform gave us */
+static QPalette g_sysPalette;
+
+static QPalette paletteFrom(const QColor &win, const QColor &base,
+                            const QColor &alt, const QColor &text,
+                            const QColor &btn, const QColor &hi,
+                            const QColor &hiText, const QColor &dis,
+                            const QColor &link, const QColor &tip,
+                            const QColor &light, const QColor &mid,
+                            const QColor &dark) {
+    QPalette p;
+    p.setColor(QPalette::Window, win);
+    p.setColor(QPalette::WindowText, text);
+    p.setColor(QPalette::Base, base);
+    p.setColor(QPalette::AlternateBase, alt);
+    p.setColor(QPalette::Text, text);
+    p.setColor(QPalette::Button, btn);
+    p.setColor(QPalette::ButtonText, text);
+    p.setColor(QPalette::BrightText, hiText);
+    p.setColor(QPalette::Highlight, hi);
+    p.setColor(QPalette::HighlightedText, hiText);
+    p.setColor(QPalette::PlaceholderText, dis);
+    p.setColor(QPalette::Link, link);
+    p.setColor(QPalette::LinkVisited, link);
+    p.setColor(QPalette::ToolTipBase, tip);
+    p.setColor(QPalette::ToolTipText, text);
+    p.setColor(QPalette::Light, light);
+    p.setColor(QPalette::Midlight, light);
+    p.setColor(QPalette::Mid, mid);
+    p.setColor(QPalette::Dark, dark);
+    p.setColor(QPalette::Shadow, QColor(0, 0, 0));
+    for (QPalette::ColorRole r : { QPalette::WindowText, QPalette::Text,
+                                   QPalette::ButtonText,
+                                   QPalette::HighlightedText })
+        p.setColor(QPalette::Disabled, r, dis);
+    p.setColor(QPalette::Disabled, QPalette::Highlight, mid);
+    return p;
+}
+
+static QPalette lightPalette() {
+    return paletteFrom(QColor(240, 240, 240), QColor(255, 255, 255),
+                       QColor(246, 246, 246), QColor(20, 20, 20),
+                       QColor(240, 240, 240), QColor(38, 110, 190),
+                       QColor(255, 255, 255), QColor(150, 150, 150),
+                       QColor(20, 90, 200),   QColor(255, 255, 225),
+                       QColor(255, 255, 255), QColor(190, 190, 190),
+                       QColor(150, 150, 150));
+}
+
+static QPalette darkPalette() {
+    return paletteFrom(QColor(40, 40, 42),    QColor(28, 28, 30),
+                       QColor(46, 46, 49),    QColor(222, 222, 222),
+                       QColor(54, 54, 58),    QColor(42, 92, 150),
+                       QColor(255, 255, 255), QColor(125, 125, 125),
+                       QColor(100, 165, 235), QColor(62, 62, 66),
+                       QColor(74, 74, 78),    QColor(60, 60, 64),
+                       QColor(22, 22, 24));
+}
+
 /* ================= output pump: fd-level capture ================= */
 
 class OutputPump : public QObject {
@@ -116,7 +188,7 @@ public:
 
     void appendOutput(const QString &t, bool isErr) {
         QTextCharFormat f;
-        if (isErr) f.setForeground(QColor(200, 60, 40));
+        if (isErr) f.setForeground(m_errColor);
         QTextCursor c(document());
         if (m_hasPrompt) {
             /* terminal semantics: output goes ABOVE the prompt line,
@@ -146,25 +218,132 @@ public:
         c.insertText(continuation ? QStringLiteral("> ") : QStringLiteral(". "));
         m_promptPos = c.position();
         m_hasPrompt = true;
+        m_cont = continuation;
+        m_search = false;
         setTextCursor(c);
         ensureCursorVisible();
     }
 
-    void promptConsumed() { m_hasPrompt = false; }
+    void promptConsumed() {
+        if (m_search) searchEnd(false);
+        m_hasPrompt = false;
+    }
+
+    /* error text colour follows the theme (already-printed text keeps
+     * the colour it was printed in) */
+    void setErrColor(const QColor &c) { m_errColor = c; }
 
     /* History-dock rerun / menu-driven commands land here */
     void injectAndSubmit(const QString &line) {
         if (!m_hasPrompt) return;
+        if (m_search) searchEnd(false);
         setTail(line);
         submitTail();
     }
 
     bool hasPrompt() const { return m_hasPrompt; }
 
+    /* Drives the line editor through its own key handler and reports
+     * the first thing that came out wrong (empty string: all good).
+     * The --smoke run calls it, so every chord below stays proven. */
+    QString selfTest() {
+        if (!m_hasPrompt) return QStringLiteral("no prompt to type at");
+        const QStringList keep = m_hist;
+        m_hist = { QStringLiteral("sysuse airline"),
+                   QStringLiteral("regress passengers t"),
+                   QStringLiteral("summarize passengers") };
+        m_histPos = int(m_hist.size());
+        auto press = [this](int k, Qt::KeyboardModifiers m = Qt::NoModifier,
+                            const QString &t = QString()) {
+            QKeyEvent ev(QEvent::KeyPress, k, m, t);
+            keyPressEvent(&ev);
+        };
+        auto chord = [&](int k) { press(k, EDIT_MOD); };
+        auto type  = [&](const QString &txt) {
+            for (QChar ch : txt) press(0, Qt::NoModifier, QString(ch));
+        };
+        auto atStart = [this] { return textCursor().position() == m_promptPos; };
+        auto prompt  = [this] {
+            QTextCursor c(document());
+            c.setPosition(m_promptStart);
+            c.setPosition(m_promptPos, QTextCursor::KeepAnchor);
+            return c.selectedText();
+        };
+        QString bad;
+        auto want = [&](bool ok, const char *what) {
+            if (!ok && bad.isEmpty())
+                bad = QStringLiteral("%1 (tail \"%2\", prompt \"%3\")")
+                          .arg(QString::fromUtf8(what), tailText(), prompt());
+        };
+
+        type(QStringLiteral("abc def"));
+        want(tailText() == QStringLiteral("abc def"), "typing");
+        chord(Qt::Key_A);            want(atStart(), "C-a goes to the start");
+        chord(Qt::Key_B);            want(atStart(), "C-b stops at the prompt");
+        press(Qt::Key_Backspace);    want(prompt() == QStringLiteral(". "),
+                                          "backspace leaves the prompt alone");
+        type(QStringLiteral("x"));   want(tailText() == QStringLiteral("xabc def"),
+                                          "insert at the start");
+        chord(Qt::Key_E); chord(Qt::Key_W);
+        want(tailText() == QStringLiteral("xabc "), "C-w kills the last word");
+        chord(Qt::Key_Y);
+        want(tailText() == QStringLiteral("xabc def"), "C-y yanks it back");
+        chord(Qt::Key_A); chord(Qt::Key_F); chord(Qt::Key_K);
+        want(tailText() == QStringLiteral("x"), "C-f then C-k kills to the end");
+        chord(Qt::Key_U);
+        want(tailText().isEmpty(), "C-u kills to the start");
+
+        chord(Qt::Key_P);
+        want(tailText() == QStringLiteral("summarize passengers"), "C-p recalls");
+        chord(Qt::Key_P);
+        want(tailText() == QStringLiteral("regress passengers t"), "C-p again");
+        chord(Qt::Key_N); chord(Qt::Key_N);
+        want(tailText().isEmpty(), "C-n returns to the empty line");
+
+        chord(Qt::Key_R); type(QStringLiteral("PASS"));
+        want(tailText() == QStringLiteral("summarize passengers") &&
+             prompt().startsWith(QStringLiteral("(reverse-i-search)")),
+             "C-r finds the newest match");
+        chord(Qt::Key_R);
+        want(tailText() == QStringLiteral("regress passengers t"),
+             "C-r again finds the older match");
+        chord(Qt::Key_R);
+        want(prompt().startsWith(QStringLiteral("(failed ")),
+             "C-r past the oldest match says so");
+        press(Qt::Key_Escape);
+        want(tailText().isEmpty() && prompt() == QStringLiteral(". "),
+             "Esc abandons the search");
+
+        chord(Qt::Key_R); type(QStringLiteral("sysuse")); chord(Qt::Key_A);
+        want(tailText() == QStringLiteral("sysuse airline") && atStart() &&
+             prompt() == QStringLiteral(". "),
+             "a movement key accepts the match");
+        chord(Qt::Key_K);
+        want(tailText().isEmpty(), "line left clean");
+
+        m_hist = keep;
+        m_histPos = int(m_hist.size());
+        return bad;
+    }
+
 signals:
     void command(const QString &line);
 
 protected:
+    /* Claim our chords before a window shortcut can take them. */
+    bool event(QEvent *e) override {
+        if (e->type() == QEvent::ShortcutOverride && m_hasPrompt) {
+            auto *k = static_cast<QKeyEvent *>(e);
+            if ((m_search && k->key() == Qt::Key_Escape) ||
+                ((k->modifiers() & CHORD_MASK) == EDIT_MOD &&
+                 isEditChord(k->key()))) {
+                e->accept();
+                return true;
+            }
+        }
+        return QPlainTextEdit::event(e);
+    }
+
     void keyPressEvent(QKeyEvent *e) override {
         const bool modifies =
             !e->text().isEmpty() || e->key() == Qt::Key_Backspace ||
@@ -175,6 +354,9 @@ protected:
             if (!modifies) QPlainTextEdit::keyPressEvent(e);
             return;
         }
+        if (m_search && searchKey(e)) return;
+        if ((e->modifiers() & CHORD_MASK) == EDIT_MOD && editChord(e->key()))
+            return;
         if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
             submitTail();
             return;
@@ -263,6 +445,172 @@ private:
         setTail(m_histPos < m_hist.size() ? m_hist.at(m_histPos) : QString());
     }
 
+    /* ---- line-editing chords (readline's emacs set) -------------
+     *   C-a start   C-e end      C-b back   C-f forward
+     *   C-k kill to end          C-u kill to start
+     *   C-w kill previous word   C-y yank the last kill
+     *   C-p / C-n history        C-r search history backwards
+     * C-d is left alone: it is the window's "Run do-file" shortcut. */
+    static bool isEditChord(int key) {
+        switch (key) {
+        case Qt::Key_A: case Qt::Key_E: case Qt::Key_B: case Qt::Key_F:
+        case Qt::Key_K: case Qt::Key_U: case Qt::Key_W: case Qt::Key_Y:
+        case Qt::Key_P: case Qt::Key_N: case Qt::Key_R: case Qt::Key_G:
+            return true;
+        }
+        return false;
+    }
+
+    bool editChord(int key) {
+        if (!isEditChord(key)) return false;
+        if (key == Qt::Key_P) { histMove(-1);  return true; }
+        if (key == Qt::Key_N) { histMove(+1);  return true; }
+        if (key == Qt::Key_R) { searchBegin(); return true; }
+        if (key == Qt::Key_G) return true;          /* nothing to cancel */
+
+        QTextCursor c = textCursor();
+        c.clearSelection();
+        if (c.position() < m_promptPos) c.movePosition(QTextCursor::End);
+        switch (key) {
+        case Qt::Key_A: c.setPosition(m_promptPos); break;
+        case Qt::Key_E: c.movePosition(QTextCursor::End); break;
+        case Qt::Key_B:
+            if (c.position() > m_promptPos) c.movePosition(QTextCursor::Left);
+            break;
+        case Qt::Key_F: c.movePosition(QTextCursor::Right); break;
+        case Qt::Key_K:
+            c.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
+            kill(c);
+            break;
+        case Qt::Key_U:
+            c.setPosition(m_promptPos, QTextCursor::KeepAnchor);
+            kill(c);
+            break;
+        case Qt::Key_W: {
+            const QString tail = tailText();
+            int point = qBound(0, c.position() - m_promptPos, int(tail.size()));
+            int s = point;
+            while (s > 0 && tail.at(s - 1).isSpace())  --s;
+            while (s > 0 && !tail.at(s - 1).isSpace()) --s;
+            c.setPosition(m_promptPos + s, QTextCursor::KeepAnchor);
+            kill(c);
+            break;
+        }
+        case Qt::Key_Y: c.insertText(m_kill); break;
+        }
+        setTextCursor(c);
+        ensureCursorVisible();
+        return true;
+    }
+
+    void kill(QTextCursor &c) {
+        if (!c.hasSelection()) return;
+        m_kill = c.selectedText();
+        c.removeSelectedText();
+    }
+
+    /* ---- C-r: incremental search back through the history ------- */
+    void setPromptText(const QString &p) {
+        QTextCursor c(document());
+        c.setPosition(m_promptStart);
+        c.setPosition(m_promptPos, QTextCursor::KeepAnchor);
+        c.setCharFormat(QTextCharFormat());
+        c.insertText(p);
+        m_promptPos = m_promptStart + int(p.size());
+        c.movePosition(QTextCursor::End);
+        setTextCursor(c);
+        ensureCursorVisible();
+    }
+
+    void searchPaint() {
+        setPromptText(QStringLiteral("(%1reverse-i-search)'%2': ")
+                          .arg(m_searchFailed ? QStringLiteral("failed ")
+                                              : QString(),
+                               m_searchPat));
+    }
+
+    void searchBegin() {
+        m_search = true;
+        m_searchFailed = false;
+        m_searchPat.clear();
+        m_searchSaved = tailText();
+        m_searchIdx = int(m_hist.size());
+        searchPaint();
+    }
+
+    /* newest history line at or before `from` that contains the pattern */
+    void searchFind(int from) {
+        for (int i = qMin(from, int(m_hist.size()) - 1); i >= 0; --i) {
+            if (m_hist.at(i).contains(m_searchPat, Qt::CaseInsensitive)) {
+                m_searchIdx = i;
+                m_searchFailed = false;
+                setTail(m_hist.at(i));
+                searchPaint();
+                return;
+            }
+        }
+        m_searchFailed = true;
+        searchPaint();
+    }
+
+    void searchEnd(bool keepMatch) {
+        m_search = false;
+        if (!m_searchPat.isEmpty()) m_searchLast = m_searchPat;
+        setPromptText(m_cont ? QStringLiteral("> ") : QStringLiteral(". "));
+        if (!keepMatch) setTail(m_searchSaved);
+        else if (m_searchIdx < m_hist.size()) m_histPos = m_searchIdx;
+    }
+
+    /* true: the key belonged to the search.  false: the search has been
+     * closed with the match kept, and the key is handled as usual. */
+    bool searchKey(QKeyEvent *e) {
+        const int key = e->key();
+        const bool chord = (e->modifiers() & CHORD_MASK) == EDIT_MOD;
+        if (key == Qt::Key_Shift || key == Qt::Key_Control ||
+            key == Qt::Key_Meta  || key == Qt::Key_Alt ||
+            key == Qt::Key_AltGr || key == Qt::Key_CapsLock)
+            return true;
+        if (chord && key == Qt::Key_R) {
+            if (m_searchPat.isEmpty()) {
+                if (m_searchLast.isEmpty()) return true;
+                m_searchPat = m_searchLast;      /* C-r C-r: last search */
+                searchFind(int(m_hist.size()) - 1);
+            } else {
+                searchFind(m_searchIdx - 1);
+            }
+            return true;
+        }
+        if (key == Qt::Key_Escape || (chord && key == Qt::Key_G)) {
+            searchEnd(false);
+            return true;
+        }
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            searchEnd(true);
+            submitTail();
+            return true;
+        }
+        if (key == Qt::Key_Backspace) {
+            m_searchPat.chop(1);
+            m_searchIdx = int(m_hist.size());
+            if (m_searchPat.isEmpty()) {
+                m_searchFailed = false;
+                setTail(m_searchSaved);
+                searchPaint();
+            } else {
+                searchFind(m_searchIdx);
+            }
+            return true;
+        }
+        if (!(e->modifiers() & CHORD_MASK) && !e->text().isEmpty() &&
+            e->text().at(0).isPrint()) {
+            m_searchPat += e->text();
+            searchFind(m_searchIdx);
+            return true;
+        }
+        searchEnd(true);
+        return false;
+    }
+
     void complete() {
         if (!completer) return;
         QString tail = tailText();
@@ -292,8 +640,14 @@ private:
     int m_promptPos = 0;     /* after the prompt text: tail starts here */
     int m_promptStart = 0;   /* before the prompt text: output inserts here */
     bool m_hasPrompt = false;
+    bool m_cont = false;     /* the prompt on screen is a continuation */
     QStringList m_hist;
     int m_histPos = 0;
+    QString m_kill;          /* last killed text, for C-y */
+    bool m_search = false, m_searchFailed = false;
+    int m_searchIdx = 0;
+    QString m_searchPat, m_searchSaved, m_searchLast;
+    QColor m_errColor{200, 60, 40};
 };
 
 /* ================= do-file editor ================================ */
@@ -460,7 +814,10 @@ private:
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    MainWindow() {
+    /* persist: remember theme, font and window layout between sessions.
+     * The --smoke run passes false, so the test never reads or writes
+     * anybody's settings. */
+    explicit MainWindow(bool persist) : m_persist(persist) {
         setWindowTitle(QStringLiteral("%1 %2")
             .arg(QString::fromUtf8(
 #ifdef TEA_DECAF
@@ -471,8 +828,12 @@ public:
             ), QString::fromUtf8(tea_embed_version())));
         resize(1280, 840);
 
-        QFont mono(QStringLiteral("Monospace"));
-        mono.setStyleHint(QFont::TypeWriter);
+        /* the platform's own fixed-pitch font, not a family name it
+         * may have to substitute */
+        m_defaultMono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+        m_defaultMono.setStyleHint(QFont::TypeWriter);
+        m_mono = m_defaultMono;
+        const QFont &mono = m_mono;
 
         /* center: the console IS the command line */
         m_console = new Console;
@@ -522,6 +883,12 @@ public:
         addDockWidget(Qt::RightDockWidgetArea, dataDock);
 
         m_svg = new QSvgWidget;
+        {   /* plots are drawn for a white page, whatever the theme */
+            QPalette pp = m_svg->palette();
+            pp.setColor(QPalette::Window, Qt::white);
+            m_svg->setPalette(pp);
+            m_svg->setAutoFillBackground(true);
+        }
         auto *scroll = new QScrollArea;
         scroll->setWidget(m_svg);
         scroll->setWidgetResizable(true);
@@ -590,11 +957,74 @@ public:
         file->addSeparator();
         QAction *aQuit = file->addAction(QStringLiteral("&Quit"));
         aQuit->setShortcut(QKeySequence::Quit);
-        connect(aQuit, &QAction::triggered, qApp, &QApplication::quit);
+        connect(aQuit, &QAction::triggered, this, &QWidget::close);
 
         auto *view = menuBar()->addMenu(QStringLiteral("&View"));
         const auto docks = findChildren<QDockWidget *>();
         for (QDockWidget *d : docks) view->addAction(d->toggleViewAction());
+
+        view->addSeparator();
+        auto *themeMenu = view->addMenu(QStringLiteral("&Theme"));
+        auto *themeGroup = new QActionGroup(this);
+        static const char *const themeNames[3] = { "System", "Light", "Dark" };
+        for (int i = 0; i < 3; ++i) {
+            QAction *a = themeMenu->addAction(QString::fromUtf8(themeNames[i]));
+            a->setCheckable(true);
+            themeGroup->addAction(a);
+            m_themeActs[i] = a;
+            connect(a, &QAction::triggered, this, [this, i] { applyTheme(i); });
+        }
+
+        view->addSeparator();
+        QAction *aFont = view->addAction(QStringLiteral("Console &font…"));
+        connect(aFont, &QAction::triggered, this, [this] {
+            bool ok = false;
+            QFont f = QFontDialog::getFont(&ok, m_mono, this,
+                          QStringLiteral("Console font"),
+                          QFontDialog::MonospacedFonts);
+            if (!ok) return;
+            m_mono = f;
+            applyMono();
+            saveLook();
+        });
+        QAction *aBig = view->addAction(QStringLiteral("&Larger text"));
+        aBig->setShortcuts({ QKeySequence(QKeySequence::ZoomIn),
+                             QKeySequence(QStringLiteral("Ctrl+=")) });
+        connect(aBig, &QAction::triggered, this, [this] { zoom(+1); });
+        QAction *aSmall = view->addAction(QStringLiteral("&Smaller text"));
+        aSmall->setShortcut(QKeySequence::ZoomOut);
+        connect(aSmall, &QAction::triggered, this, [this] { zoom(-1); });
+        QAction *aReset = view->addAction(QStringLiteral("&Default font"));
+        aReset->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
+        connect(aReset, &QAction::triggered, this, [this] { zoom(0); });
+
+        view->addSeparator();
+        QAction *aLayout = view->addAction(QStringLiteral("&Reset layout"));
+        connect(aLayout, &QAction::triggered, this, [this] {
+            restoreState(m_defaultState, LAYOUT_VERSION);
+            m_plotDock->setVisible(m_plotShown);
+        });
+
+        /* everything that has a place now exists: note the factory
+         * layout, then put back what the user left */
+        m_defaultState = saveState(LAYOUT_VERSION);
+        int theme = THEME_SYSTEM;
+        if (m_persist) {
+            QSettings st;
+            const QString t = st.value(QStringLiteral("look/theme")).toString();
+            theme = t == QStringLiteral("dark")  ? THEME_DARK
+                  : t == QStringLiteral("light") ? THEME_LIGHT : THEME_SYSTEM;
+            const QString fam = st.value(QStringLiteral("look/fontFamily")).toString();
+            if (!fam.isEmpty()) m_mono.setFamily(fam);
+            const double pt = st.value(QStringLiteral("look/fontSize")).toDouble();
+            if (pt >= FONT_MIN && pt <= FONT_MAX) m_mono.setPointSizeF(pt);
+            restoreGeometry(st.value(QStringLiteral("window/geometry")).toByteArray());
+            restoreState(st.value(QStringLiteral("window/state")).toByteArray(),
+                         LAYOUT_VERSION);
+            m_plotDock->hide();      /* no graph has been drawn yet */
+        }
+        applyMono();
+        applyTheme(theme);
     }
 
     ~MainWindow() override { m_thread.quit(); m_thread.wait(2000); }
@@ -613,6 +1043,16 @@ signals:
     void reqInit();
     void reqExec(const QString &line);
     void reqDofile(const QString &path);
+
+protected:
+    void closeEvent(QCloseEvent *e) override {
+        if (m_persist) {
+            QSettings st;
+            st.setValue(QStringLiteral("window/geometry"), saveGeometry());
+            st.setValue(QStringLiteral("window/state"), saveState(LAYOUT_VERSION));
+        }
+        QMainWindow::closeEvent(e);
+    }
 
 private slots:
     void onReady() {
@@ -693,6 +1133,72 @@ private:
         return d;
     }
 
+    /* ---- look: theme, console font, and remembering both -------- */
+    static constexpr int    LAYOUT_VERSION = 1;
+    static constexpr double FONT_MIN = 6.0, FONT_MAX = 48.0;
+
+    void applyTheme(int t) {
+        if (t != m_theme) {
+            /* Light and Dark use Qt's own Fusion style, the one style
+             * that honours a palette on every platform; System hands
+             * back the style and colours the platform started with. */
+            QPalette pal = g_sysPalette;
+            if (t == THEME_SYSTEM) {
+                if (QStyle *s = QStyleFactory::create(g_sysStyle)) qApp->setStyle(s);
+            } else {
+                if (QStyle *s = QStyleFactory::create(QStringLiteral("Fusion")))
+                    qApp->setStyle(s);
+                pal = t == THEME_DARK ? darkPalette() : lightPalette();
+            }
+            qApp->setPalette(pal);
+            QToolTip::setPalette(pal);
+            m_theme = t;
+            saveLook();
+        }
+        const bool dark =
+            qApp->palette().color(QPalette::Base).lightness() < 128;
+        m_console->setErrColor(dark ? QColor(240, 112, 92) : QColor(200, 60, 40));
+        if (m_themeActs[t]) m_themeActs[t]->setChecked(true);
+    }
+
+    void applyMono() {
+        m_console->setFont(m_mono);
+        m_history->setFont(m_mono);
+        m_editor->setFontAll(m_mono);
+    }
+
+    /* +1 / -1: one point larger or smaller; 0: back to the system font */
+    void zoom(int d) {
+        if (d == 0) {
+            m_mono = m_defaultMono;
+        } else {
+            double pt = m_mono.pointSizeF();
+            if (pt <= 0) pt = QFontInfo(m_mono).pointSizeF();
+            if (pt <= 0) pt = 10;
+            m_mono.setPointSizeF(qBound(FONT_MIN, pt + d, FONT_MAX));
+        }
+        applyMono();
+        saveLook();
+    }
+
+    void saveLook() {
+        if (!m_persist) return;
+        QSettings st;
+        st.setValue(QStringLiteral("look/theme"),
+                    m_theme == THEME_DARK  ? QStringLiteral("dark")
+                  : m_theme == THEME_LIGHT ? QStringLiteral("light")
+                                           : QStringLiteral("system"));
+        if (m_mono == m_defaultMono) {
+            st.remove(QStringLiteral("look/fontFamily"));
+            st.remove(QStringLiteral("look/fontSize"));
+        } else {
+            st.setValue(QStringLiteral("look/fontFamily"), m_mono.family());
+            st.setValue(QStringLiteral("look/fontSize"),
+                        m_mono.pointSizeF() > 0 ? m_mono.pointSizeF()
+                                                : QFontInfo(m_mono).pointSizeF());
+        }
+    }
+
     void refreshPlot() {
         QString p = QDir::current().filePath(QStringLiteral("tea_graph.svg"));
         QFileInfo fi(p);
@@ -701,6 +1207,7 @@ private:
         if (!m_plotStamp.isValid() && fi.lastModified() == m_plotStamp) return;
         m_plotStamp = fi.lastModified();
         m_svg->load(p);
+        m_plotShown = true;
         m_plotDock->show();
         m_plotDock->raise();
     }
@@ -728,6 +1235,27 @@ private:
         if (m_plotDock->isVisible()) {
             dprintf(g_real_err, "smoke: stale plot surfaced (dock visible with no graph command)\n");
             ok = false;
+        }
+        {   /* the line editor: every chord, through the real key handler */
+            const QString bad = m_console->selfTest();
+            if (!bad.isEmpty()) {
+                dprintf(g_real_err, "smoke: console keys: %s\n",
+                        bad.toUtf8().constData());
+                ok = false;
+            }
+        }
+        {   /* the theme switch: dark is dark, light is light, and back */
+            auto base = [] { return qApp->palette().color(QPalette::Base).lightness(); };
+            applyTheme(THEME_DARK);
+            const bool dark = base() < 128;
+            applyTheme(THEME_LIGHT);
+            const bool light = base() >= 128;
+            applyTheme(THEME_SYSTEM);
+            if (!dark || !light || qApp->palette() != g_sysPalette) {
+                dprintf(g_real_err, "smoke: theme switch (dark=%d light=%d system restored=%d)\n",
+                        dark, light, qApp->palette() == g_sysPalette);
+                ok = false;
+            }
         }
         {
             QString all = m_console->toPlainText();
@@ -757,6 +1285,12 @@ private:
     VarsModel      *m_varsModel{};
     Worker         *m_worker{};
     QAction        *m_breakAct{};
+    QAction        *m_themeActs[3]{};
+    QFont           m_mono, m_defaultMono;
+    QByteArray      m_defaultState;
+    int             m_theme = THEME_SYSTEM;
+    const bool      m_persist;
+    bool            m_plotShown = false;   /* a graph was drawn this session */
     QThread         m_thread;
     QDateTime       m_plotStamp;
     bool            m_busy = false, m_smoke = false;
@@ -769,16 +1303,22 @@ private:
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("tea"));
+    QCoreApplication::setApplicationName(QStringLiteral("tea-qt"));
+    g_sysStyle   = app.style()->objectName();
+    g_sysPalette = app.palette();
 
     auto *pump = new OutputPump;
     pump->start();
 
-    MainWindow w;
-    w.attachPump(pump);
-
     QStringList args = app.arguments();
     int si = args.indexOf(QStringLiteral("--smoke"));
-    if (si >= 0 && si + 1 < args.size()) {
+    const bool smoke = si >= 0 && si + 1 < args.size();
+
+    MainWindow w(!smoke);
+    w.attachPump(pump);
+
+    if (smoke) {
         w.smokeRun(args.at(si + 1));
         w.show();
         return app.exec();
