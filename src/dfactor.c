@@ -502,11 +502,11 @@ int do_dfactor(Cmd *c)
                "\nNote: k >= 2 without constraints() is identified only up to"
                " rotation;\n      the log likelihood and the factor space are"
                " reproducible, the\n      particular rotation is not." : ""));
-        printf("\nSample: %ld periods (%ld scalar obs)          Log likelihood = %.5f\n",
+        printf("\nSample: %ld periods (%ld scalar obs)          Log-likelihood = %.5f\n",
                Tn, nobs_scalar, ll);
         if(d.ncns) printf("Constraints imposed: %d (rank)\n", d.ncns);
         printf("------------------------------------------------------------------------------\n");
-        printf("             | Coefficient  Std. err.      z    P>|z|     [95%% conf. interval]\n");
+        printf("             |   Estimate  Std. error      z p-value     lower 95%%   upper 95%%\n");
         double zc = gsl_cdf_ugaussian_Pinv(0.975);
         /* Stata order: one block per observation equation (loadings,
          * exog, _cons), then one block per factor equation. */

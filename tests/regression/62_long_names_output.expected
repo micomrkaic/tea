@@ -1,19 +1,19 @@
 number of observations set to 12
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
+(12 values changed)
+(12 values changed)
+(12 values changed)
+(12 values changed)
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
 totalpopul~r |         12        9.75        5.408         1.5          18
 femalepopu~y |         12       16.25        9.014         2.5          30
          TFR |         12        3.35       0.3606         2.8         3.9
          grp |         12         1.5       0.5222           1           2
 
-Contains data
-  obs: 12
- vars: 4
+Dataset in memory
+  observations: 12
+  variables:    4
 -------------------------------------------------------------
 variable                   type     format     label
 totalpopulationasof1januar double   %9.0g      
@@ -22,13 +22,13 @@ TFR                        double   %9.0g
 grp                        double   %9.0g      
 -------------------------------------------------------------
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
          TFR |         12        3.35       0.3606         2.8         3.9
 
-Summary statistics: mean
-  for variables: totalpopulationasof1januar TFR
-  by categories of: grp
+Statistics: mean
+  variables:  totalpopulationasof1januar TFR
+  grouped by: grp
 
          grp | totalpop~r        TFR
 -------------+----------------------
@@ -36,9 +36,9 @@ Advanced e~s |      10.50       3.30
         Rest |       9.00       3.40
        Total |       9.75       3.35
 
-Summary statistics: mean, sd
-  for variables: totalpopulationasof1januar
-  by categories of: grp
+Statistics: mean, sd
+  variables:  totalpopulationasof1januar
+  grouped by: grp
 
          grp |       mean         sd
 -------------+----------------------

@@ -1,17 +1,17 @@
 (airline: 144 obs loaded — Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima))
-Regression with Newey-West standard errors      Number of obs  =        144
+OLS with Newey-West (HAC) standard errors       Observations   =        144
 Maximum lag = 4                                 F(  1,    142)  =     591.13
-                                                 Prob > F       =     0.0000
+                                                 p-value (F)    =     0.0000
 ------------------------------------------------------------------------------
              |             Newey-West
-          lp | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+          lp |   Estimate  std. error      t p-value     lower 95%   upper 95%
 -------------+----------------------------------------------------------------
         time |  0.0100484  0.000413289   24.31  0.000    0.00923139   0.0108654
        _cons |    4.81367     0.03121  154.23  0.000       4.75197     4.87536
 ------------------------------------------------------------------------------
 
-Dickey-Fuller test for unit root
-Variable: lp                              Number of obs  =       143
+Dickey-Fuller unit-root test
+Variable: lp                              Observations   =       143
 Constant only                              Number of lags =         0
 
                   Test         1% critical    5% critical   10% critical
@@ -21,8 +21,8 @@ Constant only                              Number of lags =         0
 ------------------------------------------------------------------------------
 Approximate p-value for Z(t) = 0.3548  (interpolated between the MacKinnon critical values)
 
-Augmented Dickey-Fuller test for unit root
-Variable: lp                              Number of obs  =       139
+Augmented Dickey-Fuller unit-root test
+Variable: lp                              Observations   =       139
 Constant and trend                         Number of lags =         4
 
                   Test         1% critical    5% critical   10% critical
@@ -32,8 +32,8 @@ Constant and trend                         Number of lags =         4
 ------------------------------------------------------------------------------
 Approximate p-value for Z(t) = 0.0000  (interpolated between the MacKinnon critical values)
 
-Augmented Dickey-Fuller test for unit root
-Variable: D.lp                            Number of obs  =       138
+Augmented Dickey-Fuller unit-root test
+Variable: D.lp                            Observations   =       138
 Constant only                              Number of lags =         4
 
                   Test         1% critical    5% critical   10% critical
@@ -43,8 +43,8 @@ Constant only                              Number of lags =         4
 ------------------------------------------------------------------------------
 Approximate p-value for Z(t) = 0.0000  (interpolated between the MacKinnon critical values)
 
-Augmented Dickey-Fuller test for unit root
-Variable: lp                              Number of obs  =       142
+Augmented Dickey-Fuller unit-root test
+Variable: lp                              Observations   =       142
 Constant only                              Number of lags =         1
 
                   Test         1% critical    5% critical   10% critical
@@ -54,8 +54,8 @@ Constant only                              Number of lags =         1
 ------------------------------------------------------------------------------
 One-sided p-value: 0.0227
 
-Phillips-Perron test for unit root
-Variable: lp                              Number of obs  =       143
+Phillips-Perron unit-root test
+Variable: lp                              Observations   =       143
 Constant only                              Newey-West lags =        4
 
                   Test         1% critical    5% critical   10% critical
@@ -66,8 +66,8 @@ Constant only                              Newey-West lags =        4
 ------------------------------------------------------------------------------
 Approximate p-value for Z(t) = 0.3586  (interpolated between the MacKinnon critical values)
 
-Phillips-Perron test for unit root
-Variable: lp                              Number of obs  =       143
+Phillips-Perron unit-root test
+Variable: lp                              Observations   =       143
 Constant and trend                         Newey-West lags =        4
 
                   Test         1% critical    5% critical   10% critical
@@ -81,7 +81,7 @@ Approximate p-value for Z(t) = 0.0001  (interpolated between the MacKinnon criti
 (bk filter: periods 6-32, K = 12, 144 obs)
 (hamilton filter: h = 2, p = 1, 142 obs)
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
         r_hp |        144  -3.472e-08       0.1341     -0.2912      0.2756
        lp_tr |        144       5.542       0.4202       4.769       6.199

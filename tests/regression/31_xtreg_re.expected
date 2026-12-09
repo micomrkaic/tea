@@ -1,32 +1,32 @@
 number of observations set to 12
-(12 real changes made)
-(4 real changes made)
-(4 real changes made)
-(12 real changes made)
-(12 real changes made)
-(12 real changes made)
-(4 real changes made)
-(4 real changes made)
-(4 real changes made)
-panel variable: panel
- time variable: year
-         delta: 1 unit
+(12 values changed)
+(4 values changed)
+(4 values changed)
+(12 values changed)
+(12 values changed)
+(12 values changed)
+(4 values changed)
+(4 values changed)
+(4 values changed)
+panel id: panel
+    time: year
+    step: 1 unit
 === RE on perfect-fit case: should collapse to FE (theta=1) ===
 Expected: beta_x = 1.0, _cons (omitted), sigma_e=0, theta=1
 
-Random-effects GLS regression                   Number of obs     =         12
-Group variable: panel                           Number of groups  =          3
+Panel regression, random effects (GLS)          Observations      =         12
+Panel variable: panel                           Number of panels  =          3
 
-R-squared:                                      Obs per group:
+R-squared:                                      Obs per panel:
      Within  = 1.0000                           min               =          4
      Between = 1.0000                           avg               =        4.0
      Overall = 0.9470                           max               =          4
 
                                                 Wald chi2(1)      =        inf
-corr(u_i, X)   = 0 (assumed)                    Prob > chi2       =     0.0000
+corr(u_i, X)   = 0 (assumed)                    p-value (chi2)    =     0.0000
 
 ------------------------------------------------------------------------------
-           y | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
+           y |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
            x |          1           0    0.00 1.000            1           1
        _cons |          0  (omitted)
@@ -39,18 +39,18 @@ corr(u_i, X)   = 0 (assumed)                    Prob > chi2       =     0.0000
 
 === RE with vce(robust) ===
 number of observations set to 30
-(30 real changes made)
-(12 real changes made)
-(8 real changes made)
-(30 real changes made)
-(10 real changes made)
-(12 real changes made)
-(8 real changes made)
-(30 real changes made)
-(30 real changes made)
-panel variable: cid
- time variable: t
-         delta: 1 unit
+(30 values changed)
+(12 values changed)
+(8 values changed)
+(30 values changed)
+(10 values changed)
+(12 values changed)
+(8 values changed)
+(30 values changed)
+(30 values changed)
+panel id: cid
+    time: t
+    step: 1 unit
 RE classical: see e(N), e(N_g), e(sigma_u), e(sigma_e), e(rho), e(theta)
   N = 30
   N_g = 3
@@ -61,19 +61,19 @@ RE classical: see e(N), e(N_g), e(sigma_u), e(sigma_e), e(rho), e(theta)
 
 === RE with vce(cluster) ===
 
-Random-effects GLS regression                   Number of obs     =         30
-Group variable: cid                             Number of groups  =          3
+Panel regression, random effects (GLS)          Observations      =         30
+Panel variable: cid                             Number of panels  =          3
 
-R-squared:                                      Obs per group:
+R-squared:                                      Obs per panel:
      Within  = 0.9341                           min               =          8
      Between = 1.0000                           avg               =       10.0
      Overall = 0.9914                           max               =         12
 
                                                 Wald chi2(1)      =  161674.04
-corr(u_i, X)   = 0 (assumed)                    Prob > chi2       =     0.0000
+corr(u_i, X)   = 0 (assumed)                    p-value (chi2)    =     0.0000
 
 ------------------------------------------------------------------------------
-           y | Coefficient  Cluster       t    P>|t|     [95% conf. interval]
+           y |   Estimate  Cluster SE      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
            x |    2.04378   .00508293  402.09 0.000      2.03337     2.05419
        _cons |    5.93203    .0177154  334.85 0.000      5.89574     5.96832

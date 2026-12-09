@@ -457,11 +457,11 @@ int do_sspace(Cmd *c)
         printf("State-space model\n");
         printf("States: %d (%d stochastic)   Observation equations: %d\n",
                sp.ns, sp.nvar_s + (sp.covstate_diag ? 0 : 0), sp.ny);
-        printf("\nSample: %ld periods (%ld scalar obs)          Log likelihood = %.5f\n",
+        printf("\nSample: %ld periods (%ld scalar obs)          Log-likelihood = %.5f\n",
                Tn, nobs_scalar, ll);
         if(sp.ncns) printf("Constraints imposed: %d (rank)\n", sp.ncns);
         printf("------------------------------------------------------------------------------\n");
-        printf("             | Coefficient  Std. err.      z    P>|z|     [95%% conf. interval]\n");
+        printf("             |   Estimate  Std. error      z p-value     lower 95%%   upper 95%%\n");
         double zc = gsl_cdf_ugaussian_Pinv(0.975);
         char cureq[34] = "";
         for(int i = 0; i < Km; i++){

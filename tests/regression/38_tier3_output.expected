@@ -1,7 +1,7 @@
 number of observations set to 100
-(100 real changes made)
-(100 real changes made)
-(100 real changes made)
+(100 values changed)
+(100 values changed)
+(100 values changed)
 
 === estimates dir ===
 
@@ -36,7 +36,7 @@ N                           100          100
 r2                       0.9917        0.997
 rmse                      5.338        3.199
 
-Legend: * p<0.10, ** p<0.05, *** p<0.01
+Stars:  * p<0.10, ** p<0.05, *** p<0.01
 
 === estout m1 m2 (LaTeX, default) ===
 \begin{tabular}{lcc}
@@ -98,8 +98,8 @@ after restore, e(N)  = 100
 
 === .dta value-label round-trip ===
 number of observations set to 5
-(5 real changes made)
-file /tmp/_test_labels.dta saved
+(5 values changed)
+(saved /tmp/_test_labels.dta)
 (1 vars, 5 obs)
      +          +
      | cat      |
@@ -109,9 +109,9 @@ file /tmp/_test_labels.dta saved
    4.| First    |
    5.| Second   |
 
-Contains data
-  obs: 5
- vars: 1
+Dataset in memory
+  observations: 5
+  variables:    1
 -------------------------------------------------------------
 variable         type     format     label
 cat              double   %9.0g      Categorical

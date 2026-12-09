@@ -1,10 +1,10 @@
 number of observations set to 3
-(3 real changes made)
-(1 real change made)
-(1 real change made)
-(3 real changes made)
-(3 real changes made)
-(3 real changes made)
+(3 values changed)
+(1 value changed)
+(1 value changed)
+(3 values changed)
+(3 values changed)
+(3 values changed)
 (reshaped long; now 3 vars, 9 obs)
      +            +          +          +
      | country_id | year     | growth   |

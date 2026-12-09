@@ -1,9 +1,9 @@
 number of observations set to 3
-(3 real changes made)
+(3 values changed)
 (observations now 0)
 ok: empty branch
 number of observations set to 2
-(2 real changes made)
+(2 values changed)
 ok: nonempty branch, _N=2
 ok: variable-indexed condition
 4

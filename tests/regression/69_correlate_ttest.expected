@@ -1,12 +1,12 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(obs=200)
+(200 observations)
 
              |   invest    value  capital
 -------------+---------------------------
       invest |   1.0000
        value |   0.8569   1.0000
      capital |   0.6626   0.4887   1.0000
-(obs=200)
+(200 observations)
 
     Variable |       Mean  Std. dev.        Min        Max
 -------------+--------------------------------------------
@@ -19,13 +19,13 @@
       invest |   1.0000
        value |   0.8569   1.0000
      capital |   0.6626   0.4887   1.0000
-(obs=200)
+(200 observations)
 
              |    invest     value
 -------------+--------------------
       invest | 4.703e+04
        value | 2.443e+05 1.728e+06
-(obs=100)
+(100 observations)
 
              |   invest    value
 -------------+------------------
@@ -33,7 +33,7 @@
        value |   0.8089   1.0000
 One-sample t test
 ------------------------------------------------------------------------------
-Variable |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
+Variable |        N        Mean  Std. error   Std. dev.   lower 95%   upper 95%
 ---------+--------------------------------------------------------------------
   invest |      200     145.958     15.3354     216.875     115.718     176.199
 ------------------------------------------------------------------------------
@@ -41,9 +41,9 @@ mean = mean(invest)
 Null hypothesis: mean = 145        t = 0.0625,  df = 199
 p-value against each alternative:
     mean < 145: 0.5249        mean != 145: 0.9502        mean > 145: 0.4751
-Two-sample t test with equal variances
+Two-sample t test, equal variances
 ------------------------------------------------------------------------------
-   Group |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
+   Group |        N        Mean  Std. error   Std. dev.   lower 95%   upper 95%
 ---------+--------------------------------------------------------------------
        0 |      100     106.928     14.6222     146.222     77.9143     135.941
        1 |      100     184.989     26.4739     264.739     132.459     237.518
@@ -56,9 +56,9 @@ diff = mean(0) - mean(1)
 Null hypothesis: diff = 0        t = -2.5811,  df = 198
 p-value against each alternative:
     diff < 0: 0.0053        diff != 0: 0.0106        diff > 0: 0.9947
-Two-sample t test with unequal variances
+Two-sample t test, unequal variances
 ------------------------------------------------------------------------------
-   Group |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
+   Group |        N        Mean  Std. error   Std. dev.   lower 95%   upper 95%
 ---------+--------------------------------------------------------------------
        0 |      100     106.928     14.6222     146.222     77.9143     135.941
        1 |      100     184.989     26.4739     264.739     132.459     237.518
@@ -73,7 +73,7 @@ p-value against each alternative:
     diff < 0: 0.0054        diff != 0: 0.0108        diff > 0: 0.9946
 Paired t test
 ------------------------------------------------------------------------------
-Variable |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
+Variable |        N        Mean  Std. error   Std. dev.   lower 95%   upper 95%
 ---------+--------------------------------------------------------------------
   invest |      200     145.958     15.3354     216.875     115.718     176.199
  capital |      200     276.017     21.2913     301.104     234.032     318.003

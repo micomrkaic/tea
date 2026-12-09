@@ -404,7 +404,7 @@ sits on it.
   1 2 3)`, `assert(...)`, `keepusing(varlist)`, `update`, `update
   replace`.  `m:m` is rejected by design with an explanatory message.
   The `using` file may be `.dta`, `.tea`, or `.csv`/`.tsv`.  Output is
-  the Stata-style match table.
+  a match table: unmatched rows from each side, and matched rows.
 - **`reshape long | wide stub[s], i(idvars) j(jvar) [string]`**,
   in-place.  Numeric `j` levels are auto-discovered; string `j()` works
   in both directions.  Lossless on a wide↔long round trip, missing

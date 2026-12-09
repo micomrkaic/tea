@@ -9,23 +9,23 @@ bundled practice datasets (load with: sysuse NAME):
 provenance & citations: data/SOURCES.md in the source tree
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 grunfeld: 200 obs
-panel variable: firm
- time variable: year
-         delta: 1 unit
+panel id: firm
+    time: year
+    step: 1 unit
 
-Fixed-effects (within) regression               Number of obs     =        200
-Group variable: firm                            Number of groups  =         10
+Panel regression, fixed effects (within)        Observations      =        200
+Panel variable: firm                            Number of panels  =         10
 
-R-squared:                                      Obs per group:
+R-squared:                                      Obs per panel:
      Within  = 0.7668                           min               =         20
      Between = 0.8578                           avg               =       20.0
      Overall = 0.8060                           max               =         20
 
                                                 F(2, 188)         =     309.01
-corr(u_i, Xb) = -0.1698                         Prob > F          =     0.0000
+corr(u_i, Xb) = -0.1698                         p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
-      invest | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
+      invest |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
        value |    .110124    .0118567    9.29 0.000     .0867345     .133513
      capital |    .310065    .0173545   17.87 0.000      .275831       .3443
@@ -43,21 +43,21 @@ Test that the panel effects are jointly zero:  F(9, 188) = 49.18,  p = 0.0000
 -3482.26
 (airline: 144 obs loaded — Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima))
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
   passengers |        144       280.3          120         104         622
 (nmes1988: 4406 obs loaded — Deb-Trivedi (1997) medical care demand, 4406 persons 66+ (poisson, logit))
 
-Iteration 0:    log likelihood = -19859.170202
-Iteration 13:    log likelihood = -18645.976763
+Log-likelihood at the start       = -19859.170202
+Log-likelihood after 13 steps     = -18645.976763
 
-Poisson regression                              Number of obs   =     4406
+Poisson regression                              Observations    =     4406
                                                 LR chi2(3)      =    2426.39
-                                                Prob > chi2     =     0.0000
-Log likelihood = -18645.976763                   Pseudo R2       =     0.0611
+                                                p-value (chi2)  =     0.0000
+Log-likelihood = -18645.976763                   McFadden R2     =     0.0611
 
 ------------------------------------------------------------------------------
-      visits | Coefficient  Std. err.     z    P>|z|     [95% conf. interval]
+      visits |   Estimate  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
      chronic |    .203003   .00408937   49.64 0.000      .194988     .211018
       school |   .0278789   .00178127   15.65 0.000     .0243877    .0313701
@@ -65,9 +65,9 @@ Log likelihood = -18645.976763                   Pseudo R2       =     0.0611
        _cons |     1.1246    .0214572   52.41 0.000      1.08254     1.16665
 ------------------------------------------------------------------------------
 (pwt: 1540 obs loaded — Penn World Table 10.0 sample: 22 countries x 1950-2019, CC BY 4.0 (growth))
-(1540 real changes made)
+(1540 values changed)
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
         lgdp |       1538       10.13       0.6112       8.082       11.48
 still alive
@@ -75,23 +75,23 @@ still alive
 weo: 10174 obs
 (observations now 9498)
 countries only: 9498 obs
-panel variable: iso
- time variable: year
-         delta: 1 unit
+panel id: iso
+    time: year
+    step: 1 unit
 
-Fixed-effects (within) regression               Number of obs     =       5841
-Group variable: iso                             Number of groups  =        193
+Panel regression, fixed effects (within)        Observations      =       5841
+Panel variable: iso                             Number of panels  =        193
 
-R-squared:                                      Obs per group:
+R-squared:                                      Obs per panel:
      Within  = 0.0104                           min               =         14
      Between = 0.0066                           avg               =       30.3
      Overall = 0.0085                           max               =         46
 
                                                 F(1, 5647)        =      59.62
-corr(u_i, Xb) = -0.2222                         Prob > F          =     0.0000
+corr(u_i, Xb) = -0.2222                         p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
-   ngdp_rpch | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
+   ngdp_rpch |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
  ggxwdg_ngdp |  -.0187255   .00242508   -7.72 0.000    -.0234795   -.0139714
 -------------+----------------------------------------------------------------
@@ -101,13 +101,13 @@ corr(u_i, Xb) = -0.2222                         Prob > F          =     0.0000
 ------------------------------------------------------------------------------
 Test that the panel effects are jointly zero:  F(192, 5647) = 3.68,  p = 0.0000
 
-    Variable |        Obs        Mean    Std. dev.         Min         Max
+    Variable |          N        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------
      pcpipch |        195       15.42        56.26      -7.714       667.4
 (weo: 10174 obs loaded — IMF World Economic Outlook, October 2026: 197 countries + 13 aggregates, 145 indicators)
 (observations now 156)
 (observations now 3)
-                                      country |      Freq.     Percent
+                                      country |      Count     Percent
 ----------------------------------------------+----------------------
                                 Côte d'Ivoire |          1      33.33
 São Tomé and Príncipe, Democratic Republic of |          1      33.33

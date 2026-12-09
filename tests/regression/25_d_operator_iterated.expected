@@ -1,13 +1,13 @@
 number of observations set to 10
-(10 real changes made)
-(10 real changes made)
-(10 real changes made)
-panel variable: panel
- time variable: year
-         delta: 1 unit
-(10 real changes made)
-(10 real changes made)
-(10 real changes made)
+(10 values changed)
+(10 values changed)
+(10 values changed)
+panel id: panel
+    time: year
+    step: 1 unit
+(10 values changed)
+(10 values changed)
+(10 values changed)
      +          +          +          +          +          +
      | year     | x        | dx       | d2x      | d3x      |
    1.| 1        | 1        | .        | .        | .        |
@@ -22,7 +22,7 @@ panel variable: panel
   10.| 10       | 100      | 19       | 2        | 0        |
 
 S vs D: S2.x = x[t]-x[t-2] (simple gap), not iterated
-(10 real changes made)
+(10 values changed)
      +          +          +          +
      | year     | x        | s2x      |
    1.| 1        | 1        | .        |

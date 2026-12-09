@@ -381,14 +381,14 @@ static double *cluster_V(const double *X, long N, int K, const int *omitted,
 static void print_regress_table(const Estimates *e){
     /* header summary */
     printf("\n");
-    if(e->se_kind==SE_CLUSTER) printf("Linear regression                                       Number of obs = %8ld\n", e->N);
-    else printf("      Source |       SS           df       MS      %-15s =  %9ld\n","Number of obs",e->N);
+    if(e->se_kind!=SE_CLASSICAL) printf("Linear regression                                   Observations    =  %9ld\n", e->N);
+    else printf("      Source |       SS           df       MS      %-15s =  %9ld\n","Observations ",e->N);
     if(e->se_kind==SE_CLASSICAL){
         char flbl[24]; snprintf(flbl,sizeof flbl,"F(%d, %d)",e->df_m,e->df_r);
         printf("-------------+----------------------------------   %-15s =  %9.2f\n",flbl,e->F);
-        printf("       Model | %11s %10d %11s  %-15s =  %9.4f\n", gfit(e->mss,10), e->df_m, gfit(e->df_m?e->mss/e->df_m:0.0,10), "Prob > F", e->F_p);
+        printf("       Model | %11s %10d %11s  %-15s =  %9.4f\n", gfit(e->mss,10), e->df_m, gfit(e->df_m?e->mss/e->df_m:0.0,10), "p-value (F)", e->F_p);
         printf("    Residual | %11s %10d %11s  %-15s =  %9.4f\n", gfit(e->rss,10), e->df_r, gfit(e->sigma2,10), "R-squared", e->r2);
-        printf("-------------+----------------------------------   %-15s =  %9.4f\n","Adj R-squared",e->r2_a);
+        printf("-------------+----------------------------------   %-15s =  %9.4f\n","Adjusted R-sq",e->r2_a);
         {
             long dft = e->has_cons ? e->N-1 : e->N;   /* Stata: N w/o constant */
             printf("       Total | %11s %10ld %11s  %-15s =  %9.4g\n\n",
@@ -397,17 +397,17 @@ static void print_regress_table(const Estimates *e){
     } else {
         { char flbl[24]; snprintf(flbl,sizeof flbl,"F(%d, %d)",e->df_m,e->df_r);
           printf("                                                    %-15s =  %9.2f\n",flbl,e->F); }
-        printf("                                                    %-15s =  %9.4f\n","Prob > F",e->F_p);
+        printf("                                                    %-15s =  %9.4f\n","p-value (F)",e->F_p);
         printf("                                                    %-15s =  %9.4f\n","R-squared",e->r2);
         printf("                                                    Root MSE        =   %8.4g\n",e->rmse);
         if(e->se_kind==SE_CLUSTER) printf("                              (standard errors clustered on %s: %ld clusters)\n",e->cluster_var,e->n_clusters);
         printf("\n");
     }
     /* coefficient table */
-    /* Stata prints "Robust" for BOTH robust and cluster (the clusters note carries the distinction) */
-    const char *selab = e->se_kind!=SE_CLASSICAL?"Robust":"Std. err.";
+    /* one label for both robust and cluster; the cluster note below says which */
+    const char *selab = e->se_kind!=SE_CLASSICAL?"Robust SE":"Std. error";
     printf("------------------------------------------------------------------------------\n");
-    printf("%12s | Coefficient  %-10s    t    P>|t|     [95%% conf. interval]\n",e->depvar,selab);
+    printf("%12s |   Estimate  %-10s      t p-value   lower 95%%   upper 95%%\n",e->depvar,selab);
     printf("-------------+----------------------------------------------------------------\n");
     double tcrit = tea_invt(0.975, (double)e->df_r);
     for(int i=0;i<e->K;i++){
@@ -1188,10 +1188,9 @@ int do_test(Cmd *c){
     double pv = tea_pval_f(F, q, e->df_r);
 
     printf("\n");
-    for(int i=0;i<q;i++) printf(" ( %d)  %s\n", i+1, labels[i]);
+    for(int i=0;i<q;i++) printf("  [%d]  %s\n", i+1, labels[i]);
     printf("\n");
-    printf("       F(%d, %d) = %8.2f\n", q, e->df_r, F);
-    printf("            Prob > F = %8.4f\n\n", pv);
+    printf("       F(%d, %d) = %.2f,   p-value = %.4f\n\n", q, e->df_r, F, pv);
 
     char b32[32]; snprintf(b32,sizeof b32,"%.10g",F); mac_set(&c->ip->rret,"r(F)",b32);
     snprintf(b32,sizeof b32,"%.10g",pv); mac_set(&c->ip->rret,"r(p)",b32);
@@ -1253,11 +1252,11 @@ int do_lincom(Cmd *c){
     double t = se>0 ? est/se : 0;
     double pv = se>0 ? tea_pval_t(t, e->df_r) : 1.0;
     double tcrit = tea_invt(0.975, e->df_r);
-    printf("\n( 1)  %s\n\n", c->varlist);
+    printf("\n[1]  %s\n\n", c->varlist);
     printf("------------------------------------------------------------------------------\n");
-    printf("%12s | Coefficient  Std. err.    t    P>|t|     [95%% conf. interval]\n",e->depvar);
+    printf("%12s |   Estimate  Std. error      t p-value   lower 95%%   upper 95%%\n",e->depvar);
     printf("-------------+----------------------------------------------------------------\n");
-    printf("       (1)   | %10s  %10s %7.2f %5.3f   %10s  %10s\n", gfit(est,9), gfit(se,9), t, pv, gfit(est-tcrit*se,9), gfit(est+tcrit*se,9));
+    printf("       [1]   | %10s  %10s %7.2f %5.3f   %10s  %10s\n", gfit(est,9), gfit(se,9), t, pv, gfit(est-tcrit*se,9), gfit(est+tcrit*se,9));
     printf("------------------------------------------------------------------------------\n");
     free(L); free(VL);
     return 0;
@@ -1580,13 +1579,13 @@ int do_xtreg(Cmd *c)
 
         if(!c->quiet){
             printf("\n");
-            printf("Between regression (regression on group means)  Number of obs   = %8ld\n", D.N);
-            printf("Group variable: %-20sNumber of groups = %8ld\n", c->f->vars[c->f->ts_panel].name, G_obs);
-            printf("                                                R-sq: between  = %10.4f\n", r2_be);
-            printf("                                                Root MSE       = %10.4f\n", e->rmse);
+            printf("Panel regression, between (on panel means)      Observations    = %8ld\n", D.N);
+            printf("Panel variable: %-32sPanels          = %8ld\n", c->f->vars[c->f->ts_panel].name, G_obs);
+            printf("                                                R-sq (between)  = %8.4f\n", r2_be);
+            printf("                                                Root MSE        = %8.4f\n", e->rmse);
             printf("\n");
             printf("------------------------------------------------------------------------------\n");
-            printf("%12s | Coefficient  Std. err.      t    P>|t|     [95%% conf. interval]\n", e->depvar);
+            printf("%12s |   Estimate  Std. error      t p-value   lower 95%%   upper 95%%\n", e->depvar);
             printf("-------------+----------------------------------------------------------------\n");
             double tcrit = tea_invttail(df_be, 0.025);
             for(int k = 0; k < K; k++){
@@ -2122,16 +2121,16 @@ int do_xtreg(Cmd *c)
 
     /* Print the xtreg fe/re table.  Layout follows Stata closely. */
     if(!c->quiet){
-        const char *header = mode_re ? "Random-effects GLS regression"
-                                     : "Fixed-effects (within) regression";
+        const char *header = mode_re ? "Panel regression, random effects (GLS)"
+                                     : "Panel regression, fixed effects (within)";
         printf("\n");
         /* Stata layout: every right-column '=' sits at the same column;
          * left column is padded to 48. */
-        printf("%-48s%-17s = %10ld\n", header, "Number of obs", D.N);
-        { char gv[64]; snprintf(gv,sizeof gv,"Group variable: %s", pv->name);
-          printf("%-48s%-17s = %10ld\n", gv, "Number of groups", G); }
+        printf("%-48s%-17s = %10ld\n", header, "Observations ", D.N);
+        { char gv[64]; snprintf(gv,sizeof gv,"Panel variable: %s", pv->name);
+          printf("%-48s%-17s = %10ld\n", gv, "Number of panels", G); }
         printf("\n");
-        printf("%-48sObs per group:\n", "R-squared:");
+        printf("%-48sObs per panel:\n", "R-squared:");
         printf("     Within  = %.4f%*s%-17s = %10ld\n",   r2_w_out, 27, "", "min", T_min);
         printf("     Between = %.4f%*s%-17s = %10.1f\n",  r2_b_out, 27, "", "avg", T_avg);
         printf("     Overall = %.4f%*s%-17s = %10ld\n",   r2_o_out, 27, "", "max", T_max);
@@ -2147,7 +2146,7 @@ int do_xtreg(Cmd *c)
                 char lbl[32]; snprintf(lbl,sizeof lbl,"Wald chi2(%d)",df_m_out);
                 printf("%-48s%-17s = %10.2f\n","",lbl,wald);
             }
-            printf("%-48s%-17s = %10.4f\n","corr(u_i, X)   = 0 (assumed)","Prob > chi2",F_p_out);
+            printf("%-48s%-17s = %10.4f\n","corr(u_i, X)   = 0 (assumed)","p-value (chi2)",F_p_out);
         } else {
             if(!isfinite(F_out) || F_out > 1e15){
                 char lbl[32]; snprintf(lbl,sizeof lbl,"F(%d, %d)",df_m_out,df_r_out);
@@ -2157,13 +2156,13 @@ int do_xtreg(Cmd *c)
                 printf("%-48s%-17s = %10.2f\n","",lbl,F_out);
             }
             { char cl[48]; snprintf(cl,sizeof cl,"corr(u_i, Xb) = %.4f",corr_uXb);
-              printf("%-48s%-17s = %10.4f\n",cl,"Prob > F",F_p_out); }
+              printf("%-48s%-17s = %10.4f\n",cl,"p-value (F)",F_p_out); }
         }
         printf("\n");
-        const char *selab = se_kind==SE_ROBUST?"Robust":
-                            se_kind==SE_CLUSTER?"Cluster":"Std. err.";
+        const char *selab = se_kind==SE_ROBUST?"Robust SE":
+                            se_kind==SE_CLUSTER?"Cluster SE":"Std. error";
         printf("------------------------------------------------------------------------------\n");
-        printf("%12s | Coefficient  %-10s    t    P>|t|     [95%% conf. interval]\n",
+        printf("%12s |   Estimate  %-10s      t p-value   lower 95%%   upper 95%%\n",
                e->depvar, selab);
         printf("-------------+----------------------------------------------------------------\n");
         double tcrit = tea_invt(0.975, (double)df_r_out);
@@ -2639,21 +2638,21 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
             !strcmp(fam->name,"probit")  ? "Probit regression"   :
             !strcmp(fam->name,"poisson") ? "Poisson regression"  : fam->name;
         printf("\n");
-        printf("Iteration 0:    log likelihood = %12.6f\n", fit.loglik_0);
-        printf("Iteration %d:    log likelihood = %12.6f%s\n",
+        printf("Log-likelihood at the start       = %12.6f\n", fit.loglik_0);
+        printf("Log-likelihood after %2d steps     = %12.6f%s\n",
                fit.iterations, fit.loglik, fit.converged ? "" : "  (not converged)");
         printf("\n");
-        printf("%-48sNumber of obs   = %8ld\n", header_name, D.N);
+        printf("%-48sObservations    = %8ld\n", header_name, D.N);
         printf("                                                LR chi2(%d)      = %10.2f\n",
                df_m, LR_chi2);
-        printf("                                                Prob > chi2     = %10.4f\n", LR_p);
-        printf("Log likelihood = %-12.6f                   Pseudo R2       = %10.4f\n",
+        printf("                                                p-value (chi2)  = %10.4f\n", LR_p);
+        printf("Log-likelihood = %-12.6f                   McFadden R2     = %10.4f\n",
                fit.loglik, pseudo_r2);
         printf("\n");
-        const char *selab = se_kind==SE_ROBUST?"Robust":
-                            se_kind==SE_CLUSTER?"Cluster":"Std. err.";
+        const char *selab = se_kind==SE_ROBUST?"Robust SE":
+                            se_kind==SE_CLUSTER?"Cluster SE":"Std. error";
         printf("------------------------------------------------------------------------------\n");
-        printf("%12s | Coefficient  %-10s    z    P>|z|     [95%% conf. interval]\n",
+        printf("%12s |   Estimate  %-10s      z p-value   lower 95%%   upper 95%%\n",
                e->depvar, selab);
         printf("-------------+----------------------------------------------------------------\n");
         double zcrit = tea_invnormal(0.975);
@@ -2942,14 +2941,14 @@ int do_margins(Cmd *c)
         const char *outcome_lbl =
             (!strcmp(e->cmd,"logit") || !strcmp(e->cmd,"probit")) ? "Pr(y)" :
             "E(y)";
-        printf("Marginal effects                                Number of obs   = %8ld\n", N_used);
+        printf("Marginal effects                                Observations    = %8ld\n", N_used);
         printf("Standard errors: delta method, %s covariance\n", e->se_kind==SE_ROBUST?"robust":
                                    e->se_kind==SE_CLUSTER?"cluster-robust":"observed-information");
         printf("Effect on: %s\n", outcome_lbl);
         printf("With respect to: %s (%s)\n", dydx_spec, kind_lbl);
         printf("\n");
         printf("------------------------------------------------------------------------------\n");
-        printf("             |     dy/dx     Std. err.    z    P>|z|     [95%% conf. interval]\n");
+        printf("             |      dy/dx  Std. error      z p-value   lower 95%%   upper 95%%\n");
         printf("-------------+----------------------------------------------------------------\n");
         double zcrit = tea_invnormal(0.975);
         for(int k=0;k<e->K;k++){
@@ -3431,14 +3430,14 @@ int do_ivregress(Cmd *c)
     /* Output */
     if(!c->quiet){
         printf("\n");
-        printf("Instrumental variables 2SLS regression           Number of obs   = %8ld\n", N);
+        printf("IV regression, two-stage least squares           Observations    = %8ld\n", N);
         printf("                                                 R-squared       = %10.4f\n", r2);
         printf("                                                 Root MSE        = %10.4f\n", rmse);
         printf("\n");
-        const char *selab = se_kind==SE_ROBUST?"Robust":
-                            se_kind==SE_CLUSTER?"Cluster":"Std. err.";
+        const char *selab = se_kind==SE_ROBUST?"Robust SE":
+                            se_kind==SE_CLUSTER?"Cluster SE":"Std. error";
         printf("------------------------------------------------------------------------------\n");
-        printf("%12s | Coefficient  %-10s     z    P>|z|     [95%% conf. interval]\n",
+        printf("%12s |   Estimate  %-10s      z p-value   lower 95%%   upper 95%%\n",
                e->depvar, selab);
         printf("-------------+----------------------------------------------------------------\n");
         double zcrit = tea_invnormal(0.975);

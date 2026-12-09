@@ -313,7 +313,7 @@ static int do_estimates_table(Cmd *c, const char *arg)
     }
 
     if(opt_star){
-        printf("\nLegend: * p<0.10, ** p<0.05, *** p<0.01\n");
+        printf("\nStars:  * p<0.10, ** p<0.05, *** p<0.01\n");
     }
 
     free(names);

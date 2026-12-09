@@ -1,31 +1,31 @@
 === Margins after regress: AME == β, SE == SE(β) ===
 number of observations set to 100
-(100 real changes made)
-(100 real changes made)
-(100 real changes made)
+(100 values changed)
+(100 values changed)
+(100 values changed)
 
-      Source |       SS           df       MS      Number of obs   =        100
+      Source |       SS           df       MS      Observations    =        100
 -------------+----------------------------------   F(2, 97)        =     907.79
-       Model |     7425.36          2     3712.68  Prob > F        =     0.0000
+       Model |     7425.36          2     3712.68  p-value (F)     =     0.0000
     Residual |     396.712         97     4.08981  R-squared       =     0.9493
--------------+----------------------------------   Adj R-squared   =     0.9482
+-------------+----------------------------------   Adjusted R-sq   =     0.9482
        Total |     7822.07         99     79.0108  Root MSE        =      2.022
 
 ------------------------------------------------------------------------------
-           y | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
+           y |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
           x1 |    2.98212    .0700675   42.56 0.000      2.84305     3.12118
           x2 |   -1.46885     .543869   -2.70 0.008     -2.54828    -.389422
        _cons |    2.06159     .518994    3.97 0.000      1.03154     3.09165
 ------------------------------------------------------------------------------
 
-Marginal effects                                Number of obs   =      100
+Marginal effects                                Observations    =      100
 Standard errors: delta method, observed-information covariance
 Effect on: E(y)
 With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
-             |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
+             |      dy/dx  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
           x1 |    2.98212    .0700675   42.56 0.000      2.84479     3.11945
           x2 |   -1.46885     .543869   -2.70 0.007     -2.53482    -.402888
@@ -33,17 +33,17 @@ With respect to: * (averaged over the sample)
 
 === Margins after logit: AME ≈ avg-p(1-p) × β ===
 number of observations set to 500
-(500 real changes made)
-(500 real changes made)
-(500 real changes made)
+(500 values changed)
+(500 values changed)
+(500 values changed)
 
-Marginal effects                                Number of obs   =      500
+Marginal effects                                Observations    =      500
 Standard errors: delta method, observed-information covariance
 Effect on: Pr(y)
 With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
-             |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
+             |      dy/dx  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
           x1 |    .122372     .036988    3.31 0.001     .0498767     .194867
           x2 |   .0711135    .0377884    1.88 0.060    -.0029504     .145177
@@ -51,13 +51,13 @@ With respect to: * (averaged over the sample)
 
 === Margins after logit: MEM (atmeans) ===
 
-Marginal effects                                Number of obs   =      500
+Marginal effects                                Observations    =      500
 Standard errors: delta method, observed-information covariance
 Effect on: Pr(y)
 With respect to: * (evaluated at the sample means)
 
 ------------------------------------------------------------------------------
-             |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
+             |      dy/dx  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
           x1 |    .125894    .0396525    3.17 0.001     .0481764     .203611
           x2 |   .0731603    .0394095    1.86 0.063    -.0040809     .150401
@@ -65,13 +65,13 @@ With respect to: * (evaluated at the sample means)
 
 === Margins after probit (should be very close to logit AME above) ===
 
-Marginal effects                                Number of obs   =      500
+Marginal effects                                Observations    =      500
 Standard errors: delta method, observed-information covariance
 Effect on: Pr(y)
 With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
-             |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
+             |      dy/dx  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
           x1 |    .122529    .0371695    3.30 0.001     .0496778     .195379
           x2 |   .0710999    .0378578    1.88 0.060    -.0031001       .1453
@@ -79,35 +79,35 @@ With respect to: * (averaged over the sample)
 
 === dydx(x1) only ===
 
-Marginal effects                                Number of obs   =      500
+Marginal effects                                Observations    =      500
 Standard errors: delta method, observed-information covariance
 Effect on: Pr(y)
 With respect to: x1 (averaged over the sample)
 
 ------------------------------------------------------------------------------
-             |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
+             |      dy/dx  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
           x1 |    .122529    .0371695    3.30 0.001     .0496778     .195379
 ------------------------------------------------------------------------------
 
 === Margins after logit with TS-op regressor ===
 number of observations set to 50
-(50 real changes made)
-(25 real changes made)
-(50 real changes made)
-(50 real changes made)
-(50 real changes made)
-panel variable: p
- time variable: t
-         delta: 1 unit
+(50 values changed)
+(25 values changed)
+(50 values changed)
+(50 values changed)
+(50 values changed)
+panel id: p
+    time: t
+    step: 1 unit
 
-Marginal effects                                Number of obs   =       48
+Marginal effects                                Observations    =       48
 Standard errors: delta method, observed-information covariance
 Effect on: Pr(y)
 With respect to: * (averaged over the sample)
 
 ------------------------------------------------------------------------------
-             |     dy/dx     Std. err.    z    P>|z|     [95% conf. interval]
+             |      dy/dx  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
          L.x |     .13282     .135046    0.98 0.325     -.131865     .397505
            x |   -.133636     .130673   -1.02 0.306     -.389751     .122479
@@ -115,8 +115,8 @@ With respect to: * (averaged over the sample)
 
 === Error: dydx(_cons) ===
 number of observations set to 50
-(50 real changes made)
-(50 real changes made)
+(50 values changed)
+(50 values changed)
 rc=198
 
 === Error: unknown variable ===
@@ -124,5 +124,5 @@ rc=111
 
 === Error: margins without estimates ===
 number of observations set to 5
-(5 real changes made)
+(5 values changed)
 rc=111
