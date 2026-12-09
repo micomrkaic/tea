@@ -1,0 +1,24 @@
+# Tag a release when it lands on master: if v<VERSION> does not exist
+# yet, create it on the pushed commit.  The tag is made here, from the
+# merged commit itself, so it cannot end up on a stale local checkout.
+name: tag-release
+on:
+  push:
+    branches: [master]
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: tag v<VERSION> if it does not exist yet
+        run: |
+          V="v$(cat VERSION)"
+          if git ls-remote --exit-code --tags origin "refs/tags/$V" >/dev/null; then
+            echo "$V already exists; nothing to do"
+          else
+            git tag "$V"
+            git push origin "$V"
+            echo "tagged $V at $GITHUB_SHA"
+          fi

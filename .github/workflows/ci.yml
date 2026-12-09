@@ -25,3 +25,27 @@ jobs:
         run: make embed-test
       - name: pty tests (pager and TAB completion)
         run: make more-test
+
+  # The wasm engines are committed artifacts built off-CI.  This job
+  # needs no emscripten: it runs the node gates against the committed
+  # binaries, so a stale or corrupt engine fails before it is merged.
+  wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: committed engines match VERSION; web/ equals docs/
+        run: sh tools/check_wasm_artifacts.sh
+      - name: wasm goldens (80 do-files through the committed engine)
+        run: cd web && node run_wasm_tests.cjs
+      - name: loader scenarios
+        run: |
+          cd web
+          node run_page_smoke.cjs
+          node run_page_smoke.cjs compressed
+          node run_page_smoke.cjs truncate-once
+          node run_page_smoke.cjs truncate-always
+      - name: decaf wasm smoke
+        run: cd web && node run_decaf_smoke.cjs
