@@ -1,0 +1,46 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+123
+4 and 9
+abc
+N = 200  first = 317.6
+     3.14|3.14     |000003.14|
+0.3333333333| 1.235e+04|1,234,567.89|
+ab      |      ab|
+26mar2020 2020m1 2020q1 2020
+        .|   .a|
+mean =     145.9582   sd =     216.8753
+one
+two
+
+four
+x        y         z
+p   q
+=-=-=-=-=-=-=-=-=-=-777
+same line
+plain 42 red
+2
+line 30: display: nosuchvariable: variable nosuchvariable not found
+unknown name: rc=111
+line 32: display: nosuchthing: variable nosuchthing not found
+unknown name between strings: rc=111
+line 34: display: %9.2z is not a format tea has (use %w.df, %w.dg, %w.de, %ws, or a %t date format)
+unknown format: rc=120
+line 36: display: %9.2f is a numeric format, and the value is a string
+numeric format, string value: rc=120
+line 38: display: the format %9.2f has no value after it
+format with nothing after it: rc=198
+line 40: local bad: variable nosuchvariable not found
+local from a bad expression: rc=111
+7   2.33333  tea  8
+(2 values changed)
+x[1] = 14
+           s = tea
+           b = 2.333333333
+           a = 7
+0  -1
+line 54: display: a: variable a not found
+dropped scalar: rc=111
+line 56: scalar c: variable nosuch not found
+scalar from a bad expression: rc=111
+regress  invest
+1

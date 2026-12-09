@@ -77,23 +77,36 @@ void cmd_split(Cmd *c){
                snprintf(c->options,sizeof c->options,"%s",comma+1); }
     else snprintf(head,sizeof head,"%s",s);
 
-    /* weight clause:  [fw=exp] | [aweight=exp] | [pw=exp] | [iw=exp] */
-    char *lb=strchr(head,'['); 
-    if(lb){ char *rb=strchr(lb,']'); char *eq=lb?strchr(lb,'='):NULL;
-        if(rb&&eq&&eq<rb){
-            char wt[16]; snprintf(wt,sizeof wt,"%.*s",(int)(eq-lb-1),lb+1);
-            for(char *q=wt;*q;q++)*q=*q==' '?0:*q;
-            if(!strncmp(wt,"fw",2)||!strncmp(wt,"fr",2))c->wtype=1;
-            else if(!strncmp(wt,"aw",2)||!strncmp(wt,"an",2))c->wtype=2;
-            else if(!strncmp(wt,"pw",2)||!strncmp(wt,"pr",2))c->wtype=3;
-            else if(!strncmp(wt,"iw",2)||!strncmp(wt,"im",2))c->wtype=4;
-            else c->wtype=2;
-            snprintf(c->wexp,sizeof c->wexp,"%.*s",(int)(rb-eq-1),eq+1);
-            char *we=c->wexp; while(*we==' ')we++; if(we!=c->wexp)memmove(c->wexp,we,strlen(we)+1);
-            for(int z=(int)strlen(c->wexp)-1;z>=0&&c->wexp[z]==' ';z--)c->wexp[z]=0;
-            /* excise the [ ... ] from head */
-            memmove(lb,rb+1,strlen(rb+1)+1);
-        }
+    /* weight clause:  [fweight=exp] | [aweight=exp] | [pweight=exp] |
+     * [iweight=exp], each abbreviable to two letters, or [weight=exp].
+     * It must stand on its own (start of text or after a space) and
+     * open with one of those words; anything else in brackets is a
+     * subscript and stays in the expression.  Before v1.6.65 any
+     * bracket holding an `=` was taken for a weight, so
+     * `generate z = x[_n==1]` lost its subscript without a word. */
+    for(char *lb=strchr(head,'['); lb; lb=strchr(lb+1,'[')){
+        if(lb!=head && lb[-1]!=' ') continue;
+        char *rb=strchr(lb,']'); char *eq=strchr(lb,'=');
+        if(!rb||!eq||eq>rb) continue;
+        char wt[16]; snprintf(wt,sizeof wt,"%.*s",(int)(eq-lb-1),lb+1);
+        { char *q=wt; while(*q==' ')q++; memmove(wt,q,strlen(q)+1);
+          for(q=wt;*q;q++) if(*q==' '){ *q=0; break; } }
+        size_t wl=strlen(wt);
+        int ty=0;
+        if(wl>=2 && !strncmp(wt,"fweight",wl)) ty=1;
+        else if(wl>=4 && !strncmp(wt,"frequency",wl)) ty=1;
+        else if(wl>=2 && !strncmp(wt,"aweight",wl)) ty=2;
+        else if(wl>=2 && !strncmp(wt,"pweight",wl)) ty=3;
+        else if(wl>=2 && !strncmp(wt,"iweight",wl)) ty=4;
+        else if(wl>=1 && !strncmp(wt,"weight",wl)) ty=2;
+        if(!ty) continue;
+        c->wtype=ty;
+        snprintf(c->wexp,sizeof c->wexp,"%.*s",(int)(rb-eq-1),eq+1);
+        char *we=c->wexp; while(*we==' ')we++; if(we!=c->wexp)memmove(c->wexp,we,strlen(we)+1);
+        for(int z=(int)strlen(c->wexp)-1;z>=0&&c->wexp[z]==' ';z--)c->wexp[z]=0;
+        /* excise the [ ... ] from head */
+        memmove(lb,rb+1,strlen(rb+1)+1);
+        break;
     }
 
     /* find ' if ' and ' in ' at depth 0, skipping over quoted strings. */
@@ -228,6 +241,51 @@ void frame_physical_sort(Frame *f,int *keys,int nkeys,const int *desc){
     }
     free(idx);
     if(!desc) frame_set_sort(f,keys,nkeys); else { free(f->sortvars); f->sortvars=NULL; f->nsort=0; }
+}
+
+/* ---- sort for the length of one command, then put the rows back --------
+ * egen ..., by(g) needs the groups contiguous while it works, but the
+ * data must come back in the order the user left them: an egen does not
+ * sort.  frame_sort_remember sorts and returns what is needed to undo
+ * it; frame_sort_restore undoes it (and frees the memo). */
+typedef struct SortMemo { size_t *perm; size_t n; int *sortvars; int nsort; } SortMemo;
+SortMemo *frame_sort_remember(Frame *f,int *keys,int nkeys){
+    SortMemo *m=calloc(1,sizeof *m);
+    size_t N=f->nobs;
+    m->n=N; m->nsort=f->nsort;
+    if(f->nsort>0){ m->sortvars=malloc((size_t)f->nsort*sizeof(int));
+                    memcpy(m->sortvars,f->sortvars,(size_t)f->nsort*sizeof(int)); }
+    m->perm=malloc((N?N:1)*sizeof(size_t));
+    for(size_t i=0;i<N;i++)m->perm[i]=i;
+    if(N>=2){
+        SortCtx sc={f,keys,nkeys,NULL}; g_sc=&sc;
+        qsort(m->perm,N,sizeof(size_t),cmp_rows);
+        for(int vi=0;vi<f->nvar;vi++){
+            Variable *v=&f->vars[vi];
+            if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
+                for(size_t i=0;i<N;i++)t[i]=v->num[m->perm[i]]; free(v->num); v->num=t; }
+            else { char **t=malloc(N*sizeof(char*));
+                for(size_t i=0;i<N;i++)t[i]=v->str[m->perm[i]]; free(v->str); v->str=t; }
+        }
+    }
+    frame_set_sort(f,keys,nkeys);
+    return m;
+}
+void frame_sort_restore(Frame *f,SortMemo *m){
+    if(!m) return;
+    size_t N=m->n;
+    if(N>=2 && N==f->nobs){
+        for(int vi=0;vi<f->nvar;vi++){
+            Variable *v=&f->vars[vi];
+            if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
+                for(size_t i=0;i<N;i++)t[m->perm[i]]=v->num[i]; free(v->num); v->num=t; }
+            else { char **t=malloc(N*sizeof(char*));
+                for(size_t i=0;i<N;i++)t[m->perm[i]]=v->str[i]; free(v->str); v->str=t; }
+        }
+    }
+    if(m->nsort>0) frame_set_sort(f,m->sortvars,m->nsort);
+    else { free(f->sortvars); f->sortvars=NULL; f->nsort=0; }
+    free(m->perm); free(m->sortvars); free(m);
 }
 
 /* ---- contiguous by-groups (requires sorted by byvars) ------------------- */

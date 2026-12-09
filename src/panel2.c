@@ -193,9 +193,31 @@ int do_areg(Cmd *c)
         u[i] = y[i] - f; ssr += u[i]*u[i];
     }
     double *V = malloc((size_t)K*K*sizeof(double));
+    /* robust | cluster(v) | vce(robust) | vce(cluster v).  The options
+     * are read here, after the fit, so a bad vce() cannot be told apart
+     * from a good one until now; nothing has been printed yet. */
     char cl[65] = "";
     bool robust = opt_present(c->options, "robust");
     bool clustered = opt_value(c->options, "cluster", cl, sizeof cl) && cl[0];
+    { char vce[96] = "";
+      if(opt_value(c->options, "vce", vce, sizeof vce)){
+          char *q = vce; while(*q == ' ') q++;
+          if(!strcmp(q, "robust") || !strcmp(q, "r") || !strcmp(q, "hc1")) robust = true;
+          else if(!strncmp(q, "cluster", 7) || !strncmp(q, "cl ", 3)){
+              q += (q[1] == 'l' && q[2] == ' ') ? 2 : 7;
+              while(*q == ' ') q++;
+              snprintf(cl, sizeof cl, "%s", q);
+              for(int z = (int)strlen(cl) - 1; z >= 0 && cl[z] == ' '; z--) cl[z] = 0;
+              clustered = cl[0] != 0;
+              if(!clustered){ tea_err("areg: vce(cluster varname): the variable is missing\n");
+                  free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);
+                  return 198; }
+          } else if(strcmp(q, "ols") && strcmp(q, "classical") && q[0]){
+              tea_err("areg: vce(%s) is not available; use vce(robust) or vce(cluster varname)\n", q);
+              free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);
+              return 198;
+          }
+      } }
     if(clustered || robust){
         /* sandwich: meat from scores, HC1-style with the dummy df */
         double *S = calloc((size_t)K*K, sizeof(double));
@@ -299,7 +321,18 @@ int do_xtivreg(Cmd *c)
     char *used = calloc(Nfull, 1);
     long n = 0;
     int pi = c->f->ts_panel;
+    Node *ifn = NULL;
+    if(c->ifexp[0]){
+        const char *perr = NULL;
+        ifn = expr_parse(c->ifexp, c->f, &perr);
+        if(!ifn){ tea_err("xtivreg: bad if: %s\n", perr ? perr : ""); free(used); return 198; }
+    }
+    EvalCtx ec = {0}; ec.f = c->f;
     for(size_t i = 0; i < Nfull; i++){
+        if(c->in_lo > 0 && (long)i + 1 < c->in_lo) continue;
+        if(c->in_hi > 0 && (long)i + 1 > c->in_hi) continue;
+        if(ifn){ ec.i = i; ec.n = (long)i + 1; ec.N = (long)Nfull;
+                 if(!expr_eval_bool(ifn, &ec)) continue; }
         bool miss = sv_is_miss(c->f->vars[pi].num[i]) ||
                     sv_is_miss(c->f->vars[yi].num[i]);
         for(int k = 1; k < n_head && !miss; k++) miss = sv_is_miss(c->f->vars[vy_exog[k]].num[i]);
@@ -308,6 +341,9 @@ int do_xtivreg(Cmd *c)
         if(miss) continue;
         used[i] = 1; n++;
     }
+    node_free(ifn);
+    tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    if(n < K + 2){ tea_err("xtivreg: insufficient observations\n"); free(used); return 2000; }
     double *y = malloc((size_t)n*sizeof(double));
     double *X = malloc((size_t)n*K*sizeof(double));
     double *Z = malloc((size_t)n*L*sizeof(double));

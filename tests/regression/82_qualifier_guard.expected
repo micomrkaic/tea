@@ -1,0 +1,50 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+line 9: describe: if is not supported by this command
+        (to run it on part of the data:  preserve / keep if ... / the command / restore)
+describe if      rc=101
+line 11: sort: in is not supported by this command
+        (to run it on part of the data:  preserve / keep if ... / the command / restore)
+sort in          rc=101
+line 13: save: if is not supported by this command
+        (to run it on part of the data:  preserve / keep if ... / the command / restore)
+save if          rc=101
+line 15: codebook: if is not supported by this command
+        (to run it on part of the data:  preserve / keep if ... / the command / restore)
+codebook if      rc=101
+line 18: generate: weights are not supported by this command
+generate weight  rc=101
+line 20: list: weights are not supported by this command
+list weight      rc=101
+line 22: tabstat: weights are not supported by this command
+tabstat weight   rc=101
+line 24: collapse: pweight is not supported by this command
+collapse pweight rc=101
+(200 values changed)
+invest[_n==1] in row 1 = 317.6, row 2 = .
+            hi |      Count     Percent
+---------------+----------------------
+             1 |         20     100.00
+---------------+----------------------
+         Total |         20     100.00
+  20
+  20
+line 37: by: count cannot be run group by group
+    (by: works with generate, replace, egen, summarize, drop and keep;
+     for one group at a time use  if,  as in  count ... if group == 1)
+by: count        rc=190
+line 39: by: list cannot be run group by group
+    (by: works with generate, replace, egen, summarize, drop and keep;
+     for one group at a time use  if,  as in  list ... if group == 1)
+by: list         rc=190
+line 41: by: display cannot be run group by group
+    (by: works with generate, replace, egen, summarize, drop and keep;
+     for one group at a time use  if,  as in  display ... if group == 1)
+by: display      rc=190
+line 43: egen: group() defines its own groups and may not be combined with by:
+by: egen group() rc=190
+line 45: keep: in may not be combined with by
+by: keep in      rc=190
+line 49: not sorted: by needs the data sorted by its variables (sort them first, or write bysort)
+by: unsorted     rc=5

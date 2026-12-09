@@ -93,13 +93,27 @@ void store_coef_macros(Estimates *e, MacroKV **tbl)
  * with if/in/weight; performs Stata-style listwise deletion (any missing
  * in y or any X drops the row).  For aweight and pweight, weights are
  * renormalized so sum(w)==N (Stata convention). */
-static int build_design(Frame *f,
+/* build_design_req: build_design, plus `req` — variables that are not
+ * columns of X but must be observed for a row to enter the sample
+ * (instruments, for one).  A row missing any of them is dropped along
+ * with the rows missing y or an x. */
+static int build_design_req(Frame *f,
                         int yi, const int *xi, int nx,
+                        const int *req, int nreq,
                         const char *ifexp, long in_lo, long in_hi,
                         const char *wexp, int wtype,
                         bool add_cons, Design *out, const char **err)
 {
     *err = NULL;
+
+    for(int j=0;j<nreq;j++){
+        if(f->vars[req[j]].type != VT_NUM){
+            static char buf[128]; snprintf(buf, sizeof buf,
+                "%s is a string variable (a numeric variable is required)",
+                f->vars[req[j]].name);
+            *err = buf; return 1;
+        }
+    }
 
     if(f->vars[yi].type != VT_NUM){
         static char buf[128]; snprintf(buf, sizeof buf,
@@ -140,6 +154,8 @@ static int build_design(Frame *f,
         for(int j=0;j<nx;j++){
             if(sv_is_miss(f->vars[xi[j]].num[i])){ any_miss=true; break; }
         }
+        for(int j=0;j<nreq && !any_miss;j++)
+            if(sv_is_miss(f->vars[req[j]].num[i])) any_miss=true;
         if(any_miss) continue;
         if(wn){ ec.i=i; EVal wv=expr_eval(wn,&ec); double w=wv.is_str?SV_MISS:wv.num; eval_free(&wv);
             if(sv_is_miss(w)) continue;
@@ -194,6 +210,16 @@ static int build_design(Frame *f,
     node_free(ifn); node_free(wn);
     tsidx_free(ec.tsidx); accs_free(&ec.accs);
     return 0;
+}
+
+static int build_design(Frame *f,
+                        int yi, const int *xi, int nx,
+                        const char *ifexp, long in_lo, long in_hi,
+                        const char *wexp, int wtype,
+                        bool add_cons, Design *out, const char **err)
+{
+    return build_design_req(f, yi, xi, nx, NULL, 0, ifexp, in_lo, in_hi,
+                            wexp, wtype, add_cons, out, err);
 }
 
 /* ---- helpers ----------------------------------------------------------- */
@@ -791,7 +817,41 @@ static int predict_resolve_kind(const Estimates *e, const char *options)
     return -1;
 }
 
+static int predict_core(Cmd *c);
+
+/* predict newvar [if] [in] [, statistic]
+ * The statistic is computed by predict_core for every row it can be;
+ * rows outside if/in are then set to missing.  (if and in were accepted
+ * and ignored before v1.6.65.) */
 int do_predict(Cmd *c)
+{
+    Node *ifn = NULL; const char *perr = NULL;
+    if(c->ifexp[0]){
+        ifn = expr_parse(c->ifexp, c->f, &perr);
+        if(!ifn){ fprintf(stderr, "predict: if: %s\n", perr ? perr : "bad expression"); return 198; }
+    }
+    int rc = predict_core(c);
+    if(rc == 0 && (ifn || c->in_lo > 0) && c->f->nvar > 0){
+        Variable *v = &c->f->vars[c->f->nvar - 1];      /* the variable just made */
+        EvalCtx ec = {0}; ec.f = c->f;
+        size_t dropped = 0;
+        for(size_t i = 0; i < c->f->nobs; i++){
+            bool keep = true;
+            if(c->in_lo > 0 && (long)i + 1 < c->in_lo) keep = false;
+            if(c->in_hi > 0 && (long)i + 1 > c->in_hi) keep = false;
+            if(keep && ifn){ ec.i = i; ec.n = (long)i + 1; ec.N = (long)c->f->nobs;
+                             keep = expr_eval_bool(ifn, &ec); }
+            if(!keep && v->type == VT_NUM && !sv_is_miss(v->num[i])){ v->num[i] = SV_MISS; dropped++; }
+        }
+        tsidx_free(ec.tsidx); accs_free(&ec.accs);
+        if(!c->quiet && dropped)
+            printf("(%zu values outside if/in set to missing)\n", dropped);
+    }
+    node_free(ifn);
+    return rc;
+}
+
+static int predict_core(Cmd *c)
 {
     Estimates *e = c->ws->last_est;
     if(!e){ fprintf(stderr,"predict: no estimates available\n"); return 301; }
@@ -1252,6 +1312,13 @@ int do_lincom(Cmd *c){
     double t = se>0 ? est/se : 0;
     double pv = se>0 ? tea_pval_t(t, e->df_r) : 1.0;
     double tcrit = tea_invt(0.975, e->df_r);
+    /* stored results: r(estimate), r(se), r(t), r(p), r(df) */
+    { char bb[40];
+      snprintf(bb,sizeof bb,"%.10g",est); mac_set(&c->ip->rret,"r(estimate)",bb);
+      snprintf(bb,sizeof bb,"%.10g",se);  mac_set(&c->ip->rret,"r(se)",bb);
+      snprintf(bb,sizeof bb,"%.10g",t);   mac_set(&c->ip->rret,"r(t)",bb);
+      snprintf(bb,sizeof bb,"%.10g",pv);  mac_set(&c->ip->rret,"r(p)",bb);
+      snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"r(df)",bb); }
     printf("\n[1]  %s\n\n", c->varlist);
     printf("------------------------------------------------------------------------------\n");
     printf("%12s |   Estimate  Std. error      t p-value   lower 95%%   upper 95%%\n",e->depvar);
@@ -2975,8 +3042,13 @@ int do_margins(Cmd *c)
 
 /* ---- ivregress 2sls --------------------------------------------------- */
 /*
- * Syntax: ivregress 2sls y [exog_vars] (endog_vars = instruments)
- *                       [if] [in] [weight] [, vce(robust|cluster v)]
+ * Syntax: ivregress 2sls y [exog_vars] (endog_vars = instruments) [exog_vars]
+ *                       [if] [in] [, vce(robust|cluster v)]
+ *
+ * Exogenous regressors may be written before the parenthesis, after
+ * it, or both; the table lists them in the order they were written.
+ * Sample: rows with y, every regressor and every instrument observed.
+ * Weights are refused by the dispatcher (they are not implemented).
  *
  * Two-stage least squares.  Let:
  *   y       : dependent variable
@@ -3064,6 +3136,22 @@ int do_ivregress(Cmd *c)
     if(len_instr >= (int)sizeof instr) len_instr = (int)sizeof instr - 1;
     memcpy(instr, eq + 1, len_instr); instr[len_instr] = 0;
 
+    /* whatever follows the group is more exogenous regressors:
+     *     ivregress 2sls y (x = z1 z2) w1 w2
+     * (these were dropped without a word before v1.6.65) */
+    {
+        const char *rest = rp + 1;
+        if(strchr(rest, '(')){
+            fprintf(stderr,"ivregress: only one (endog = instruments) group is allowed\n");
+            return 198;
+        }
+        while(*rest == ' ') rest++;
+        if(*rest){
+            size_t L = strlen(exog);
+            snprintf(exog + L, sizeof exog - L, " %s", rest);
+        }
+    }
+
     bool noconst = opt_present(c->options,"noconstant") || opt_present(c->options,"nocons");
     SeKind se_kind = SE_CLASSICAL;
     char clvar[33] = "";
@@ -3129,15 +3217,25 @@ int do_ivregress(Cmd *c)
 
     Design D;
     const char *err = NULL;
-    if(build_design(c->f, yi[0], all_x, n_ex + n_en,
+    /* the instruments are not columns of X, but a row with a missing
+     * instrument cannot enter the first stage, so they take part in
+     * the listwise deletion */
+    if(build_design_req(c->f, yi[0], all_x, n_ex + n_en, zi, n_z,
                     c->ifexp[0]?c->ifexp:NULL, c->in_lo, c->in_hi,
-                    c->wexp[0]?c->wexp:NULL, c->wtype,
+                    NULL, 0,
                     !noconst, &D, &err)){
         fprintf(stderr,"ivregress: %s\n", err?err:"build failed");
         free(all_x); free(yi); free(exi); free(eni); free(zi);
         tsop_drop_temps(c->f, n_temps); return 198;
     }
     free(all_x); free(yi);
+    if(D.N <= (long)(n_ex + n_z + (noconst ? 0 : 1))){
+        fprintf(stderr,"ivregress: too few observations for the first stage "
+                       "(%ld rows, %d instruments)\n",
+                D.N, n_ex + n_z + (noconst ? 0 : 1));
+        free(exi); free(eni); free(zi);
+        design_free(&D); tsop_drop_temps(c->f, n_temps); return 2001;
+    }
 
     /* D.X is N×K column-major:
      *   cols [0,        n_ex)         = exog

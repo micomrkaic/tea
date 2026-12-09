@@ -1,0 +1,27 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(collapsed to 10 observations)
+     +          +          +          +          +          +          +          +          +          +          +          +          +          +
+     | firm     | invest   | med      | q1       | q3       | iqr      | sd       | n        | tot      | lo       | hi       | f        | l        |
+   1.| 1        | 1016     | 891.2    | 755.9    | 1304     | 548.5    | 363      | 5        | 5081     | 642.9    | 1487     | 3756     | 5594     |
+   2.| 2        | 550.6    | 588.2    | 459.3    | 641      | 181.7    | 105.2    | 5        | 2753     | 418.8    | 645.5    | 1677     | 2116     |
+   3.| 3        | 151      | 157.3    | 135.2    | 179.5    | 44.3     | 38.4     | 5        | 755.1    | 93.5     | 189.6    | 1610     | 2760     |
+(collapsed to 1 observations)
+148.187556 224.418754 59423.21 401 59.37
+(collapsed to 1 observations)
+148.187556 224.701213 29637.5112 200 59.37
+(collapsed to 1 observations)
+608.02  rows: 1
+(collapsed to 2 observations)
+     +          +          +
+     | firm     | n        |
+   1.| 1        | 20       |
+   2.| 2        | 20       |
+line 28: collapse: (semean) is not a statistic tea computes
+          available: mean median p1..p99 sd sum count min max iqr first last firstnm lastnm
+unknown statistic rc=198
+line 30: collapse: two results are both named invest; give one a name of its own:  (sd) sd_invest = invest
+name clash        rc=110
+line 32: collapse: variable not found
+unknown variable  rc=111
+  200

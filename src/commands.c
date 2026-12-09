@@ -370,6 +370,91 @@ static bool sel_ok(Sel *s,EvalCtx *ec,size_t row,size_t pos1){
     return true;
 }
 
+/* rows_selected: which rows the command's [if] and [in] keep.
+ * *used receives a malloc'd array of nobs flags (all 1 when there is no
+ * qualifier).  Returns 0, or 198 for an `if` that does not parse. */
+static int rows_selected(Cmd *c, char **used){
+    size_t N = c->f->nobs;
+    char *u = malloc(N ? N : 1);
+    Node *ifn = NULL; const char *perr = NULL;
+    if(c->ifexp[0]){
+        ifn = expr_parse(c->ifexp, c->f, &perr);
+        if(!ifn){ tea_err("%s: if: %s\n", c->cmd, perr ? perr : "bad expression");
+                  free(u); return 198; }
+    }
+    EvalCtx ec = {0}; ec.f = c->f;
+    Sel sel = { ifn, c->in_lo, c->in_hi };
+    for(size_t i = 0; i < N; i++) u[i] = sel_ok(&sel, &ec, i, i + 1) ? 1 : 0;
+    node_free(ifn);
+    tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    *used = u;
+    return 0;
+}
+
+/* ---- percentiles ---------------------------------------------------------
+ * One definition for every command that reports a percentile (summarize
+ * detail, tabstat, egen, collapse).  With the values sorted ascending and
+ * W the total weight (W = n when unweighted), let P = W*p/100 and walk
+ * the running total of the weights:
+ *     - the percentile is the first value whose running total exceeds P;
+ *     - unless the running total just before it equals P exactly, in
+ *       which case it is the mean of that value and the one before.
+ * So a percentile is always a data value or the midpoint of two
+ * neighbours, and the median of an even count is the usual midpoint.
+ * (Before v1.6.65 three commands used three different interpolation
+ * rules, none of them this one.)
+ *
+ * x: n values sorted ascending.  w: matching weights, or NULL for 1. */
+static int cmp_double_asc(const void *p, const void *q);
+static double pctile_sorted(const double *x, const double *w, size_t n, double p){
+    if(n == 0) return SV_MISS;
+    if(!w){
+        double P = (double)n * p / 100.0;
+        double fl = floor(P);
+        size_t i = (size_t)fl;
+        if(i >= n) return x[n-1];
+        if(P == fl) return i == 0 ? x[0] : 0.5*(x[i-1] + x[i]);
+        return x[i];
+    }
+    double W = 0;
+    for(size_t i = 0; i < n; i++) W += w[i];
+    double P = W * p / 100.0, tol = 1e-12 * (W > 1 ? W : 1), run = 0;
+    for(size_t i = 0; i < n; i++){
+        double before = run;
+        run += w[i];
+        if(run > P + tol){
+            if(i > 0 && fabs(before - P) <= tol) return 0.5*(x[i-1] + x[i]);
+            return x[i];
+        }
+    }
+    return x[n-1];
+}
+
+/* sort values and their weights together, by value */
+typedef struct { double x, w; } XW;
+static int cmp_xw(const void *p, const void *q){
+    double a = ((const XW *)p)->x, b = ((const XW *)q)->x;
+    return (a > b) - (a < b);
+}
+static void sort_xw(double *x, double *w, size_t n){
+    if(!w){ if(n) qsort(x, n, sizeof *x, cmp_double_asc); return; }
+    XW *t = malloc((n ? n : 1) * sizeof *t);
+    for(size_t i = 0; i < n; i++){ t[i].x = x[i]; t[i].w = w[i]; }
+    qsort(t, n, sizeof *t, cmp_xw);
+    for(size_t i = 0; i < n; i++){ x[i] = t[i].x; w[i] = t[i].w; }
+    free(t);
+}
+
+/* a number through one of the %t date formats, for display */
+void tea_fmt_num(const char *fmt, double x, char *out, size_t n);
+void tea_fmt_num(const char *fmt, double x, char *out, size_t n){
+    Variable v; memset(&v, 0, sizeof v);
+    v.type = VT_NUM; v.num = &x;
+    snprintf(v.format, sizeof v.format, "%s", fmt);
+    if(strncmp(fmt, "%t", 2)){ snprintf(out, n, "%.10g", x); return; }
+    fmt_cell(&v, 0, out, n);
+}
+
 /* ---- generate / replace ------------------------------------------------ */
 static int do_genrep(Cmd *c,int is_replace){
     char *eq=strchr(c->varlist,'=');
@@ -449,6 +534,10 @@ static int do_genrep(Cmd *c,int is_replace){
         size_t a = by? lo[g]:0, b = by? hi[g]:(c->f->nobs?c->f->nobs-1:0);
         long gN = by? (long)(b-a+1) : (long)c->f->nobs;
         accs_free(&ec.accs);
+        /* under by:, x[1], x[_n-1] and x[_N] count within the group.
+         * (These bounds were never set before v1.6.65, so a subscript
+         * reached into the first rows of the dataset instead.) */
+        ec.grouped = by; ec.grp_lo = a; ec.grp_hi = b;
         for(size_t row=a; c->f->nobs && row<=b; row++){
             long pos1 = by? (long)(row-a+1) : (long)(row+1);
             ec.i=row; ec.n=pos1; ec.N=gN;
@@ -501,6 +590,20 @@ static int do_egen(Cmd *c){
     char *rhs=eq+1; while(*rhs==' ')rhs++;
     char fn[32]; char inside[1024]; 
     if(sscanf(rhs,"%31[^ (](%1023[^)])",fn,inside)!=2){ tea_err("egen: bad syntax\n"); return 198; }
+    if(!strcmp(fn,"pctile")) snprintf(fn,sizeof fn,"pc");
+    if(!strcmp(fn,"sum"))    snprintf(fn,sizeof fn,"total");
+    { /* an egen function tea does not have is an error, not a column of
+       * missing values (which is what it used to produce) */
+      static const char *const known[] = {"total","mean","count","min","max","sd","median",
+          "p25","p50","p75","pc","iqr","rank","group","tag","rowtotal","rowmean","rowmin",
+          "rowmax","rowsd","rowmiss","rownonmiss",NULL};
+      int ok=0; for(int k=0;known[k];k++) if(!strcmp(fn,known[k])) ok=1;
+      if(!ok){
+          tea_err("egen: unknown function %s()\n"
+                  "      available: total mean count min max sd median pctile iqr rank group tag\n"
+                  "                 rowtotal rowmean rowmin rowmax rowsd rowmiss rownonmiss\n", fn);
+          return 133;
+      } }
     { int nrc = check_new_varname(nm, "egen"); if(nrc) return nrc; }
 
     /* Trim trailing whitespace from inside */
@@ -519,6 +622,15 @@ static int do_egen(Cmd *c){
         /* SILENT NO-OP GUARD: an unknown by() var must not degrade into
          * ungrouped computation over the whole dataset */
         if(nbv<0){ tea_err("%s: by(): variable not found\n", c->cmd); return 111; }
+    } else if(c->nby>0 && (is_group || is_tag)){
+        tea_err("egen: %s() defines its own groups and may not be combined with by:\n", fn);
+        return 190;
+    } else if(c->nby>0){
+        /* by g: egen ...  is the same request as  egen ..., by(g)
+         * (the prefix was ignored before v1.6.65: every group got the
+         * statistic of the whole dataset) */
+        nbv=c->nby; bv=malloc((size_t)nbv*sizeof *bv);
+        memcpy(bv,c->byvars,(size_t)nbv*sizeof *bv);
     }
 
     /* `group(v1 v2)` and `tag(v1 v2)` use the inside-paren list as their
@@ -557,6 +669,7 @@ static int do_egen(Cmd *c){
 
     if(var_find(c->f,nm)>=0){ tea_err("egen: %s exists\n",nm); node_free(arg);node_free(ifn);free(bv);free(rv);return 110; }
     Variable *v=var_add(c->f,nm,VT_NUM);
+    struct SortMemo *memo=NULL;     /* set when by() had to sort the rows */
 
     EvalCtx ec={0}; ec.f=c->f; Sel sel={ifn,c->in_lo,c->in_hi};
 
@@ -592,7 +705,8 @@ static int do_egen(Cmd *c){
 
     /* For non-row functions, we may sort+group by `by(...)`. */
     size_t *lo=NULL,*hi=NULL; int ng=1; bool by=(nbv>0);
-    if(by){ frame_physical_sort(c->f,bv,nbv,NULL); ng=by_groups(c->f,bv,nbv,&lo,&hi); }
+    if(by){ memo=frame_sort_remember(c->f,bv,nbv); ng=by_groups(c->f,bv,nbv,&lo,&hi);
+            v=&c->f->vars[c->f->nvar-1]; }
 
     /* --- group/tag: assign group ID or first-in-group marker --- */
     if(is_group){
@@ -624,7 +738,13 @@ static int do_egen(Cmd *c){
      * but Stata uses option p(N).  We support p(N) via options. */
     double pc_pct = 50;  /* default percentile */
     char pc_opt[16]="";
-    if(opt_value(c->options,"p",pc_opt,sizeof pc_opt)) pc_pct = atof(pc_opt);
+    if(opt_value(c->options,"p",pc_opt,sizeof pc_opt)){
+        char *pend = NULL; pc_pct = strtod(pc_opt, &pend);
+        if(pend == pc_opt || *pend || !(pc_pct > 0 && pc_pct < 100)){
+            tea_err("egen: p(%s): a percentile is a number above 0 and below 100\n", pc_opt);
+            return 198;
+        }
+    }
 
     for(int g=0; g<ng && c->f->nobs; g++){
         size_t a=by?lo[g]:0, b=by?hi[g]:c->f->nobs-1;
@@ -645,14 +765,7 @@ static int do_egen(Cmd *c){
             if(vals) vals[cnt] = x;
             cnt++;
         }
-        if(vals){
-            /* simple insertion sort — group size in tea typically small */
-            for(long i=1; i<cnt; i++){
-                double x=vals[i]; long j=i-1;
-                while(j>=0 && vals[j]>x){ vals[j+1]=vals[j]; j--; }
-                vals[j+1]=x;
-            }
-        }
+        if(vals && cnt > 1) qsort(vals, (size_t)cnt, sizeof *vals, cmp_double_asc);
 
         double res = SV_MISS;
         if(!strcmp(fn,"sum")||!strcmp(fn,"total"))    res = sm;
@@ -661,33 +774,22 @@ static int do_egen(Cmd *c){
         else if(!strcmp(fn,"min"))                     res = cnt ? mn : SV_MISS;
         else if(!strcmp(fn,"max"))                     res = cnt ? mx : SV_MISS;
         else if(!strcmp(fn,"sd"))                      res = cnt>1 ? sqrt((ssq - sm*sm/cnt)/(cnt-1)) : SV_MISS;
-        else if(!strcmp(fn,"median")||!strcmp(fn,"p50")){
-            if(cnt > 0){ if(cnt%2) res = vals[cnt/2];
-                         else      res = 0.5*(vals[cnt/2 - 1] + vals[cnt/2]); }
-        }
-        else if(!strcmp(fn,"p25")){ if(cnt>0) res = vals[(cnt-1)/4]; }
-        else if(!strcmp(fn,"p75")){ if(cnt>0) res = vals[(3*(cnt-1))/4]; }
-        else if(!strcmp(fn,"pc")){
-            /* percentile pc_pct (0-100) */
-            if(cnt > 0){
-                double pos = pc_pct / 100.0 * (cnt - 1);
-                long lo_i = (long)floor(pos), hi_i = (long)ceil(pos);
-                if(lo_i == hi_i) res = vals[lo_i];
-                else res = vals[lo_i] + (pos - lo_i) * (vals[hi_i] - vals[lo_i]);
-            }
-        }
+        else if(!strcmp(fn,"median")||!strcmp(fn,"p50")) res = pctile_sorted(vals, NULL, (size_t)cnt, 50);
+        else if(!strcmp(fn,"p25")) res = pctile_sorted(vals, NULL, (size_t)cnt, 25);
+        else if(!strcmp(fn,"p75")) res = pctile_sorted(vals, NULL, (size_t)cnt, 75);
+        else if(!strcmp(fn,"pc"))  res = pctile_sorted(vals, NULL, (size_t)cnt, pc_pct);
         else if(!strcmp(fn,"iqr")){
-            if(cnt > 0){
-                /* simple p75 - p25 using nearest-rank */
-                double q1 = vals[(cnt-1)/4];
-                double q3 = vals[(3*(cnt-1))/4];
-                res = q3 - q1;
-            }
+            if(cnt > 0) res = pctile_sorted(vals, NULL, (size_t)cnt, 75)
+                            - pctile_sorted(vals, NULL, (size_t)cnt, 25);
         }
         /* fall-through: rank handled in the second pass below */
 
         if(!is_rank){
-            for(size_t row=a; row<=b; row++) v->num[row] = res;
+            /* rows left out by if/in get missing, not the group's value */
+            for(size_t row=a; row<=b; row++){
+                ec.i=row; ec.n=(long)row+1; ec.N=(long)c->f->nobs;
+                v->num[row] = sel_ok(&sel,&ec,row,row+1) ? res : SV_MISS;
+            }
         } else {
             /* rank within group: average rank for ties.  Walk sorted values
              * and tag each row's rank by lookup. */
@@ -716,6 +818,7 @@ static int do_egen(Cmd *c){
     free(lo); free(hi);
 
 done:
+    frame_sort_restore(c->f, memo);     /* egen does not reorder the data */
     free(bv); free(rv);
     tsidx_free(ec.tsidx); node_free(arg); node_free(ifn);
     return 0;
@@ -866,7 +969,7 @@ static int do_summarize(Cmd *c){
             /* If detail requested, collect the values (filtered) for percentile
              * + higher-moment computation.  Otherwise stream-aggregate as
              * before to avoid an O(N) allocation per variable. */
-            double *xs = NULL; size_t nx = 0, xcap = 0;
+            double *xs = NULL, *ws = NULL; size_t nx = 0, xcap = 0;
 
             double sw=0,swx=0,swxx=0,mn=INFINITY,mx=-INFINITY; long n=0;
             for(size_t i=r_a;i<=r_b;i++){
@@ -879,7 +982,9 @@ static int do_summarize(Cmd *c){
                     w=wv.is_str?SV_MISS:wv.num; eval_free(&wv); if(sv_is_miss(w)||w<=0)continue; }
                 sw+=w; swx+=w*x; swxx+=w*x*x; n++; if(x<mn)mn=x; if(x>mx)mx=x;
                 if(detail){
-                    if(nx==xcap){ xcap = xcap? xcap*2 : 256; xs = realloc(xs, xcap*sizeof(double)); }
+                    if(nx==xcap){ xcap = xcap? xcap*2 : 256; xs = realloc(xs, xcap*sizeof(double));
+                                  if(wn) ws = realloc(ws, xcap*sizeof(double)); }
+                    if(wn) ws[nx] = w;
                     xs[nx++] = x;
                 }
             }
@@ -890,29 +995,27 @@ static int do_summarize(Cmd *c){
             else { dispObs=n; if(n>1) sd=sqrt((swxx - swx*swx/n)/(n-1)); }
 
             if(detail){
-                /* sort the collected values; compute Stata's detail block */
-                if(nx > 0) qsort(xs, nx, sizeof(double), cmp_double_asc);
-                /* percentile helper (linear interpolation, 1-indexed rank) */
-                #define PCTL(P) ({ double pv; if(nx==0) pv=SV_MISS; \
-                    else if(nx==1) pv=xs[0]; \
-                    else { double r=(P)/100.0*(nx-1); long lo=(long)r; double f=r-lo; \
-                           pv = (lo+1<(long)nx)? xs[lo]*(1-f)+xs[lo+1]*f : xs[lo]; } \
-                    pv; })
+                /* sort the collected values (weights travel with them) */
+                sort_xw(xs, ws, nx);
+                #define PCTL(P) pctile_sorted(xs, ws, nx, (P))
                 double p1 = PCTL(1), p5 = PCTL(5), p10 = PCTL(10), p25 = PCTL(25),
                        p50 = PCTL(50), p75 = PCTL(75), p90 = PCTL(90), p95 = PCTL(95), p99 = PCTL(99);
-                /* skewness / kurtosis using central moments (Stata: g1 and b2) */
+                /* skewness and kurtosis from the central moments
+                 *     m_r = sum w (x - mean)^r / sum w
+                 *     skewness = m3 / m2^(3/2),   kurtosis = m4 / m2^2
+                 * Note m2 divides by the total weight, not by n-1: it is
+                 * not the variance printed above.  (Before v1.6.65 the
+                 * sample variance was used here, which shrank both.) */
                 double skew = SV_MISS, kurt = SV_MISS, var = SV_MISS;
                 if(n > 1 && !sv_is_miss(sd)){
                     var = sd*sd;
-                    double m3=0, m4=0;
+                    double m2=0, m3=0, m4=0, wt=0;
                     for(size_t i=0;i<nx;i++){
-                        double d = xs[i] - mean;
-                        m3 += d*d*d; m4 += d*d*d*d;
+                        double d = xs[i] - mean, wi = ws ? ws[i] : 1.0;
+                        m2 += wi*d*d; m3 += wi*d*d*d; m4 += wi*d*d*d*d; wt += wi;
                     }
-                    m3 /= n; m4 /= n;
-                    double sigma3 = sd*sd*sd;          /* sample-sd^3 — matches Stata */
-                    if(sigma3 > 0) skew = m3 / sigma3;
-                    if(var > 0)    kurt = m4 / (var*var);
+                    if(wt > 0){ m2 /= wt; m3 /= wt; m4 /= wt; }
+                    if(m2 > 0){ skew = m3 / (m2*sqrt(m2)); kurt = m4 / (m2*m2); }
                 }
                 /* four smallest, four largest */
                 double sm1 = nx>=1? xs[0] : SV_MISS,
@@ -943,13 +1046,25 @@ static int do_summarize(Cmd *c){
                     printf("99%%    %10.6g   %10.6g       Kurtosis    %10.6g\n", p99, lg1, sv_is_miss(kurt)?0.0:kurt);
                 }
                 #undef PCTL
+                { static const char *const pk[9] = {"r(p1)","r(p5)","r(p10)","r(p25)","r(p50)",
+                                                     "r(p75)","r(p90)","r(p95)","r(p99)"};
+                  const double pvv[9] = {p1,p5,p10,p25,p50,p75,p90,p95,p99};
+                  char b[32];
+                  for(int q=0;q<9;q++){ snprintf(b,sizeof b,"%.10g",pvv[q]); mac_set(&c->ip->rret,pk[q],b); }
+                  snprintf(b,sizeof b,"%.10g",skew); mac_set(&c->ip->rret,"r(skewness)",b);
+                  snprintf(b,sizeof b,"%.10g",kurt); mac_set(&c->ip->rret,"r(kurtosis)",b); }
             } else {
                 if(!c->quiet){ char an[16]; stata_abbrev(v->name,12,an,sizeof an);
                     printf("%12s |%11.0f %11.4g %12.4g %11.4g %11.4g\n",
                     an,dispObs,n?mean:0.0,(!sv_is_miss(sd))?sd:0.0,n?mn:0.0,n?mx:0.0); }
             }
-            /* set r() only for non-by, single-var summarize (Stata-style) */
-            if(!by && nv==1){ char b[32];
+            /* r(): the results of the last variable summarized (and, under
+             * by:, of the last group).  They used to be stored only for a
+             * single variable, so `summarize x y` left the r() of whatever
+             * ran before. */
+            { char b[32];
+                snprintf(b,sizeof b,"%.10g",sv_is_miss(sd)?SV_MISS:sd*sd); mac_set(&c->ip->rret,"r(Var)",b);
+                snprintf(b,sizeof b,"%.10g",sw); mac_set(&c->ip->rret,"r(sum_w)",b);
                 snprintf(b,sizeof b,"%.0f",dispObs); mac_set(&c->ip->rret,"r(N)",b);
                 snprintf(b,sizeof b,"%.10g",mean); mac_set(&c->ip->rret,"r(mean)",b);
                 snprintf(b,sizeof b,"%.10g",sd);   mac_set(&c->ip->rret,"r(sd)",b);
@@ -957,7 +1072,7 @@ static int do_summarize(Cmd *c){
                 snprintf(b,sizeof b,"%.10g",n?mx:SV_MISS); mac_set(&c->ip->rret,"r(max)",b);
                 snprintf(b,sizeof b,"%.10g",swx); mac_set(&c->ip->rret,"r(sum)",b);
             }
-            free(xs);
+            free(xs); free(ws);
         }
     }
     free(gLo); free(gHi);
@@ -1025,18 +1140,49 @@ static int do_describe(Cmd *c){
 
 /* ---- drop / keep ------------------------------------------------------- */
 static int do_dropkeep(Cmd *c,int keep){
+    if(c->nby>0 && !(c->ifexp[0]||c->in_lo>0)){
+        tea_err("%s: by: needs a condition, as in  by id: %s if _n == 1\n", c->cmd, c->cmd);
+        return 198;
+    }
+    if(c->nby>0 && c->in_lo>0){
+        tea_err("%s: in may not be combined with by\n", c->cmd);
+        return 190;
+    }
     if(c->ifexp[0]||c->in_lo>0){           /* observation filter */
         Node *ifn=NULL; const char *pe;
         if(c->ifexp[0]){
             ifn=expr_parse(c->ifexp,c->f,&pe);
             if(!ifn){ tea_err("if error: %s\n", pe); return 111; }
         }
-        EvalCtx ec={0}; ec.f=c->f; size_t w=0;
+        /* Decide every row first, then move rows: under by:, _n, _N and
+         * subscripts count within the group, and x[_n-1] must still see
+         * the row above while the condition is being evaluated.
+         * (by: was ignored here before v1.6.65:  by id: keep if _n == 1
+         * kept the first row of the dataset and dropped the rest.) */
+        size_t N0=c->f->nobs;
+        char *selv=malloc(N0?N0:1);
+        { EvalCtx ec={0}; ec.f=c->f;
+          size_t *glo=NULL,*ghi=NULL; int ng=1; bool by=(c->nby>0);
+          if(by) ng=by_groups(c->f,c->byvars,c->nby,&glo,&ghi);
+          for(int g=0; g<ng && N0; g++){
+              size_t a=by?glo[g]:0, b=by?ghi[g]:N0-1;
+              ec.grouped=by; ec.grp_lo=a; ec.grp_hi=b;
+              accs_free(&ec.accs);
+              for(size_t i=a;i<=b;i++){
+                  int sel=1;
+                  if(c->in_lo>0&&(long)i+1<c->in_lo)sel=0;
+                  if(c->in_hi>0&&(long)i+1>c->in_hi)sel=0;
+                  if(sel&&ifn){ ec.i=i; ec.n=by?(long)(i-a+1):(long)i+1;
+                                ec.N=by?(long)(b-a+1):(long)N0;
+                                sel=expr_eval_bool(ifn,&ec); }
+                  selv[i]=(char)sel;
+              }
+          }
+          free(glo); free(ghi);
+          tsidx_free(ec.tsidx); accs_free(&ec.accs); }
+        size_t w=0;
         for(size_t i=0;i<c->f->nobs;i++){
-            int sel=1;
-            if(c->in_lo>0&&(long)i+1<c->in_lo)sel=0;
-            if(c->in_hi>0&&(long)i+1>c->in_hi)sel=0;
-            if(sel&&ifn){ec.i=i;ec.n=(long)i+1;ec.N=(long)c->f->nobs;sel=expr_eval_bool(ifn,&ec);}
+            int sel=selv[i];
             int survive = keep? sel : !sel;
             if(survive){
                 if(w!=i) for(int v=0;v<c->f->nvar;v++){ Variable*V=&c->f->vars[v];
@@ -1050,7 +1196,7 @@ static int do_dropkeep(Cmd *c,int keep){
          * sort is still sorted, and tsset/xtset still names valid columns.
          * (Gaps in the time variable are fine — tea's TS-op machinery is
          * gap-aware via tsidx_lookup.) */
-        c->f->nobs=w; node_free(ifn);
+        c->f->nobs=w; node_free(ifn); free(selv);
         if(!c->quiet)printf("(observations now %zu)\n",c->f->nobs);
         return 0;
     }
@@ -1394,6 +1540,8 @@ static int do_tabulate(Cmd *c){
     if(c->wexp[0]&&!wn){ node_free(ifn); tea_err("weight error: %s\n", pe); free(vs); tsop_drop_temps(c->f, n_temps); return 111; }
     EvalCtx ec={0}; ec.f=c->f;
     for(size_t i=0;i<c->f->nobs;i++){
+        if(c->in_lo>0 && (long)i+1<c->in_lo) continue;
+        if(c->in_hi>0 && (long)i+1>c->in_hi) continue;
         if(ifn){ec.i=i;ec.n=(long)i+1;ec.N=(long)c->f->nobs;if(!expr_eval_bool(ifn,&ec))continue;}
         double w=1.0; if(wn){ ec.i=i;ec.n=(long)i+1;ec.N=(long)c->f->nobs; EVal wv=expr_eval(wn,&ec);
             w=wv.is_str?SV_MISS:wv.num; eval_free(&wv); if(sv_is_miss(w)||w<=0)continue; }
@@ -1501,24 +1649,9 @@ static double tabstat_compute(const char *stat, const double *xs, size_t nx, dou
     else if(!strcmp(stat,"p90")) pct = 90;
     else if(!strcmp(stat,"p95")) pct = 95;
     else if(!strcmp(stat,"p99")) pct = 99;
-    if(pct > 0){
-        if(nx == 1) return xs[0];
-        double r = pct/100.0 * (double)(nx-1);
-        long lo = (long)r; double f = r - (double)lo;
-        return ((size_t)lo+1 < nx) ? xs[lo]*(1.0-f) + xs[lo+1]*f : xs[lo];
-    }
-    if(!strcmp(stat,"iqr")){
-        double q25, q75;
-        if(nx == 1) { q25 = q75 = xs[0]; }
-        else {
-            double r1 = 0.25*(double)(nx-1), r3 = 0.75*(double)(nx-1);
-            long lo1=(long)r1; double f1=r1-(double)lo1;
-            long lo3=(long)r3; double f3=r3-(double)lo3;
-            q25 = ((size_t)lo1+1<nx)? xs[lo1]*(1.0-f1)+xs[lo1+1]*f1 : xs[lo1];
-            q75 = ((size_t)lo3+1<nx)? xs[lo3]*(1.0-f3)+xs[lo3+1]*f3 : xs[lo3];
-        }
-        return q75 - q25;
-    }
+    if(pct > 0) return pctile_sorted(xs, NULL, nx, pct);
+    if(!strcmp(stat,"iqr"))
+        return pctile_sorted(xs, NULL, nx, 75) - pctile_sorted(xs, NULL, nx, 25);
     return SV_MISS;
 }
 
@@ -2141,39 +2274,80 @@ static int do_xtdescribe(Cmd *c)
 }
 
 
+/* collapse: one statistic over one group's values.
+ * x: the group's non-missing values sorted ascending, w: matching weights
+ * (NULL when unweighted), n: how many.  wtype as in Cmd (0 none, 1 fweight,
+ * 2 aweight, 4 iweight).  first/last are handled by the caller. */
+enum { CS_MEAN, CS_SUM, CS_COUNT, CS_MAX, CS_MIN, CS_SD, CS_PCT, CS_IQR,
+       CS_FIRST, CS_LAST, CS_FIRSTNM, CS_LASTNM };
+static double collapse_stat(int stat, double pct, const double *x, const double *w,
+                            size_t n, int wtype){
+    if(stat == CS_COUNT){
+        if(wtype == 1){ double sw = 0; for(size_t i = 0; i < n; i++) sw += w[i]; return sw; }
+        return (double)n;
+    }
+    if(n == 0) return SV_MISS;
+    double sw = 0, swx = 0;
+    for(size_t i = 0; i < n; i++){ double wi = w ? w[i] : 1.0; sw += wi; swx += wi*x[i]; }
+    double mean = sw > 0 ? swx/sw : SV_MISS;
+    switch(stat){
+    case CS_MEAN: return mean;
+    case CS_SUM:
+        /* aweights are rescaled to add up to the number of observations,
+         * so a weighted sum is the weighted mean times n */
+        return wtype == 2 ? mean * (double)n : swx;
+    case CS_MAX: return x[n-1];
+    case CS_MIN: return x[0];
+    case CS_SD: {
+        if(sv_is_miss(mean)) return SV_MISS;
+        double ss = 0;
+        for(size_t i = 0; i < n; i++){ double d = x[i] - mean; ss += (w ? w[i] : 1.0)*d*d; }
+        if(wtype == 1) return sw > 1 ? sqrt(ss/(sw - 1)) : SV_MISS;        /* n = sum of weights */
+        if(wtype == 2 || wtype == 4)
+            return n > 1 ? sqrt((ss/sw) * (double)n/(double)(n - 1)) : SV_MISS;
+        return n > 1 ? sqrt(ss/(double)(n - 1)) : SV_MISS;
+    }
+    case CS_PCT: return pctile_sorted(x, w, n, pct);
+    case CS_IQR: return pctile_sorted(x, w, n, 75) - pctile_sorted(x, w, n, 25);
+    }
+    return SV_MISS;
+}
+
+/* (stat) keyword -> code.  Returns 0 for a word that is not a statistic. */
+static int collapse_stat_code(const char *kw, int *stat, double *pct){
+    static const struct { const char *kw; int stat; } T[] = {
+        {"mean",CS_MEAN},{"sum",CS_SUM},{"count",CS_COUNT},{"max",CS_MAX},{"min",CS_MIN},
+        {"sd",CS_SD},{"iqr",CS_IQR},{"first",CS_FIRST},{"last",CS_LAST},
+        {"firstnm",CS_FIRSTNM},{"lastnm",CS_LASTNM},{NULL,0} };
+    for(int i = 0; T[i].kw; i++) if(!strcmp(kw, T[i].kw)){ *stat = T[i].stat; return 1; }
+    if(!strcmp(kw, "median")){ *stat = CS_PCT; *pct = 50; return 1; }
+    if(kw[0] == 'p' && isdigit((unsigned char)kw[1])){
+        char *end = NULL; long p = strtol(kw + 1, &end, 10);
+        if(*end == 0 && p >= 1 && p <= 99){ *stat = CS_PCT; *pct = (double)p; return 1; }
+    }
+    return 0;
+}
+
 static int do_collapse(Cmd *c){
     /* ---- collapse ----------------------------------------------------- *
      *
-     * Stata: `collapse (stat) v1 v2 (stat) v3 ... [if] [in] [weight], by(g1 g2)`
+     * collapse (stat) v1 v2 (stat) v3 ... [if] [in] [weight] [, by(g1 g2)]
      *
-     * Reduce the dataset to one observation per by-group, with each
-     * v_k replaced by stat(v_k) within the group.  Without by(),
-     * collapses to a single observation.  Stat keywords: mean, median,
-     * sum, min, max, sd, count, first, last, p25, p50, p75, p10, p90.
+     * Replaces the dataset by one row per by-group (one row in all without
+     * by), each variable holding stat() of its values in the group.
      *
-     * Renaming form: `collapse (sd) sd_x = x` gives the SD of x stored
-     * in a new variable sd_x (otherwise the variable name is kept).
+     * Statistics: mean (the default), median, p1 ... p99, sd, sum, count,
+     *   min, max, iqr, first, last, firstnm, lastnm.  A word in
+     *   parentheses that is not one of these is an error.  (Before
+     *   v1.6.65 an unknown word, and median, quietly produced the mean.)
+     * if / in:  only the selected rows enter.  A group left with no rows
+     *   does not appear in the result.
+     * Weights:  fweight, aweight, iweight; the weight may be any
+     *   expression.  Rows whose weight is missing or zero are left out.
      *
-     * Weights: fweight applies frequency replication; aweight/iweight
-     * use weighted statistics within each group.  pweight is rejected
-     * (matches Stata).
-     *
-     * IMPORTANT: collapse is destructive — the original dataset is
-     * replaced.  Use `frame copy` first to preserve a copy.
+     * Everything is checked before the data is touched, so a collapse
+     * that fails leaves the dataset as it was.
      * ------------------------------------------------------------------ */
-    /* collapse (stat) v1 v2 (stat) v3 ... , by(g1 g2)
-     *
-     * Two paren-using forms must be disambiguated at the start of a token:
-     *   (mean)              -> stat directive (alphabetic content)
-     *   L(1/2).x            -> TS-op token (starts with L/F/D/S, parens
-     *                          contain a numlist, not stat name)
-     * The disambiguator: '(' at top level marks a stat directive only.
-     * Inside a varlist token, parens are nested as part of the TS-op
-     * grammar and we read them paren-aware.
-     *
-     * collapse builds a NEW frame and swaps it in via frame_clear(c->f).
-     * Any temp columns added during TS-op resolution are freed by that
-     * frame_clear, so we do not need tsop_drop_temps here. */
     char byspec[256]=""; int *bv=NULL,nbv=0;
     if(opt_value(c->options,"by",byspec,sizeof byspec)){
         nbv=varlist_expand(c->f,byspec,&bv);
@@ -2181,16 +2355,39 @@ static int do_collapse(Cmd *c){
          * ungrouped computation over the whole dataset */
         if(nbv<0){ tea_err("%s: by(): variable not found\n", c->cmd); return 111; }
     }
-    /* parse stat/var groups */
-    typedef struct{int vi;int stat;}Agg; Agg ag[128]; int nag=0;
-    char sp[2048]; snprintf(sp,sizeof sp,"%s",c->varlist);
-    char cur[16]="mean"; char *p=sp;
+    /* parse stat/var groups.  A '(' at the start of a token opens a
+     * statistic; parentheses inside a token belong to a time-series
+     * operator such as L(1/2).x and are read through. */
+    typedef struct{int vi;int stat;double pct;char name[33];}Agg; Agg ag[128]; int nag=0;
+    int n_temps=0;
+    char sp[2048];
+    { /* copy the list, closing up the spaces around `=' so that
+       * `sd_x = x' is one token */
+      const char *q=c->varlist; size_t w=0;
+      while(*q && w+1<sizeof sp){
+          if(*q==' '){ const char *r=q; while(*r==' ')r++;
+              if(*r=='='){ q=r; continue; } }
+          sp[w++]=*q;
+          if(*q=='='){ q++; while(*q==' ')q++; continue; }
+          q++;
+      }
+      sp[w]=0; }
+    int cur=CS_MEAN; double curp=0; char *p=sp;
+    #define COLLAPSE_FAIL(rc_) do{ tsop_drop_temps(c->f,n_temps); free(bv); return (rc_); }while(0)
     while(*p){
         while(*p==' ')p++;
         if(!*p) break;
-        if(*p=='('){ char *e=strchr(p,')'); if(!e)break; *e=0; snprintf(cur,sizeof cur,"%s",p+1); p=e+1; continue; }
-        /* Paren-aware token: read until top-level whitespace.  Parens
-         * inside the token (TS-op syntax) are kept. */
+        if(*p=='('){ char *e=strchr(p,')');
+            if(!e){ tea_err("collapse: unclosed parenthesis\n"); COLLAPSE_FAIL(198); }
+            *e=0; char kw[32]; snprintf(kw,sizeof kw,"%s",p+1);
+            { char *q=kw; while(*q==' ')q++; memmove(kw,q,strlen(q)+1);
+              for(int z=(int)strlen(kw)-1;z>=0&&kw[z]==' ';z--)kw[z]=0; }
+            if(!collapse_stat_code(kw,&cur,&curp)){
+                tea_err("collapse: (%s) is not a statistic tea computes\n"
+                        "          available: mean median p1..p99 sd sum count min max iqr first last firstnm lastnm\n", kw);
+                COLLAPSE_FAIL(198);
+            }
+            p=e+1; continue; }
         char tok[256]; int n=0; int depth=0;
         while(*p && (depth>0 || (*p!=' '))){
             if(n < (int)sizeof tok - 1) tok[n++] = *p;
@@ -2200,48 +2397,138 @@ static int do_collapse(Cmd *c){
         }
         tok[n] = 0;
         if(n){
+            /* newname = var: the result takes the new name */
+            char newname[33]=""; char *src_tok=tok;
+            { char *eqp=strchr(tok,'=');
+              if(eqp){
+                  *eqp=0; src_tok=eqp+1;
+                  int okn = tok[0] && strlen(tok)<=32 && (isalpha((unsigned char)tok[0])||tok[0]=='_');
+                  for(const char *q=tok;*q&&okn;q++) if(!(isalnum((unsigned char)*q)||*q=='_')) okn=0;
+                  if(!okn || !*src_tok){
+                      tea_err("collapse: write a renamed result as  newname = var\n");
+                      COLLAPSE_FAIL(198);
+                  }
+                  snprintf(newname,sizeof newname,"%s",tok);
+              } }
             int *xs=NULL; int xtemps = 0; const char *vlerr = NULL;
-            int nx = tsop_expand_varlist(c->f, tok, &xs, &xtemps, &vlerr);
+            int nx = tsop_expand_varlist(c->f, src_tok, &xs, &xtemps, &vlerr);
+            if(newname[0] && nx > 1){
+                tea_err("collapse: %s = ... names one result, but the right side is %d variables\n", newname, nx);
+                free(xs); n_temps += xtemps > 0 ? xtemps : 0; COLLAPSE_FAIL(198);
+            }
+            n_temps += xtemps > 0 ? xtemps : 0;
             if(nx < 0){
                 tea_err("collapse: %s\n", vlerr ? vlerr : "variable not found");
-                tsop_drop_temps(c->f, xtemps);
-                free(xs); free(bv);
-                return 111;
+                free(xs); COLLAPSE_FAIL(111);
             }
-            for(int i=0;i<nx;i++){ ag[nag].vi=xs[i];
-                ag[nag].stat = !strcmp(cur,"sum")?1:!strcmp(cur,"count")?2:!strcmp(cur,"max")?3:!strcmp(cur,"min")?4:!strcmp(cur,"sd")?5:!strcmp(cur,"median")?6:!strcmp(cur,"first")?7:!strcmp(cur,"last")?8:0;
+            for(int i=0;i<nx;i++){
+                if(c->f->vars[xs[i]].type != VT_NUM){
+                    tea_err("collapse: %s is a string variable\n", c->f->vars[xs[i]].name);
+                    free(xs); COLLAPSE_FAIL(109);
+                }
+                if(nag >= 128){ tea_err("collapse: at most 128 variables\n"); free(xs); COLLAPSE_FAIL(198); }
+                ag[nag].vi=xs[i]; ag[nag].stat=cur; ag[nag].pct=curp;
+                snprintf(ag[nag].name,sizeof ag[nag].name,"%s",
+                         newname[0] ? newname : c->f->vars[xs[i]].name);
                 nag++; }
             free(xs);
-            /* xtemps stay on the frame until frame_clear below */
         }
     }
+    if(!nag){ tea_err("collapse: nothing to collapse: collapse (mean) x y, by(g)\n"); COLLAPSE_FAIL(198); }
+    for(int j=0;j<nag;j++){
+        for(int k=0;k<j;k++) if(!strcmp(ag[j].name,ag[k].name)){
+            tea_err("collapse: two results are both named %s; give one a name of its own:"
+                    "  (sd) sd_%s = %s\n", ag[j].name, ag[j].name, ag[j].name);
+            COLLAPSE_FAIL(110);
+        }
+        for(int k=0;k<nbv;k++) if(!strcmp(ag[j].name,c->f->vars[bv[k]].name)){
+            tea_err("collapse: %s is a by() variable and cannot also be a result\n", ag[j].name);
+            COLLAPSE_FAIL(110);
+        }
+    }
+
+    /* row selection and weights, worked out before anything moves.  They
+     * ride along as two temporary columns so they stay with their rows
+     * when the frame is sorted by the by-variables. */
+    char *used=NULL;
+    { int src=rows_selected(c,&used); if(src) COLLAPSE_FAIL(src); }
+    size_t N0=c->f->nobs;
+    double *wv=NULL;
+    if(c->wexp[0]){
+        const char *pe=NULL; Node *wn=expr_parse(c->wexp,c->f,&pe);
+        if(!wn){ tea_err("collapse: weight: %s\n", pe?pe:"bad expression"); free(used); COLLAPSE_FAIL(198); }
+        wv=malloc((N0?N0:1)*sizeof *wv);
+        EvalCtx ec={0}; ec.f=c->f; int neg=0;
+        for(size_t i=0;i<N0;i++){ ec.i=i; ec.n=(long)i+1; ec.N=(long)N0;
+            EVal e=expr_eval(wn,&ec); wv[i]=e.is_str?SV_MISS:e.num; eval_free(&e);
+            if(!sv_is_miss(wv[i]) && wv[i]<0) neg=1; }
+        node_free(wn); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+        if(neg){ tea_err("collapse: negative weights encountered\n"); free(used); free(wv); COLLAPSE_FAIL(402); }
+    }
+    int base_nvar=c->f->nvar;
+    Variable *selc=var_add(c->f,"__tea_sel",VT_NUM);
+    for(size_t i=0;i<N0;i++) selc->num[i]=used[i]?1.0:0.0;
+    free(used);
+    int wcol=-1;
+    if(wv){ Variable *wc=var_add(c->f,"__tea_w",VT_NUM); wcol=c->f->nvar-1;
+            for(size_t i=0;i<N0;i++) wc->num[i]=wv[i];
+            free(wv); }
+    int scol=base_nvar;
+    #undef COLLAPSE_FAIL
+
     if(nbv>0) frame_physical_sort(c->f,bv,nbv,NULL);
     size_t *lo=NULL,*hi=NULL; int ng = nbv>0? by_groups(c->f,bv,nbv,&lo,&hi) : 1;
-    int wcol=-1; if(c->wexp[0]) wcol=var_find(c->f,c->wexp);  /* simple: weight is a var */
     /* build new frame */
     Frame *nf=frame_create(c->ws,"__collapse_tmp");
-    for(int k=0;k<nbv;k++){ Variable *src=&c->f->vars[bv[k]]; var_add(nf,src->name,src->type); }
-    for(int j=0;j<nag;j++) var_add(nf,c->f->vars[ag[j].vi].name,VT_NUM);
+    for(int k=0;k<nbv;k++){ Variable *src=&c->f->vars[bv[k]]; Variable *d=var_add(nf,src->name,src->type);
+        snprintf(d->format,sizeof d->format,"%s",src->format);
+        snprintf(d->vlabel,sizeof d->vlabel,"%s",src->vlabel);
+        snprintf(d->vallab,sizeof d->vallab,"%s",src->vallab); }
+    for(int j=0;j<nag;j++){ Variable *src=&c->f->vars[ag[j].vi]; Variable *d=var_add(nf,ag[j].name,VT_NUM);
+        if(ag[j].stat!=CS_COUNT) snprintf(d->format,sizeof d->format,"%s",src->format); }
     frame_set_nobs(nf,(size_t)(nbv>0?ng:1));
+    size_t outn=0, maxg=1;
+    for(int g=0; g<(nbv>0?ng:1) && N0; g++){
+        size_t a=nbv>0?lo[g]:0, b=nbv>0?hi[g]:N0-1; if(b-a+1>maxg) maxg=b-a+1; }
+    double *xs=malloc(maxg*sizeof *xs), *ws=wcol>=0?malloc(maxg*sizeof *ws):NULL;
     for(int g=0; g<(nbv>0?ng:1); g++){
-        size_t a=nbv>0?lo[g]:0, b=nbv>0?hi[g]:(c->f->nobs?c->f->nobs-1:0);
+        size_t a=nbv>0?lo[g]:0, b=nbv>0?hi[g]:(N0?N0-1:0);
+        /* a group none of whose rows was selected leaves no row behind */
+        size_t nsel=0;
+        for(size_t r=a;r<=b&&N0;r++) if(c->f->vars[scol].num[r]!=0) nsel++;
+        if(nsel==0 && (nbv>0 || N0>0)) { if(nbv>0) continue; }
         int col=0;
         for(int k=0;k<nbv;k++){ Variable *src=&c->f->vars[bv[k]],*dst=&nf->vars[col++];
-            if(src->type==VT_NUM)dst->num[g]=src->num[a]; else str_set(dst,g,src->str[a]); }
+            if(src->type==VT_NUM)dst->num[outn]=src->num[a]; else str_set(dst,outn,src->str[a]); }
         for(int j=0;j<nag;j++){ Variable *src=&c->f->vars[ag[j].vi];
-            double sw=0,swx=0,swxx=0,mn=INFINITY,mx=-INFINITY;long n=0;double first=SV_MISS,last=SV_MISS;
-            for(size_t r=a;r<=b&&c->f->nobs;r++){ double x=src->num[r]; if(sv_is_miss(x))continue;
-                double w=1.0; if(wcol>=0){ w=c->f->vars[wcol].num[r]; if(sv_is_miss(w)||w<=0)continue; }
-                if(n==0)first=x; last=x; sw+=w; swx+=w*x; swxx+=w*x*x; n++; if(x<mn)mn=x;if(x>mx)mx=x; }
-            double mean = sw>0? swx/sw : SV_MISS;
-            double res; switch(ag[j].stat){
-                case 1:res=swx;break; case 2:res=n;break; case 3:res=n?mx:SV_MISS;break;
-                case 4:res=n?mn:SV_MISS;break;
-                case 5:res=(n>1&&sw>0)?sqrt((swxx-swx*swx/sw)/(sw-1)):SV_MISS;break;
-                case 7:res=first;break; case 8:res=last;break;
-                default:res=mean; }
-            nf->vars[col++].num[g]=res; }
+            size_t n=0; double first=SV_MISS,last=SV_MISS,firstnm=SV_MISS,lastnm=SV_MISS; int seen=0;
+            for(size_t r=a;r<=b&&N0;r++){
+                if(c->f->vars[scol].num[r]==0) continue;
+                double w=1.0;
+                if(wcol>=0){ w=c->f->vars[wcol].num[r]; if(sv_is_miss(w)||w==0) continue; }
+                double x=src->num[r];
+                if(!seen){ first=x; seen=1; }
+                last=x;
+                if(sv_is_miss(x)) continue;
+                if(n==0) firstnm=x;
+                lastnm=x;
+                xs[n]=x; if(ws) ws[n]=w; n++;
+            }
+            double res;
+            switch(ag[j].stat){
+            case CS_FIRST:   res=first;   break;
+            case CS_LAST:    res=last;    break;
+            case CS_FIRSTNM: res=firstnm; break;
+            case CS_LASTNM:  res=lastnm;  break;
+            default:
+                sort_xw(xs,ws,n);
+                res=collapse_stat(ag[j].stat,ag[j].pct,xs,ws,n,c->wtype);
+            }
+            nf->vars[col++].num[outn]=res; }
+        outn++;
     }
+    free(xs); free(ws);
+    nf->nobs=outn;
     free(lo);free(hi);free(bv);
     /* swap collapsed data into the active frame, drop temp */
     char keep[33]; snprintf(keep,sizeof keep,"%s",c->f->name);
@@ -2675,24 +2962,187 @@ static void csv_quote_write(FILE *fp, const char *s, char delim)
 void csv_quote_write_pub(FILE *fp, const char *s, char delim);
 void csv_quote_write_pub(FILE *fp, const char *s, char delim){ csv_quote_write(fp, s, delim); }
 
+/* shortest decimal text that reads back as exactly the same double */
+static void num_roundtrip(double x, char *out, size_t n){
+    for(int prec = 15; prec <= 17; prec++){
+        snprintf(out, n, "%.*g", prec, x);
+        if(strtod(out, NULL) == x) return;
+    }
+}
+
+/* What one cell looks like in an exported file.
+ *   returns 0: empty (system missing)
+ *           1: a plain number, in *num
+ *           2: text, in buf  (strings; value labels unless nolabel;
+ *              dates in their display format; .a ... .z)
+ * A plain number is never passed through a display format: the file
+ * gets the value, not a rounded picture of it. */
+static int export_cell(Variable *v, size_t i, bool nolabel,
+                       double *num, char *buf, size_t n){
+    if(v->type == VT_STR){ snprintf(buf, n, "%s", v->str[i] ? v->str[i] : ""); return 2; }
+    double x = v->num[i];
+    if(sv_is_miss(x)){
+        int code = sv_miss_code(x);
+        if(code == 0) return 0;
+        snprintf(buf, n, ".%c", 'a' + code - 1);
+        return 2;
+    }
+    if(!nolabel && v->vallab[0] && g_ws && vlabel_lookup(g_ws, v->vallab, x)){
+        fmt_cell(v, i, buf, n);
+        return 2;
+    }
+    if(!strncmp(v->format, "%t", 2) && strncmp(v->format, "%ty", 3)){
+        fmt_cell(v, i, buf, n);
+        return 2;
+    }
+    *num = x;
+    return 1;
+}
+
+typedef struct {
+    Frame *f; const int *vv; int nv;
+    const size_t *rows;          /* selected data rows, in order */
+    int header;                  /* 0 none, 1 variable names, 2 variable labels */
+    bool nolabel;
+    char buf[2100];
+} ExportGrid;
+
+static int export_xlsx_cell(void *ctx, long row, int col,
+                            double *num, const char **str){
+    ExportGrid *g = ctx;
+    Variable *v = &g->f->vars[g->vv[col]];
+    if(g->header){
+        if(row == 0){
+            const char *t = (g->header == 2 && v->vlabel[0]) ? v->vlabel : v->name;
+            snprintf(g->buf, sizeof g->buf, "%s", t);
+            *str = g->buf;
+            return XLSX_STR;
+        }
+        row -= 1;
+    }
+    int kind = export_cell(v, g->rows[row], g->nolabel, num, g->buf, sizeof g->buf);
+    if(kind == 2){ *str = g->buf; return XLSX_STR; }
+    return kind == 1 ? XLSX_NUM : XLSX_EMPTY;
+}
+
+/* export delimited [varlist] using FILE [if] [in] [, replace nolabel delimiter("c")]
+ * export excel     [varlist] using FILE [if] [in] [, replace nolabel
+ *                                        firstrow(variables|varlabels) sheet("name")]
+ *
+ * delimited: a header row of variable names, then the data.  Comma by
+ *   default, tab for a .tsv name or delimiter(tab).
+ * excel:     a real .xlsx workbook (src/xlsx.c), data only unless
+ *   firstrow() asks for a header row.
+ * Both refuse to overwrite an existing file without replace. */
 static int do_export(Cmd *c){
-    char fn[1024]=""; const char *s=c->args; char w1[32]; sscanf(s,"%31s",w1); s+=strlen(w1);
-    while(*s==' ')s++; if(!strncmp(s,"using",5)){s+=5;while(*s==' ')s++;}
-    scan_filename(&s, fn, sizeof fn);
-    char delim=','; if(strstr(fn,".tsv"))delim='\t';
-    FILE *fp=fopen(fn,"w"); if(!fp){tea_err("export: cannot write %s\n",fn);return 603;}
-    /* Header */
-    for(int j=0;j<c->f->nvar;j++){
-        csv_quote_write(fp, c->f->vars[j].name, delim);
-        fputc(j+1<c->f->nvar?delim:'\n', fp);
+    char head[2048]; snprintf(head, sizeof head, "%s", c->varlist);
+    char *p = head; while(*p == ' ') p++;
+    char sub[32] = ""; int sn = 0;
+    while(*p && *p != ' ' && sn < 31) sub[sn++] = *p++;
+    sub[sn] = 0;
+    bool excel;
+    if(sn >= 5 && !strncmp(sub, "delimited", (size_t)sn)) excel = false;
+    else if(!strcmp(sub, "excel")) excel = true;
+    else {
+        tea_err("export: say which kind of file:  export delimited using FILE  or  export excel using FILE\n");
+        return 198;
     }
-    /* Rows */
-    for(size_t i=0;i<c->f->nobs;i++) for(int j=0;j<c->f->nvar;j++){
-        char b[128]; fmt_cell(&c->f->vars[j],i,b,sizeof b);
-        csv_quote_write(fp, b, delim);
-        fputc(j+1<c->f->nvar?delim:'\n', fp);
+    while(*p == ' ') p++;
+
+    /* [varlist] using FILE   (using is optional when there is no varlist) */
+    char vars[2048] = ""; char fn[1024] = "";
+    char *us = NULL;
+    { int inq = 0;
+      for(char *q = p; *q; q++){
+          if(*q == '"') inq = !inq;
+          if(!inq && (q == p || q[-1] == ' ') && !strncmp(q, "using ", 6)){ us = q; break; }
+      } }
+    const char *fs;
+    if(us){ snprintf(vars, sizeof vars, "%.*s", (int)(us - p), p); fs = us + 6; }
+    else fs = p;
+    scan_filename(&fs, fn, sizeof fn);
+    if(!fn[0]){ tea_err("export %s: file name required  (export %s using FILE)\n", sub, sub); return 198; }
+    if(*fs){ tea_err("export %s: unexpected text after the file name: %s\n", sub, fs); return 198; }
+
+    bool nolabel = opt_present(c->options, "nolabel");
+    bool replace = opt_present(c->options, "replace");
+    char delim = ','; if(strstr(fn, ".tsv")) delim = '\t';
+    char dv[32] = "";
+    if(opt_value(c->options, "delimiter", dv, sizeof dv)){
+        if(excel){ tea_err("export excel: option delimiter not allowed\n"); return 198; }
+        unquote_str(dv);
+        if(!strcmp(dv, "tab") || !strcmp(dv, "\\t")) delim = '\t';
+        else if(strlen(dv) == 1) delim = dv[0];
+        else { tea_err("export delimited: delimiter() takes one character or the word tab\n"); return 198; }
     }
-    fclose(fp); if(!c->quiet)printf("(saved %s)\n",fn); return 0;
+    int header = excel ? 0 : 1;
+    char fr[32] = "", sheet[64] = "";
+    if(opt_value(c->options, "firstrow", fr, sizeof fr)){
+        if(!excel){ tea_err("export delimited: option firstrow not allowed (the header row is always written)\n"); return 198; }
+        if(!strncmp(fr, "variables", strlen(fr)) && strlen(fr) >= 3) header = 1;
+        else if(!strncmp(fr, "varlabels", strlen(fr)) && strlen(fr) >= 4) header = 2;
+        else { tea_err("export excel: firstrow(variables) or firstrow(varlabels)\n"); return 198; }
+    }
+    if(opt_value(c->options, "sheet", sheet, sizeof sheet)){
+        if(!excel){ tea_err("export delimited: option sheet not allowed\n"); return 198; }
+        unquote_str(sheet);
+    }
+
+    int *vv = NULL; int nv;
+    { char *t = vars; while(*t == ' ') t++;
+      if(*t){
+          nv = varlist_expand(c->f, t, &vv);
+          if(nv < 0){ tea_err("export %s: variable not found in: %s\n", sub, t); free(vv); return 111; }
+      } else {
+          nv = c->f->nvar;
+          vv = malloc((size_t)(nv ? nv : 1) * sizeof *vv);
+          for(int j = 0; j < nv; j++) vv[j] = j;
+      } }
+    if(nv == 0){ tea_err("export %s: no variables to write\n", sub); free(vv); return 102; }
+
+    char *used = NULL;
+    int rc = rows_selected(c, &used);
+    if(rc){ free(vv); return rc; }
+    size_t nsel = 0;
+    for(size_t i = 0; i < c->f->nobs; i++) nsel += used[i] ? 1 : 0;
+    size_t *rows = malloc((nsel ? nsel : 1) * sizeof *rows);
+    { size_t k = 0; for(size_t i = 0; i < c->f->nobs; i++) if(used[i]) rows[k++] = i; }
+    free(used);
+
+    if(!replace && access(fn, F_OK) == 0){
+        tea_err("file %s already exists (use ,replace)\n", fn);
+        free(vv); free(rows); return 602;
+    }
+
+    if(excel){
+        ExportGrid g = { c->f, vv, nv, rows, header, nolabel, "" };
+        rc = xlsx_write(fn, sheet, (long)nsel + (header ? 1 : 0), nv, export_xlsx_cell, &g);
+        if(rc == 198) tea_err("export excel: %zu rows by %d columns is more than a worksheet holds "
+                              "(1,048,576 by 16,384); use export delimited\n", nsel, nv);
+        else if(rc) tea_err("export excel: cannot write %s\n", fn);
+    } else {
+        FILE *fp = fopen(fn, "w");
+        if(!fp){ tea_err("export delimited: cannot write %s\n", fn); free(vv); free(rows); return 603; }
+        for(int j = 0; j < nv; j++){
+            csv_quote_write(fp, c->f->vars[vv[j]].name, delim);
+            fputc(j + 1 < nv ? delim : '\n', fp);
+        }
+        char b[2100];
+        for(size_t k = 0; k < nsel; k++) for(int j = 0; j < nv; j++){
+            double x = 0;
+            int kind = export_cell(&c->f->vars[vv[j]], rows[k], nolabel, &x, b, sizeof b);
+            if(kind == 1) num_roundtrip(x, b, sizeof b);
+            if(kind != 0) csv_quote_write(fp, b, delim);
+            fputc(j + 1 < nv ? delim : '\n', fp);
+        }
+        if(ferror(fp)) rc = 603;
+        if(fclose(fp) != 0) rc = 603;
+        if(rc) tea_err("export delimited: write to %s failed\n", fn);
+    }
+    free(vv); free(rows);
+    if(rc) return rc;
+    if(!c->quiet) printf("(saved %s: %zu observations, %d variables)\n", fn, nsel, nv);
+    return 0;
 }
 
 /* ---- native save / use ------------------------------------------------- */
@@ -3982,10 +4432,28 @@ static int do_tostring(Cmd *c){
     return 0;
 }
 
+/* recode: the value on the right of `=': a number or a missing code */
+static int recode_value(const char *t, double *out){
+    if(!t[0]) return 0;
+    if(t[0]=='.' && t[1]==0){ *out=SV_MISS; return 1; }
+    if(t[0]=='.' && t[1]>='a' && t[1]<='z' && t[2]==0){ *out=sv_miss(t[1]-'a'+1); return 1; }
+    char *end=NULL; double v=strtod(t,&end);
+    if(end==t || *end) return 0;
+    *out=v; return 1;
+}
+/* recode: one end of a range on the left: a number, min or max */
+static int recode_bound(const char *t, double *out){
+    if(!strcmp(t,"min")){ *out=-INFINITY; return 1; }
+    if(!strcmp(t,"max")){ *out= INFINITY; return 1; }
+    char *end=NULL; double v=strtod(t,&end);
+    if(end==t || *end) return 0;
+    *out=v; return 1;
+}
+
 static int do_recode(Cmd *c){
     /* ---- recode ------------------------------------------------------- *
      *
-     * Stata: `recode varlist (rule) (rule) ... [, gen(stub) test]`
+     * recode varlist (rule) (rule) ... [if] [in] [, gen(stub) copyrest]
      *
      * Applies value-recoding rules in order to each variable in varlist.
      * Rules have the form `(lhs = rhs)` or `(lhs = rhs "label")`.
@@ -4009,6 +4477,13 @@ static int do_recode(Cmd *c){
      * Rules are evaluated in order; the first matching rule wins, so
      * put more specific rules before broader ones.  Missing values
      * pass through unless an explicit `(missing = ...)` rule catches them.
+     *
+     * With if/in only the selected rows are recoded.  In place, the other
+     * rows keep their values.  With gen(), the other rows of the new
+     * variable are missing, or copies of the original with copyrest.
+     *
+     * A rule that cannot be read is an error, never a zero: before
+     * v1.6.65 `min`, `max` and `.a` were read with strtod and became 0.
      * ------------------------------------------------------------------ */
     /* recode varlist (rule) (rule) ... [, gen(stub)] */
     char gen[33]=""; int hasgen=opt_value(c->options,"generate",gen,sizeof gen)
@@ -4026,32 +4501,61 @@ static int do_recode(Cmd *c){
         const char *e=strchr(p,')'); if(!e)break;
         char body[256]; snprintf(body,sizeof body,"%.*s",(int)(e-p),p);
         char *eq=strchr(body,'='); double to=SV_MISS; int has_to=0;
-        if(eq){ *eq=0; char *tp=eq+1; while(*tp==' ')tp++;
-            if(*tp=='.'&&(tp[1]==0||tp[1]==' ')) to=SV_MISS; else to=strtod(tp,NULL);
+        if(!eq){ tea_err("recode: rule (%s) has no `=': write (old = new)\n", body); free(vv); return 198; }
+        { *eq=0; char *tp=eq+1; while(*tp==' ')tp++;
+            /* the new value: a number or a missing code; a label in
+             * quotes may follow and is ignored */
+            char tv[64]; int tn=0;
+            while(tp[tn] && tp[tn]!=' ' && tn<63){ tv[tn]=tp[tn]; tn++; }
+            tv[tn]=0;
+            if(!recode_value(tv,&to)){
+                for(int z=(int)strlen(body)-1;z>=0&&body[z]==' ';z--)body[z]=0;
+                tea_err("recode: cannot read the new value `%s' in rule (%s = %s)\n", tv, body, tp);
+                free(vv); return 198; }
             has_to=1; }
-        char *sp=NULL;
+        char *sp=NULL; int ntok=0;
         for(char *t=strtok_r(body," ",&sp);t;t=strtok_r(NULL," ",&sp)){
-            RRule r; memset(&r,0,sizeof r); r.to=to; r.has_to=has_to;
-            if(!strcmp(t,"missing")) r.kind=1;
-            else if(!strcmp(t,"nonmissing")) r.kind=2;
+            RRule r; memset(&r,0,sizeof r); r.to=to; r.has_to=has_to; ntok++;
+            if(!strcmp(t,"missing")||!strcmp(t,"miss")) r.kind=1;
+            else if(!strcmp(t,"nonmissing")||!strcmp(t,"nonmiss")) r.kind=2;
             else if(!strcmp(t,"else")||!strcmp(t,"*")) r.kind=3;
-            else { char *sl=strchr(t,'/');
-                if(sl){ *sl=0; r.a=strtod(t,NULL); r.b=strtod(sl+1,NULL); }
-                else r.a=r.b=strtod(t,NULL);
+            else { char *sl=strchr(t,'/'); int okk;
+                if(sl){ *sl=0; okk = recode_bound(t,&r.a) && recode_bound(sl+1,&r.b); *sl='/'; }
+                else { okk = recode_bound(t,&r.a); r.b=r.a; }
+                if(!okk || sv_is_miss(r.a) || sv_is_miss(r.b)){
+                    tea_err("recode: cannot read `%s' on the left of a rule "
+                            "(a number, a/b, min/b, a/max, missing, nonmissing or else)\n", t);
+                    free(vv); return 198; }
                 r.kind=0; }
-            if(nr<64)rules[nr++]=r;
+            if(nr>=64){ tea_err("recode: at most 64 rule values\n"); free(vv); return 198; }
+            rules[nr++]=r;
         }
+        if(!ntok){ tea_err("recode: a rule has nothing on the left of `='\n"); free(vv); return 198; }
         p=e+1;
     }
+    if(!nr){ tea_err("recode: no rules given: recode x (1 2 = 1) (3/5 = 2)\n"); free(vv); return 198; }
+    for(int k=0;k<nv;k++) if(c->f->vars[vv[k]].type!=VT_NUM){
+        tea_err("recode: %s is a string variable (recode works on numeric variables)\n",
+                c->f->vars[vv[k]].name);
+        free(vv); return 109; }
+    bool copyrest = opt_present(c->options,"copyrest");
+    char *used=NULL;
+    { int src_rc = rows_selected(c,&used); if(src_rc){ free(vv); return src_rc; } }
     for(int k=0;k<nv;k++){
         Variable *src=&c->f->vars[vv[k]]; if(src->type!=VT_NUM)continue;
         Variable *dst=src;
         if(hasgen){ char nm[33]; snprintf(nm,33,"%s%s",gen, nv>1?src->name:"");
             if(nv==1) snprintf(nm,33,"%s",gen);
             { int nrc = check_new_varname(nm, "recode");
-              if(nrc){ free(vv); return nrc; } }
+              if(nrc){ free(vv); free(used); return nrc; } }
             dst=var_add(c->f,nm,VT_NUM); src=&c->f->vars[vv[k]]; }
         for(size_t i=0;i<c->f->nobs;i++){
+            if(!used[i]){
+                /* outside if/in: untouched in place; in a new variable,
+                 * missing unless copyrest */
+                if(hasgen) dst->num[i] = copyrest ? src->num[i] : SV_MISS;
+                continue;
+            }
             double x=src->num[i], outv=x; int done=0;
             for(int rI=0;rI<nr&&!done;rI++){ RRule *r=&rules[rI];
                 int match=0;
@@ -4064,8 +4568,11 @@ static int do_recode(Cmd *c){
             dst->num[i]=outv;
         }
     }
-    free(vv);
-    if(hasgen) frame_unsort(c->f);
+    free(vv); free(used);
+    /* a new variable leaves the row order as it was; recoding in place
+     * may have changed a variable the data are sorted by (this test was
+     * the wrong way round before v1.6.65) */
+    if(!hasgen) frame_unsort(c->f);
     return 0;
 }
 
@@ -4374,11 +4881,26 @@ static void ttest_row(const char *lab, long n, double mean, double sd){
  * statistic, and the p-value under each of the three alternatives.
  * `param` is "diff" or "mean"; `defn` says how it is computed; `null`
  * is the hypothesised value as text. */
-static void ttest_tail(const char *param, const char *defn, const char *null,
-                       double t, double df){
+static void ttest_r(Cmd *c, const char *key, double v){
+    char b[40]; snprintf(b, sizeof b, "%.10g", v);
+    mac_set(&c->ip->rret, key, b);
+}
+/* one sample's N, mean and sd, stored as r(N_k), r(mu_k), r(sd_k) */
+static void ttest_r_sample(Cmd *c, int k, long n, double mean, double sd){
+    char key[16];
+    snprintf(key, sizeof key, "r(N_%d)", k);  ttest_r(c, key, (double)n);
+    snprintf(key, sizeof key, "r(mu_%d)", k); ttest_r(c, key, mean);
+    snprintf(key, sizeof key, "r(sd_%d)", k); ttest_r(c, key, sd);
+}
+/* Also stores the test itself: r(t), r(df_t), r(se), and the three
+ * p-values r(p_l), r(p) and r(p_u). */
+static void ttest_tail(Cmd *c, const char *param, const char *defn, const char *null,
+                       double t, double df, double se){
     double p_lt = gsl_cdf_tdist_P(t, df);
     double p_gt = 1.0 - p_lt;
     double p_2  = 2.0 * (t < 0 ? p_lt : p_gt);
+    ttest_r(c, "r(t)", t);     ttest_r(c, "r(df_t)", df);  ttest_r(c, "r(se)", se);
+    ttest_r(c, "r(p_l)", p_lt); ttest_r(c, "r(p)", p_2);   ttest_r(c, "r(p_u)", p_gt);
     printf("%s = %s\n", param, defn);
     printf("Null hypothesis: %s = %s        t = %.4f,  df = %.4g\n", param, null, t, df);
     printf("p-value against each alternative:\n");
@@ -4468,7 +4990,9 @@ static int do_ttest(Cmd *c){
                "diff","",diff,sed,"",diff-tcrit*sed,diff+tcrit*sed);
         printf("------------------------------------------------------------------------------\n");
         char what[160]; snprintf(what,sizeof what,"mean(%s) - mean(%s)",l1,l2);
-        ttest_tail("diff", what, "0", diff/sed, df);
+        ttest_r_sample(c, 1, n1, m1, d1);
+        ttest_r_sample(c, 2, n2, m2, d2);
+        ttest_tail(c, "diff", what, "0", diff/sed, df, sed);
     } else if(rhs[0] && var_find(c->f,rhs) >= 0){
         /* paired */
         int wi = var_find(c->f, rhs);
@@ -4495,7 +5019,10 @@ static int do_ttest(Cmd *c){
         ttest_row("diff",n,md,sqrt(vd));
         printf("------------------------------------------------------------------------------\n");
         char what[160]; snprintf(what,sizeof what,"mean(%s - %s)",lhs,rhs);
-        ttest_tail("diff", what, "0", md/(sqrt(vd)/sqrt((double)n)), (double)(n-1));
+        ttest_r_sample(c, 1, n, ma, sqrt(va));
+        ttest_r_sample(c, 2, n, mb, sqrt(vb));
+        ttest_tail(c, "diff", what, "0", md/(sqrt(vd)/sqrt((double)n)), (double)(n-1),
+                   sqrt(vd)/sqrt((double)n));
     } else if(rhs[0]){
         /* one-sample against a constant */
         char *endp=NULL; double mu=strtod(rhs,&endp);
@@ -4519,7 +5046,8 @@ static int do_ttest(Cmd *c){
         char what[160], nullv[40];
         snprintf(what,sizeof what,"mean(%s)",lhs);
         snprintf(nullv,sizeof nullv,"%g",mu);
-        ttest_tail("mean", what, nullv, t, df);
+        ttest_r_sample(c, 1, n, m, sqrt(v));
+        ttest_tail(c, "mean", what, nullv, t, df, sqrt(v)/sqrt((double)n));
     } else {
         tea_err("ttest: syntax is  ttest var == #  |  ttest var1 == var2  |  ttest var, by(group)\n");
         rc = 198;
@@ -4578,6 +5106,17 @@ static int do_correlate(Cmd *c){
                 cov[(size_t)j*nv+k]+=dj*dk; } } }
     for(int j=0;j<nv;j++){ for(int k=0;k<=j;k++) cov[(size_t)j*nv+k]/=(N-1);
         sd[j]=sqrt(cov[(size_t)j*nv+j]); }
+    /* stored results: r(N), and for the first two variables r(rho) and
+     * r(cov_12) */
+    { char bb[40];
+      snprintf(bb,sizeof bb,"%ld",N); mac_set(&c->ip->rret,"r(N)",bb);
+      if(nv>=2){
+          double c12=cov[(size_t)1*nv+0];
+          double rho=(sd[0]>0&&sd[1]>0)? c12/(sd[0]*sd[1]) : SV_MISS;
+          if(sv_is_miss(rho)) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.10g",rho);
+          mac_set(&c->ip->rret,"r(rho)",bb);
+          snprintf(bb,sizeof bb,"%.10g",c12); mac_set(&c->ip->rret,"r(cov_12)",bb);
+      } }
     printf("(%ld observations)\n", N);
     if(opt_present(c->options,"means")){
         printf("\n%12s |%11s%11s%11s%11s\n","Variable","Mean","Std. dev.","Min","Max");
@@ -5434,6 +5973,12 @@ static int do_copy(Cmd *c){
  * A preserve issued inside a do-file that is still pending when the
  * do-file concludes (normally or via abort) is restored automatically —
  * see do_dofile. */
+/* What a snapshot file does not carry: how the data were sorted and the
+ * tsset/xtset declaration.  The snapshot holds the same variables in the
+ * same order, so the indices are still good when it comes back.  (Before
+ * v1.6.65 a restore handed back unsorted, un-xtset data.) */
+static struct { int *sortvars; int nsort; int ts_panel, ts_time, ts_delta; char ts_fmt[33]; } g_psnap;
+
 static int do_preserve(Cmd *c){
     if(c->ws->preserve_path){
         tea_err("preserve: data already preserved (restore or `restore, not` first)\n");
@@ -5449,6 +5994,15 @@ static int do_preserve(Cmd *c){
     c->ws->preserve_path = strdup(path);
     tempfile_register(path);   /* atexit safety net: never litter /tmp with
                                   snapshots, even on paths that skip restore */
+    free(g_psnap.sortvars); g_psnap.sortvars = NULL;
+    g_psnap.nsort = c->f->nsort;
+    if(c->f->nsort > 0){
+        g_psnap.sortvars = malloc((size_t)c->f->nsort * sizeof(int));
+        memcpy(g_psnap.sortvars, c->f->sortvars, (size_t)c->f->nsort * sizeof(int));
+    }
+    g_psnap.ts_panel = c->f->ts_panel; g_psnap.ts_time = c->f->ts_time;
+    g_psnap.ts_delta = c->f->ts_delta;
+    snprintf(g_psnap.ts_fmt, sizeof g_psnap.ts_fmt, "%s", c->f->ts_fmt);
     return 0;
 }
 /* reload the snapshot into frame f.  keep_snapshot: leave the file and
@@ -5458,6 +6012,18 @@ static int preserve_reload(Workspace *ws, Frame *f, int keep_snapshot){
     g_pst_ws = ws;
     int rc = load_pst_into(f, ws->preserve_path);
     if(rc){ tea_err("restore: snapshot unreadable (rc=%d) — data NOT restored\n", rc); return rc; }
+    { int okk = g_psnap.ts_panel < f->nvar && g_psnap.ts_time < f->nvar;
+      for(int k = 0; k < g_psnap.nsort; k++) if(g_psnap.sortvars[k] >= f->nvar) okk = 0;
+      if(okk){
+          free(f->sortvars); f->sortvars = NULL; f->nsort = g_psnap.nsort;
+          if(g_psnap.nsort > 0){
+              f->sortvars = malloc((size_t)g_psnap.nsort * sizeof(int));
+              memcpy(f->sortvars, g_psnap.sortvars, (size_t)g_psnap.nsort * sizeof(int));
+          }
+          f->ts_panel = g_psnap.ts_panel; f->ts_time = g_psnap.ts_time;
+          f->ts_delta = g_psnap.ts_delta;
+          snprintf(f->ts_fmt, sizeof f->ts_fmt, "%s", g_psnap.ts_fmt);
+      } }
     if(!keep_snapshot){
         unlink(ws->preserve_path);
         free(ws->preserve_path); ws->preserve_path=NULL;
@@ -5635,7 +6201,7 @@ Disp TABLE[]={
         "replace var = exp [if] [in]                  modify existing variable\n"
         "      e.g.  replace income = . if income < 0"},
     {"egen",do_egen,1,
-        "egen newvar = fn(args) [, by(varlist)]       extended generate (mean/sum/group/...)\n"
+        "egen newvar = fn(args) [if] [in] [, by(varlist)]   extended generate (mean/total/median/pctile/group/...)\n"
         "      e.g.  egen meanY = mean(y), by(country)"},
     {"list",do_list,1,
         "list [varlist] [if] [in]                     print observations\n"
@@ -5705,20 +6271,20 @@ Disp TABLE[]={
         "            xtreg y x, re\n"
         "            hausman   (Ho: cov(u_i, x) = 0; rejection means use FE)"},
     {"logit",do_logit,1,
-        "logit y x1 x2 ... [if] [in] [weight], [vce(robust|cluster v)]   logistic regression\n"
+        "logit y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   logistic regression (no weights yet)\n"
         "      e.g.  logit voted income education, vce(cluster county)"},
     {"probit",do_probit,1,
-        "probit y x1 x2 ... [if] [in] [weight], [vce(robust|cluster v)]   probit regression\n"
+        "probit y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   probit regression (no weights yet)\n"
         "      e.g.  probit voted income education, vce(robust)"},
     {"ivregress",do_ivregress,1,
-        "ivregress 2sls y [exog] (endog = instruments) [if] [in] [weight] [, vce(robust|cluster v)]\n"
+        "ivregress 2sls y [exog] (endog = instruments) [exog] [if] [in] [, vce(robust|cluster v)]\n"
         "      Two-stage least squares with first-stage F diagnostic.\n"
         "      e.g.  ivregress 2sls wage educ (exper = age momeduc daddyEduc)"},
     {"poisson",do_poisson,1,
-        "poisson y x1 x2 ... [if] [in] [weight] [, vce(robust|cluster v)]   poisson regression\n"
+        "poisson y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   poisson regression (no weights yet)\n"
         "      e.g.  poisson accidents speed_limit population, vce(cluster state)"},
     {"arima",do_arima,1,
-        "arima y [exog] [if] [in], arima(p d q) [sarima(P D Q s) noconstant]\n"
+        "arima y [exog], arima(p d q) [sarima(P D Q s) noconstant]\n"
         "      exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms\n"
         "      e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)\n"
         "            arima cpi unemp, arima(2 0 1)        ARMAX(2,1) with exog regressor"},
@@ -5742,7 +6308,7 @@ Disp TABLE[]={
         "      e.g.  estout m1 m2, stats(N r2 rmse) using table.tex"},
 #endif /* !TEA_DECAF */
     {"collapse",do_collapse,1,
-        "collapse (stat) v1 v2 ... , by(g) [weight]   aggregate to groups\n"
+        "collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups\n"
         "      e.g.  collapse (mean) gdp pop, by(region year)"},
     {"merge",do_merge,1,
         "merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file\n"
@@ -5752,7 +6318,7 @@ Disp TABLE[]={
         "      e.g.  reshape long v, i(country) j(year)\n"
         "            takes v1980 v1981 ... v2031 -> rows of (country, year, v)"},
     {"recode",do_recode,1,
-        "recode varlist (rules) [, gen(stub)]         map values\n"
+        "recode varlist (rules) [if] [in] [, gen(stub) copyrest]   map values\n"
         "      e.g.  recode score (1/3=1)(4/6=2)(7/10=3) (missing=.), gen(score_g)"},
     {"encode",do_encode,1,
         "encode strvar, generate(newvar) [label(name)]  map strings to integers + value label"},
@@ -5770,8 +6336,9 @@ Disp TABLE[]={
         "import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) case(lower|preserve|upper) clear]\n"
         "      e.g.  import excel \"WPP2024.xlsx\", sheet(\"Estimates\") cellrange(A17:AF22000) firstrow case(lower) clear"},
     {"export",do_export,1,
-        "export delimited using FILE                  write CSV/TSV\n"
-        "      e.g.  export delimited using out.csv"},
+        "export delimited [vars] using FILE [if] [in] [, replace nolabel delimiter(tab)]   write CSV/TSV\n"
+        "export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variables) sheet(\"S\")]   write .xlsx\n"
+        "      e.g.  export delimited country year gdp using out.csv if year>=2000, replace"},
     {"save",do_save,1,
         "save FILE [, replace]                        write Stata .dta (default) or .tea\n"
         "      e.g.  save mydata.dta, replace        — emits Stata-compatible .dta\n"
@@ -5800,11 +6367,11 @@ Disp TABLE[]={
     {"dfactor",do_dfactor,1,
         "dfactor (y1 y2 ... [= exog][, noconstant ar(1)]) (f1 [f2..] = , ar(#))\n      dynamic factors; obs-eq ar(1) = idiosyncratic AR errors; smfactor(stub)"},
     {"areg",do_areg,1,
-        "areg y x.., absorb(v) [robust cluster(v)]           absorbed fixed effects"},
+        "areg y x.. [if] [in], absorb(v) [robust cluster(v) vce(..)]   absorbed fixed effects"},
     {"xtabond",do_xtabond,1,
         "xtabond y [x..], lags(1) [twostep robust maxldep(#)] Arellano-Bond GMM"},
     {"xtivreg",do_xtivreg,1,
-        "xtivreg y [x..] (endo = inst..), fe [robust]        panel IV (within)"},
+        "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
     {"sspace",do_sspace,1,
         "sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
@@ -5823,7 +6390,7 @@ Disp TABLE[]={
     {"vecrank",do_vecrank,1,
         "vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test"},
     {"newey",do_newey,1,
-        "newey Y XS [if] [in], lag(#)                 OLS with Newey-West (HAC) SEs"},
+        "newey Y XS, lag(#)                           OLS with Newey-West (HAC) SEs"},
     {"dfuller",do_dfuller,1,
         "dfuller VAR[, lags(#) trend drift noconstant regress]  augmented Dickey-Fuller"},
     {"pperron",do_pperron,1,
@@ -5831,7 +6398,7 @@ Disp TABLE[]={
     {"tsfilter",do_tsfilter,1,
         "tsfilter hp|bk|hamilton NEW = VAR[, opts]    business-cycle filters"},
     {"ttest",do_ttest,1,
-        "ttest VAR == # | VAR1 == VAR2 | VAR, by(G)   t tests (one-sample, paired, two-sample)"},
+        "ttest VAR == # | VAR1 == VAR2 | VAR, by(G)  [if] [in]   t tests (one-sample, paired, two-sample)"},
 #endif /* !TEA_DECAF */
     {"correlate",do_correlate,1,
         "correlate [varlist] [if] [in][, means covariance]  correlation (listwise)"},
@@ -5874,7 +6441,7 @@ Disp TABLE[]={
         "regress y x1 x2 ... [if] [in] [weight] [, noconstant robust cluster(var)]   OLS\n"
         "      e.g.  regress gdp_growth investment trade if year>=2000, cluster(country)"},
     {"reg",do_regress,1,NULL},
-    {"predict",do_predict,1,"predict newvar [, xb residuals]                                          predict from last fit"},
+    {"predict",do_predict,1,"predict newvar [if] [in] [, xb residuals]                               predict from last fit"},
     {"test",do_test,1,"test v1 v2 ...                                                           Wald F-test (joint zero)"},
     {"lincom",do_lincom,1,"lincom <linear combo of coefs>                                          point estimate + SE of L'b"},
 #endif /* !TEA_DECAF */
@@ -5910,12 +6477,135 @@ static int tea_cmd_exists(const char *nm){
 }
 
 
+/* ---- qualifier guard ----------------------------------------------------
+ * A command line may carry three qualifiers: `if exp`, `in range` and a
+ * `[weight=exp]`.  The parser accepts them on every command, but only
+ * some handlers act on them.  A handler that never looks would run on
+ * the whole dataset, unweighted, and print an answer to a question
+ * nobody asked.  So each command below states what it honours, and the
+ * dispatcher refuses the rest before the handler runs: return code 101,
+ * and a line saying what to do instead.
+ *
+ * tools/audit_qualifiers.py checks this table against behaviour: for
+ * every command and qualifier it tries, the output must either change
+ * or the command must refuse.  `make qual-test` runs it.
+ *
+ * Commands that read their arguments as free text (label, file, log,
+ * cd, do, graph ...) are not listed and are left alone. */
+#define Q_IF  1u
+#define Q_IN  2u
+#define Q_FW  4u
+#define Q_AW  8u
+#define Q_PW 16u
+#define Q_IW 32u
+#define Q_W   (Q_FW|Q_AW|Q_PW|Q_IW)
+#define Q_ROWS (Q_IF|Q_IN)
+static const struct { const char *name; unsigned ok; } QUAL[] = {
+    /* data: rows selectable, weights mean nothing */
+    {"generate",Q_ROWS},{"gen",Q_ROWS},{"g",Q_ROWS},{"replace",Q_ROWS},
+    {"egen",Q_ROWS},{"list",Q_ROWS},{"l",Q_ROWS},{"drop",Q_ROWS},{"keep",Q_ROWS},
+    {"recode",Q_ROWS},{"export",Q_ROWS},
+    {"count",Q_ROWS|Q_FW},
+    {"summarize",Q_ROWS|Q_W},{"sum",Q_ROWS|Q_W},{"su",Q_ROWS|Q_W},
+    {"tabulate",Q_ROWS|Q_W},{"tab",Q_ROWS|Q_W},
+    {"collapse",Q_ROWS|Q_FW|Q_AW|Q_IW},
+    {"tabstat",Q_ROWS},{"ttest",Q_ROWS},{"correlate",Q_ROWS},{"corr",Q_ROWS},
+    {"scatter",Q_ROWS},{"line",Q_ROWS},{"histogram",Q_ROWS},{"hist",Q_ROWS},
+    {"twoway",Q_IF},{"graph",Q_IF},
+    /* data: whole-dataset commands */
+    {"describe",0},{"desc",0},{"des",0},{"d",0},{"rename",0},{"ren",0},
+    {"order",0},{"aorder",0},{"format",0},{"sort",0},{"gsort",0},
+    {"encode",0},{"decode",0},{"destring",0},{"tostring",0},{"codebook",0},
+    {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
+    {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",0},
+    {"reshape",0},{"merge",0},
+#ifndef TEA_DECAF
+    /* estimation */
+    {"regress",Q_ROWS|Q_W},{"reg",Q_ROWS|Q_W},
+    {"logit",Q_ROWS},{"probit",Q_ROWS},{"poisson",Q_ROWS},
+    {"ivregress",Q_ROWS},{"areg",Q_ROWS},{"xtreg",Q_ROWS},{"xtivreg",Q_ROWS},
+    {"predict",Q_ROWS},
+    {"xtabond",0},{"hausman",0},{"margins",0},{"test",0},{"lincom",0},
+    {"estimates",0},{"est",0},{"estout",0},{"outreg2",0},
+    {"arima",0},{"newey",0},{"dfuller",0},{"pperron",0},{"var",0},
+    {"vargranger",0},{"irf",0},{"lpirf",0},{"vecrank",0},{"tsfilter",0},
+    {"ucm",0},{"sspace",0},{"dfactor",0},
+#endif
+    {NULL,0}
+};
+
+/* by: — the commands that work group by group.  Everywhere else the
+ * prefix used to be dropped without a word, so `by firm: regress y x`
+ * printed one regression of the whole dataset and `bysort id: egen`
+ * gave every group the same number. */
+static int by_honoured(const char *cmd){
+    static const char *const ok[] = {"generate","gen","g","replace","egen",
+        "summarize","sum","su","drop","keep",NULL};
+    for(int i = 0; ok[i]; i++) if(!strcmp(ok[i], cmd)) return 1;
+    return 0;
+}
+/* for the interpreter's own statements (display, local, assert ...) */
+int tea_by_refused(const char *cmd);
+int tea_by_refused(const char *cmd){
+    tea_err("by: %s cannot be run group by group\n"
+            "    (by: works with generate, replace, egen, summarize, drop and keep;\n"
+            "     for one group at a time use  if,  as in  %s ... if group == 1)\n", cmd, cmd);
+    return 190;
+}
+
+static int qual_guard(const Cmd *c){
+    if(c->nby > 0 && !by_honoured(c->cmd)) return tea_by_refused(c->cmd);
+    unsigned ok = ~0u;
+    int listed = 0;
+    for(int i = 0; QUAL[i].name; i++)
+        if(!strcmp(QUAL[i].name, c->cmd)){ ok = QUAL[i].ok; listed = 1; break; }
+    if(!listed) return 0;
+    static const char *const how =
+        "        (to run it on part of the data:  preserve / keep if ... / the command / restore)\n";
+    if(c->ifexp[0] && !(ok & Q_IF)){
+        tea_err("%s: if is not supported by this command\n%s", c->cmd, how);
+        return 101;
+    }
+    if(c->in_lo > 0 && !(ok & Q_IN)){
+        tea_err("%s: in is not supported by this command\n%s", c->cmd, how);
+        return 101;
+    }
+    if(c->wtype >= 1 && c->wtype <= 4){
+        static const unsigned bit[5] = {0, Q_FW, Q_AW, Q_PW, Q_IW};
+        static const char *const nm[5] = {"", "fweight", "aweight", "pweight", "iweight"};
+        if(!(ok & bit[c->wtype])){
+            if(ok & Q_W) tea_err("%s: %s is not supported by this command\n", c->cmd, nm[c->wtype]);
+            else         tea_err("%s: weights are not supported by this command\n", c->cmd);
+            return 101;
+        }
+    }
+    return 0;
+}
+
+/* e(cmd) and e(depvar) for whichever estimator just posted results */
+static void post_est_names(Cmd *c){
+#ifndef TEA_DECAF
+    extern void est_names(const struct Estimates *e, const char **cmd, const char **depvar);
+    const char *cmd = NULL, *dep = NULL;
+    est_names(c->ws->last_est, &cmd, &dep);
+    if(cmd && cmd[0]) mac_set(&c->ip->rret, "e(cmd)", cmd);
+    if(dep && dep[0]) mac_set(&c->ip->rret, "e(depvar)", dep);
+#else
+    (void)c;
+#endif
+}
+
 int run_command(Cmd *c){
     g_ws=c->ws;
     for(Disp *d=TABLE;d->name;d++) if(!strcmp(c->cmd,d->name)){
         if(d->needs_data && c->f->nvar==0 && strcmp(c->cmd,"set")){ }
+        { int qrc = qual_guard(c); if(qrc) return qrc; }
+        { extern int g_tea_result_gen; g_tea_result_gen++; }
         cmd_opt_track_begin(c);
+        const void *est_before = c->ws->last_est;
         int rc = d->fn(c);
+        if(rc == 0 && c->ws->last_est && (const void *)c->ws->last_est != est_before)
+            post_est_names(c);
         if(rc == 0 && !d->rawopts && c->options[0]){
             const char *bad = cmd_opt_unknown(c);
             if(bad){

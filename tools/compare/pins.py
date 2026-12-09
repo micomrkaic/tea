@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""pins.py - compare the PIN lines of two logs of tools/compare/compare.do.
+
+    python3 tools/compare/pins.py tea.log compare.log [--tol 1e-7] [--all]
+
+A PIN line is `PIN <name> <value>`.  The first log is taken to be tea's,
+the second the reference (Stata's).  Two values agree when both are
+missing, or when they differ by at most tol * max(1, |a|, |b|).
+
+The report has four parts: pins that differ, pins only tea printed, pins
+only the reference printed, and a count of the ones that agree (listed in
+full with --all).  The exit code is 1 if anything differs or is missing
+on one side, else 0.
+
+The default tolerance is 1e-7: tea keeps its stored results to ten
+significant digits, so a relative difference below about 1e-9 is only
+rounding.
+"""
+import math
+import re
+import sys
+
+PIN = re.compile(r"^PIN\s+(\S+)\s*(.*?)\s*$")
+
+
+def read(path):
+    pins, order = {}, []
+    with open(path, errors="replace") as fh:
+        for raw in fh:
+            m = PIN.match(raw.rstrip("\n"))
+            if not m:
+                continue
+            name, text = m.group(1), m.group(2)
+            if name not in pins:
+                order.append(name)
+            pins[name] = text            # a repeated pin: the last one counts
+    return pins, order
+
+
+def number(text):
+    """float, None for a missing value, or the text itself if neither"""
+    t = text.strip()
+    if t == "" or re.fullmatch(r"\.[a-z]?", t):
+        return None
+    try:
+        return float(t.replace(",", ""))
+    except ValueError:
+        return t
+
+
+def agree(a, b, tol):
+    if a is None or b is None:
+        return a is None and b is None
+    if isinstance(a, str) or isinstance(b, str):
+        return a == b
+    if math.isnan(a) or math.isnan(b):
+        return math.isnan(a) and math.isnan(b)
+    return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
+
+
+def show(v):
+    if v is None:
+        return "."
+    if isinstance(v, str):
+        return v
+    return "%.10g" % v
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    tol, want_all = 1e-7, "--all" in sys.argv
+    if "--tol" in sys.argv:
+        tol = float(sys.argv[sys.argv.index("--tol") + 1])
+        args = [a for a in args if a != sys.argv[sys.argv.index("--tol") + 1]]
+    if len(args) != 2:
+        sys.exit(__doc__)
+    tea, tea_order = read(args[0])
+    ref, ref_order = read(args[1])
+    if not tea:
+        sys.exit("pins: no PIN lines in %s" % args[0])
+    if not ref:
+        sys.exit("pins: no PIN lines in %s" % args[1])
+
+    differ, same = [], []
+    for name in tea_order:
+        if name not in ref:
+            continue
+        a, b = number(tea[name]), number(ref[name])
+        (same if agree(a, b, tol) else differ).append((name, a, b))
+    only_tea = [n for n in tea_order if n not in ref]
+    only_ref = [n for n in ref_order if n not in tea]
+
+    width = max([len(n) for n in tea_order + ref_order] + [4])
+    if differ:
+        print("DIFFERENT (%d)" % len(differ))
+        print("  %-*s  %18s  %18s  %10s" % (width, "pin", "tea", "reference", "rel. diff"))
+        for name, a, b in differ:
+            rel = ""
+            if isinstance(a, float) and isinstance(b, float) and max(abs(a), abs(b)) > 0:
+                rel = "%.2e" % (abs(a - b) / max(abs(a), abs(b)))
+            print("  %-*s  %18s  %18s  %10s" % (width, name, show(a), show(b), rel))
+        print()
+    if only_tea:
+        print("ONLY IN TEA'S LOG (%d)" % len(only_tea))
+        for n in only_tea:
+            print("  %-*s  %18s" % (width, n, tea[n]))
+        print()
+    if only_ref:
+        print("ONLY IN THE REFERENCE LOG (%d)" % len(only_ref))
+        for n in only_ref:
+            print("  %-*s  %18s" % (width, n, ref[n]))
+        print()
+    if want_all and same:
+        print("SAME (%d)" % len(same))
+        for name, a, b in same:
+            print("  %-*s  %18s  %18s" % (width, name, show(a), show(b)))
+        print()
+    blocks = {}
+    for name, _, _ in same:
+        blocks.setdefault(name.split(".")[0], [0, 0])[0] += 1
+    for name, _, _ in differ:
+        blocks.setdefault(name.split(".")[0], [0, 0])[1] += 1
+    print("by block:  " + "   ".join("%s %d/%d" % (k, v[0], v[0] + v[1])
+                                      for k, v in sorted(blocks.items())))
+    print("pins: %d agree, %d differ, %d only in tea, %d only in the reference (tolerance %g)"
+          % (len(same), len(differ), len(only_tea), len(only_ref), tol))
+    sys.exit(1 if differ or only_tea or only_ref else 0)
+
+
+if __name__ == "__main__":
+    main()

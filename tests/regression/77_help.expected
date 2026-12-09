@@ -12,7 +12,7 @@ Panel data
   xtset panelvar timevar                       declare panel (gap-aware L./F./D./S.)
   xtdescribe                                   summarize panel structure
   xtreg y x1 x2 ... [if] [in], fe [vce(robust|cluster v)]   panel FE OLS
-  xtivreg y [x..] (endo = inst..), fe [robust]        panel IV (within)
+  xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
   xtabond y [x..], lags(1) [twostep robust maxldep(#)] Arellano-Bond GMM
   hausman                                       FE vs RE specification test
 

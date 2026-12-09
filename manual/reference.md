@@ -61,7 +61,7 @@ any change keeps the manual and the implementation in agreement.*
 ## `egen`
 
 ```
-  egen newvar = fn(args) [, by(varlist)]       extended generate (mean/sum/group/...)
+  egen newvar = fn(args) [if] [in] [, by(varlist)]   extended generate (mean/total/median/pctile/group/...)
       e.g.  egen meanY = mean(y), by(country)
 ```
 
@@ -211,21 +211,21 @@ any change keeps the manual and the implementation in agreement.*
 ## `logit`
 
 ```
-  logit y x1 x2 ... [if] [in] [weight], [vce(robust|cluster v)]   logistic regression
+  logit y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   logistic regression (no weights yet)
       e.g.  logit voted income education, vce(cluster county)
 ```
 
 ## `probit`
 
 ```
-  probit y x1 x2 ... [if] [in] [weight], [vce(robust|cluster v)]   probit regression
+  probit y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   probit regression (no weights yet)
       e.g.  probit voted income education, vce(robust)
 ```
 
 ## `ivregress`
 
 ```
-  ivregress 2sls y [exog] (endog = instruments) [if] [in] [weight] [, vce(robust|cluster v)]
+  ivregress 2sls y [exog] (endog = instruments) [exog] [if] [in] [, vce(robust|cluster v)]
       Two-stage least squares with first-stage F diagnostic.
       e.g.  ivregress 2sls wage educ (exper = age momeduc daddyEduc)
 ```
@@ -233,14 +233,14 @@ any change keeps the manual and the implementation in agreement.*
 ## `poisson`
 
 ```
-  poisson y x1 x2 ... [if] [in] [weight] [, vce(robust|cluster v)]   poisson regression
+  poisson y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   poisson regression (no weights yet)
       e.g.  poisson accidents speed_limit population, vce(cluster state)
 ```
 
 ## `arima`
 
 ```
-  arima y [exog] [if] [in], arima(p d q) [sarima(P D Q s) noconstant]
+  arima y [exog], arima(p d q) [sarima(P D Q s) noconstant]
       exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms
       e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)
             arima cpi unemp, arima(2 0 1)        ARMAX(2,1) with exog regressor
@@ -283,7 +283,7 @@ any change keeps the manual and the implementation in agreement.*
 ## `collapse`
 
 ```
-  collapse (stat) v1 v2 ... , by(g) [weight]   aggregate to groups
+  collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups
       e.g.  collapse (mean) gdp pop, by(region year)
 ```
 
@@ -302,14 +302,14 @@ Sort, reshape & combine
   gsort [+-]var [+-]var ...                    sort with per-key direction
   reshape long|wide stubs , i(idvars) j(jvar)  pivot wide<->long (in-place)
   merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file
-  collapse (stat) v1 v2 ... , by(g) [weight]   aggregate to groups
+  collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups
 'help CMD' shows a command's full syntax line(s).
 ```
 
 ## `recode`
 
 ```
-  recode varlist (rules) [, gen(stub)]         map values
+  recode varlist (rules) [if] [in] [, gen(stub) copyrest]   map values
       e.g.  recode score (1/3=1)(4/6=2)(7/10=3) (missing=.), gen(score_g)
 ```
 
@@ -356,8 +356,9 @@ import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) cas
 ## `export`
 
 ```
-  export delimited using FILE                  write CSV/TSV
-      e.g.  export delimited using out.csv
+  export delimited [vars] using FILE [if] [in] [, replace nolabel delimiter(tab)]   write CSV/TSV
+export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variables) sheet("S")]   write .xlsx
+      e.g.  export delimited country year gdp using out.csv if year>=2000, replace
 ```
 
 ## `save`
@@ -428,7 +429,7 @@ import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) cas
 ## `areg`
 
 ```
-  areg y x.., absorb(v) [robust cluster(v)]           absorbed fixed effects
+  areg y x.. [if] [in], absorb(v) [robust cluster(v) vce(..)]   absorbed fixed effects
 ```
 
 ## `xtabond`
@@ -440,7 +441,7 @@ import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) cas
 ## `xtivreg`
 
 ```
-  xtivreg y [x..] (endo = inst..), fe [robust]        panel IV (within)
+  xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
 ```
 
 ## `sspace`
@@ -491,7 +492,7 @@ import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) cas
 ## `newey`
 
 ```
-  newey Y XS [if] [in], lag(#)                 OLS with Newey-West (HAC) SEs
+  newey Y XS, lag(#)                           OLS with Newey-West (HAC) SEs
 ```
 
 ## `dfuller`
@@ -515,7 +516,7 @@ import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) cas
 ## `ttest`
 
 ```
-  ttest VAR == # | VAR1 == VAR2 | VAR, by(G)   t tests (one-sample, paired, two-sample)
+  ttest VAR == # | VAR1 == VAR2 | VAR, by(G)  [if] [in]   t tests (one-sample, paired, two-sample)
 ```
 
 ## `correlate`
@@ -619,7 +620,7 @@ import delimited FILE [, delimiters(...) rowrange(r1[:r2]) colrange(c1[:c2]) cas
 ## `predict`
 
 ```
-  predict newvar [, xb residuals]                                          predict from last fit
+  predict newvar [if] [in] [, xb residuals]                               predict from last fit
 ```
 
 ## `test`

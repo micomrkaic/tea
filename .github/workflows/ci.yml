@@ -27,6 +27,8 @@ jobs:
         run: make embed-test
       - name: pty tests (pager and TAB completion)
         run: make more-test
+      - name: qualifier audit (no command ignores if, in, a weight or by)
+        run: make qual-test
 
   # The wasm engines are committed artifacts built off-CI.  This job
   # needs no emscripten: it runs the node gates against the committed

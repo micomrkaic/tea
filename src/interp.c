@@ -33,6 +33,8 @@ Estimates *tea_last_estimates(void){
 #include <stdbool.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <math.h>
+#include <stdarg.h>
 
 Interp *interp_new(Workspace *ws){
     Interp *ip=calloc(1,sizeof*ip);
@@ -59,7 +61,37 @@ extern void tea_log_command(const char *line);
 static void free_tbl(MacroKV *m){ while(m){ MacroKV*n=m->next; free(m->name);free(m->val);free(m); m=n; } }
 void interp_free(Interp *ip){ if(!ip)return; free_tbl(ip->locals);free_tbl(ip->globals);free_tbl(ip->rret); free(ip); }
 
+/* ---- stored results do not outlive the command that replaces them -------
+ * r(), e(), _b[] and _se[] live in one table.  The first time a command
+ * stores an r() result, every r() result of earlier commands is dropped
+ * first; the first time it stores an e(), _b[] or _se[] result, the whole
+ * earlier estimation set is dropped.  So after `regress y x1`, _b[x2]
+ * from an earlier `regress y x1 x2` is gone (it used to linger, and
+ * `display _b[x2]` printed the old model's coefficient), and after
+ * `summarize y`, r(p50) from an earlier `summarize x, detail` is gone.
+ * A command that stores nothing of a kind leaves that kind alone, so
+ * predict, test and display do not disturb e().
+ * The dispatcher bumps g_tea_result_gen before each command. */
+int g_tea_result_gen = 0;
+static int g_r_cleared = -1, g_e_cleared = -1;
+static int res_family(const char *name){
+    if(name[0]=='r' && name[1]=='(') return 1;
+    if(name[0]=='e' && name[1]=='(') return 2;
+    if(!strncmp(name,"_b[",3) || !strncmp(name,"_se[",4)) return 2;
+    return 0;
+}
+static void res_drop_family(MacroKV **tbl,int fam){
+    for(MacroKV **pp=tbl; *pp; ){
+        MacroKV *m=*pp;
+        if(res_family(m->name)==fam){ *pp=m->next; free(m->name); free(m->val); free(m); }
+        else pp=&m->next;
+    }
+}
+
 void mac_set(MacroKV **tbl,const char *name,const char *val){
+    { int fam=res_family(name);
+      if(fam==1 && g_r_cleared!=g_tea_result_gen){ g_r_cleared=g_tea_result_gen; res_drop_family(tbl,1); }
+      if(fam==2 && g_e_cleared!=g_tea_result_gen){ g_e_cleared=g_tea_result_gen; res_drop_family(tbl,2); } }
     for(MacroKV*m=*tbl;m;m=m->next) if(!strcmp(m->name,name)){ free(m->val); m->val=strdup(val); return; }
     MacroKV*m=calloc(1,sizeof*m); m->name=strdup(name); m->val=strdup(val); m->next=*tbl; *tbl=m;
 }
@@ -95,6 +127,329 @@ static int eval_scalar(Interp *ip,const char *e,char *out,size_t n){
     else if(v.num==(long long)v.num) snprintf(out,n,"%lld",(long long)v.num);
     else snprintf(out,n,"%.10g",v.num);
     eval_free(&v); return 0;
+}
+
+/* an error from one of the interpreter's own statements, with the
+ * do-file line in front when there is one */
+static void ierr(const char *fmt, ...){
+    va_list ap; va_start(ap, fmt);
+    if(g_current_line) fprintf(stderr, "line %d: ", g_current_line);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+}
+
+/* Evaluate an expression to a value (number or string) rather than to
+ * text.  Returns 0 and fills *out (free with eval_free), or an error
+ * code with *err set: 111 for a name that is not there, 198 otherwise. */
+static int eval_value(Interp *ip, const char *e, EVal *out, const char **err){
+    Frame scratch; Frame *f;
+    if(ip && ip->ws && ip->ws->cur) f = ip->ws->cur;
+    else { memset(&scratch,0,sizeof scratch); scratch.ts_panel=scratch.ts_time=-1; f=&scratch; }
+    const char *perr = NULL;
+    Node *a = expr_parse(e, f, &perr);
+    if(!a){ *err = perr ? perr : "cannot be read as an expression";
+            return (perr && strstr(perr, "not found")) ? 111 : 198; }
+    EvalCtx ec = {0}; ec.f = f; ec.n = 1; ec.N = (long)f->nobs; ec.i = 0;
+    *out = expr_eval(a, &ec);
+    node_free(a);
+    tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    if(ec.err){ *err = ec.err; eval_free(out); return 198; }
+    *err = NULL;
+    return 0;
+}
+
+/* a value as display prints it when no format is given */
+static void value_text(const EVal *v, char *out, size_t n){
+    if(v->is_str) snprintf(out, n, "%s", v->str ? v->str : "");
+    else if(sv_is_miss(v->num)){ int c = sv_miss_code(v->num);
+        if(c <= 0) snprintf(out, n, "."); else snprintf(out, n, ".%c", 'a' + c - 1); }
+    else if(v->num == (long long)v->num && fabs(v->num) < 1e15) snprintf(out, n, "%lld", (long long)v->num);
+    else snprintf(out, n, "%.10g", v->num);
+}
+
+/* ---- display ---------------------------------------------------------------
+ * display [element ...]
+ *
+ * Elements are separated by spaces and written one after another:
+ *   "text"  `"text"'     literal text
+ *   expression            its value; several words may form one expression
+ *                         (display 2 + 2), and the longest run of words
+ *                         that reads as an expression is taken
+ *   %fmt                  format for the next value:  %9.2f  %12.0g  %10.3e
+ *                         %12.2fc (commas)  %-20s  %td %tm %tq %ty
+ *   _newline  _n          start a new line      (_newline(3): three)
+ *   _column(#) _col(#)    move to column #
+ *   _skip(#)              # spaces
+ *   _dup(#)               write the next element # times
+ *   _char(#)              the character with that code
+ *   _continue             do not end the line
+ *   as text|result|error|input,  in smcl|red|...      accepted, no effect
+ *
+ * An element that is none of these is an error (111 for an unknown name,
+ * 198 otherwise).  Before v1.6.65 it was printed as typed, so a
+ * misspelled variable or an unset result showed up as its own name. */
+typedef struct { char *s; size_t n, cap; } DBuf;
+static void db_put(DBuf *b, const char *t, size_t len){
+    if(b->n + len + 1 > b->cap){ size_t nc = b->cap ? b->cap * 2 : 512;
+        while(nc < b->n + len + 1) nc *= 2;
+        b->s = realloc(b->s, nc); b->cap = nc; }
+    memcpy(b->s + b->n, t, len); b->n += len; b->s[b->n] = 0;
+}
+/* 1-based column the next character will land in */
+static long db_column(const DBuf *b){
+    long col = 1;
+    for(size_t i = b->n; i > 0 && b->s[i-1] != '\n'; i--)
+        if(((unsigned char)b->s[i-1] & 0xC0) != 0x80) col++;      /* count UTF-8 lead bytes */
+    return col;
+}
+
+extern void tea_fmt_num(const char *fmt, double x, char *out, size_t n);   /* commands.c */
+
+/* Format one value with a %fmt.  Returns 0, or 120 for a format tea does
+ * not have (the message is written to msg). */
+static int display_format(const char *fmt, const EVal *v, char *out, size_t n,
+                          char *msg, size_t msgn){
+    const char *p = fmt + 1;
+    char flags[4] = ""; int nf = 0;
+    while((*p == '-' || *p == '0' || *p == '+') && nf < 3){ flags[nf++] = *p++; flags[nf] = 0; }
+    int width = -1, prec = -1;
+    if(isdigit((unsigned char)*p)){ width = 0; while(isdigit((unsigned char)*p)) width = width*10 + (*p++ - '0'); }
+    if(*p == '.'){ p++; prec = 0; while(isdigit((unsigned char)*p)) prec = prec*10 + (*p++ - '0'); }
+    if(width > 200) width = 200;
+    if(prec > 30) prec = 30;
+    char type = *p;
+    if(type == 's' && p[1] == 0){
+        if(!v->is_str){ snprintf(msg, msgn, "%s is a string format, and the value is a number", fmt); return 120; }
+        int left = strchr(flags, '-') != NULL;
+        if(width < 0) snprintf(out, n, "%s", v->str ? v->str : "");
+        else if(left) snprintf(out, n, "%-*s", width, v->str ? v->str : "");
+        else snprintf(out, n, "%*s", width, v->str ? v->str : "");
+        return 0;
+    }
+    if(v->is_str){ snprintf(msg, msgn, "%s is a numeric format, and the value is a string", fmt); return 120; }
+    if(type == 't'){ tea_fmt_num(fmt, v->num, out, n); return 0; }
+    if(sv_is_miss(v->num)){
+        char mt[4]; value_text(v, mt, sizeof mt);
+        if(width > 0) snprintf(out, n, strchr(flags,'-') ? "%-*s" : "%*s", width, mt);
+        else snprintf(out, n, "%s", mt);
+        return 0;
+    }
+    int commas = 0;
+    char lt = (char)tolower((unsigned char)type);
+    if((lt == 'f' || lt == 'g' || lt == 'e') && (p[1] == 0 || (p[1] == 'c' && p[2] == 0))){
+        commas = (p[1] == 'c');
+    } else {
+        snprintf(msg, msgn, "%s is not a format tea has (use %%w.df, %%w.dg, %%w.de, %%ws, or a %%t date format)", fmt);
+        return 120;
+    }
+    /* %w.0g: as many significant digits as the width has room for */
+    if(lt == 'g' && prec <= 0) prec = width > 2 ? (width - 2 > 17 ? 17 : width - 2) : 7;
+    if(prec < 0) prec = lt == 'g' ? 7 : 6;
+    char pf[24], body[320];
+    snprintf(pf, sizeof pf, "%%%s.%d%c", strchr(flags,'+') ? "+" : "", prec, lt);
+    snprintf(body, sizeof body, pf, v->num);
+    if(commas && lt == 'f'){
+        /* thousands separators in the integer part */
+        char t[420]; int w = 0;
+        const char *b = body; if(*b == '-' || *b == '+') t[w++] = *b++;
+        const char *dot = strchr(b, '.'); int il = dot ? (int)(dot - b) : (int)strlen(b);
+        for(int i = 0; i < il; i++){ t[w++] = b[i]; if((il - 1 - i) % 3 == 0 && i != il - 1) t[w++] = ','; }
+        snprintf(t + w, sizeof t - (size_t)w, "%s", b + il);
+        snprintf(body, sizeof body, "%s", t);
+    }
+    int blen = (int)strlen(body);
+    if(width > blen){
+        if(strchr(flags, '-')) snprintf(out, n, "%-*s", width, body);
+        else if(strchr(flags, '0') && lt == 'f'){
+            /* zero padding goes after the sign */
+            int neg = (body[0] == '-' || body[0] == '+');
+            char t[420]; int w = 0;
+            if(neg) t[w++] = body[0];
+            for(int i = 0; i < width - blen; i++) t[w++] = '0';
+            snprintf(t + w, sizeof t - (size_t)w, "%s", body + neg);
+            snprintf(out, n, "%s", t);
+        }
+        else snprintf(out, n, "%*s", width, body);
+    } else snprintf(out, n, "%s", body);
+    return 0;
+}
+
+/* Split display's arguments into elements.  An element ends at a space
+ * outside quotes, parentheses and brackets; a quoted string is an element
+ * of its own even when it touches its neighbours ("a"_n"b").  kind: 0 a
+ * bare word, 1 "string", 2 `"compound string"' (text holds the inside). */
+typedef struct { char *text; int kind; } DTok;
+static int display_split(const char *p, DTok **out){
+    int n = 0, cap = 16; DTok *T = malloc((size_t)cap * sizeof *T);
+    while(*p){
+        while(*p == ' ' || *p == '\t') p++;
+        if(!*p) break;
+        DBuf b = {0}; int kind = 0;
+        if(p[0] == '`' && p[1] == '"'){
+            kind = 2; p += 2; int d = 1;
+            while(*p && d){
+                if(p[0] == '`' && p[1] == '"'){ d++; db_put(&b, "`\"", 2); p += 2; continue; }
+                if(p[0] == '"' && p[1] == '\''){ d--; if(d) db_put(&b, "\"'", 2); p += 2; continue; }
+                db_put(&b, p, 1); p++;
+            }
+        } else if(*p == '"'){
+            kind = 1; db_put(&b, p, 1); p++;
+            while(*p){
+                if(p[0] == '"' && p[1] == '"'){ db_put(&b, "\"\"", 2); p += 2; continue; }
+                if(*p == '"'){ db_put(&b, p, 1); p++; break; }
+                db_put(&b, p, 1); p++;
+            }
+        } else {
+            int paren = 0, brack = 0, inq = 0;
+            while(*p){
+                if(inq){ if(*p == '"') inq = 0; db_put(&b, p, 1); p++; continue; }
+                if(*p == '"'){ if(paren == 0 && brack == 0) break; inq = 1; db_put(&b, p, 1); p++; continue; }
+                if(p[0] == '`' && p[1] == '"' && paren == 0 && brack == 0) break;
+                if(*p == '(') paren++; else if(*p == ')'){ if(paren > 0) paren--; }
+                else if(*p == '[') brack++; else if(*p == ']'){ if(brack > 0) brack--; }
+                else if((*p == ' ' || *p == '\t') && paren == 0 && brack == 0) break;
+                db_put(&b, p, 1); p++;
+            }
+        }
+        if(!b.s){ b.s = malloc(1); b.s[0] = 0; }
+        if(n == cap){ cap *= 2; T = realloc(T, (size_t)cap * sizeof *T); }
+        T[n].text = b.s; T[n].kind = kind; n++;
+    }
+    *out = T;
+    return n;
+}
+
+/* `_name' or `_name(arg)': is tok this directive?  arg gets the text
+ * inside the parentheses ("" when there are none). */
+static int display_directive(const char *tok, const char *name, char *arg, size_t argn){
+    size_t L = strlen(name);
+    if(strncmp(tok, name, L)) return 0;
+    arg[0] = 0;
+    if(tok[L] == 0) return 1;
+    if(tok[L] != '(') return 0;
+    size_t tl = strlen(tok);
+    if(tok[tl-1] != ')') return 0;
+    snprintf(arg, argn, "%.*s", (int)(tl - L - 2), tok + L + 1);
+    return 1;
+}
+
+static int do_display(Interp *ip, const char *args, bool quiet){
+    DTok *T = NULL; int nt = display_split(args, &T);
+    DBuf out = {0}; db_put(&out, "", 0);
+    int rc = 0, no_newline = 0; long dup = 1;
+    char fmt[48] = "";
+    char msg[256] = "";
+    #define DISP_FAIL(code, ...) do{ snprintf(msg, sizeof msg, __VA_ARGS__); rc = (code); goto disp_done; }while(0)
+    for(int i = 0; i < nt && !rc; ){
+        const char *tk = T[i].text; int kind = T[i].kind;
+        char arg[256];
+        if(kind == 0){
+            /* styles and colours: nothing to draw */
+            if(!strcmp(tk, "as") && i + 1 < nt && T[i+1].kind == 0){
+                static const char *const sty[] = {"error","err","text","txt","result","res","input","inp",NULL};
+                int hit = 0; for(int k = 0; sty[k]; k++) if(!strcmp(T[i+1].text, sty[k])) hit = 1;
+                if(hit){ i += 2; continue; }
+            }
+            if(!strcmp(tk, "in") && i + 1 < nt && T[i+1].kind == 0){
+                static const char *const col[] = {"red","green","yellow","blue","white","smcl",NULL};
+                int hit = 0; for(int k = 0; col[k]; k++) if(!strcmp(T[i+1].text, col[k])) hit = 1;
+                if(hit){ i += 2; continue; }
+            }
+            if(tk[0] == '%' && tk[1]){
+                if(fmt[0]) DISP_FAIL(198, "two formats in a row (%s %s): a format applies to the value after it", fmt, tk);
+                snprintf(fmt, sizeof fmt, "%s", tk); i++; continue;
+            }
+            /* directives.  A following operator means _n is being used
+             * in arithmetic (_n + 1), which is an expression. */
+            int next_is_op = i + 1 < nt && T[i+1].kind == 0 && strchr("+*/^=<>!&|", T[i+1].text[0]) != NULL;
+            if(!next_is_op && (display_directive(tk, "_newline", arg, sizeof arg) ||
+                               display_directive(tk, "_n", arg, sizeof arg))){
+                long k = 1;
+                if(arg[0]){ EVal v; const char *e; int erc = eval_value(ip, arg, &v, &e);
+                    if(erc || v.is_str || sv_is_miss(v.num)){ if(!erc) eval_free(&v);
+                        DISP_FAIL(198, "%s: the number of lines must be a number", tk); }
+                    k = (long)v.num; eval_free(&v); }
+                for(long q = 0; q < k && q < 1000; q++) db_put(&out, "\n", 1);
+                i++; continue;
+            }
+            if(display_directive(tk, "_column", arg, sizeof arg) || display_directive(tk, "_col", arg, sizeof arg) ||
+               display_directive(tk, "_skip", arg, sizeof arg)  || display_directive(tk, "_dup", arg, sizeof arg) ||
+               display_directive(tk, "_char", arg, sizeof arg)){
+                if(!arg[0]) DISP_FAIL(198, "%s needs a number in parentheses, as in %s(10)", tk, tk);
+                EVal v; const char *e; int erc = eval_value(ip, arg, &v, &e);
+                if(erc || v.is_str || sv_is_miss(v.num) || v.num < 0 || v.num > 100000){
+                    if(!erc) eval_free(&v);
+                    DISP_FAIL(198, "%s: expected a number from 0 to 100000 in the parentheses", tk); }
+                long k = (long)v.num; eval_free(&v);
+                if(!strncmp(tk, "_col", 4)){ long col = db_column(&out); for(; col < k; col++) db_put(&out, " ", 1); }
+                else if(!strncmp(tk, "_skip", 5)){ for(long q = 0; q < k; q++) db_put(&out, " ", 1); }
+                else if(!strncmp(tk, "_dup", 4)) dup = k;
+                else { char ch = (char)k; if(k > 0 && k < 256) db_put(&out, &ch, 1); }
+                i++; continue;
+            }
+            if(!strcmp(tk, "_continue") || !strcmp(tk, "_c")){ no_newline = 1; i++; continue; }
+            if(!strncmp(tk, "_request", 8)) DISP_FAIL(198, "_request is not available (tea does not read input in display)");
+        }
+        /* text or a value */
+        char piece[4200]; int have = 0;
+        if(kind == 2){
+            if(fmt[0]){ EVal v; v.is_str = true; v.str = T[i].text; v.num = 0;
+                int frc = display_format(fmt, &v, piece, sizeof piece, msg, sizeof msg);
+                if(frc){ rc = frc; goto disp_done; } }
+            else snprintf(piece, sizeof piece, "%s", T[i].text);
+            have = 1; i++;
+        } else {
+            int next_op = i + 1 < nt && T[i+1].kind == 0 && strchr("+*/^=<>!&|", T[i+1].text[0]) != NULL;
+            if(kind == 1 && !next_op && !fmt[0]){
+                /* a plain "string": its text, with "" standing for one quote */
+                const char *q = tk + 1; int w = 0;
+                while(*q && w < (int)sizeof piece - 1){
+                    if(q[0] == '"' && q[1] == '"'){ piece[w++] = '"'; q += 2; continue; }
+                    if(q[0] == '"') break;
+                    piece[w++] = *q++;
+                }
+                piece[w] = 0; have = 1; i++;
+            } else {
+                /* the longest run of elements that reads as one expression */
+                int last = nt; if(last > i + 48) last = i + 48;
+                const char *first_err = NULL; int first_rc = 198;
+                for(int j = last; j > i && !have; j--){
+                    DBuf e = {0};
+                    for(int k = i; k < j; k++){
+                        if(k > i) db_put(&e, " ", 1);
+                        if(T[k].kind == 2){ db_put(&e, "\"", 1); db_put(&e, T[k].text, strlen(T[k].text)); db_put(&e, "\"", 1); }
+                        else db_put(&e, T[k].text, strlen(T[k].text));
+                    }
+                    EVal v; const char *perr = NULL;
+                    int erc = eval_value(ip, e.s, &v, &perr);
+                    free(e.s);
+                    if(erc){ if(j == i + 1){ first_err = perr; first_rc = erc; } continue; }
+                    if(fmt[0]){ int frc = display_format(fmt, &v, piece, sizeof piece, msg, sizeof msg);
+                        if(frc){ eval_free(&v); rc = frc; goto disp_done; } }
+                    else value_text(&v, piece, sizeof piece);
+                    eval_free(&v);
+                    have = 1; i = j;
+                }
+                if(!have) DISP_FAIL(first_rc, "%s: %s", tk, first_err ? first_err : "cannot be read as an expression");
+            }
+        }
+        fmt[0] = 0;
+        for(long q = 0; q < dup; q++) db_put(&out, piece, strlen(piece));
+        dup = 1;
+    }
+    if(fmt[0]) DISP_FAIL(198, "the format %s has no value after it", fmt);
+disp_done:
+    #undef DISP_FAIL
+    if(rc) ierr("display: %s\n", msg);
+    else if(!quiet){
+        printf(no_newline ? "%s" : "%s\n", out.s);
+        fflush(stdout);
+        extern FILE *g_logfp;
+        if(g_logfp){ fprintf(g_logfp, no_newline ? "%s" : "%s\n", out.s); fflush(g_logfp); }
+    }
+    for(int i = 0; i < nt; i++) free(T[i].text);
+    free(T); free(out.s);
+    return rc;
 }
 
 /* macro expansion: `local' , $glob/${glob}, r(name)/e(name), `=expr'
@@ -150,11 +505,37 @@ char *macro_expand(Interp *ip,const char *line){
                 if(brace && *p=='}') p++;
                 const char *v=mac_get(ip->globals,nm); PUT(v?v:"");
             }
-        } else if(!in_dquote && (p[0]=='r'||p[0]=='e')&&p[1]=='('&&strchr(p,')')){
-            const char *e=strchr(p,')'); char key[64];
+        } else if(!in_dquote && (p[0]=='r'||p[0]=='e')&&p[1]=='('&&strchr(p,')')
+                  && (p==line || !(isalnum((unsigned char)p[-1])||p[-1]=='_'||p[-1]=='.'))){
+            /* r(name) / e(name): a stored result.  It must be a word of
+             * its own: without the test above, the tail of floor(mean) or
+             * upper(N) was read as r(mean) / r(N) and replaced by a number.
+             * A result nobody stored is missing, as a number would be. */
+            const char *e=strchr(p,')'); char key[96];
             snprintf(key,sizeof key,"%.*s",(int)(e-p+1),p);
+            if(memchr(p,'`',(size_t)(e-p)) || memchr(p,'$',(size_t)(e-p))){
+                /* r(`name'): the macro inside is expanded first */
+                char inner[64]; snprintf(inner,sizeof inner,"%.*s",(int)(e-p-2),p+2);
+                char *ix=macro_expand(ip,inner);
+                snprintf(key,sizeof key,"%c(%s)",p[0],ix);
+                free(ix);
+            }
             const char *v=mac_get(ip->rret,key);
-            if(v){ PUT(v); p=e+1; } else { char c2[2]={*p,0}; PUT(c2); p++; }
+            size_t kl=strlen(key);
+            int ident = kl > 3;
+            for(size_t q=2; q+1<kl && ident; q++)
+                if(!(isalnum((unsigned char)key[q])||key[q]=='_')) ident=0;
+            if(v){
+                /* a number goes in as typed; anything else is a string
+                 * result (e(cmd), e(depvar)) and goes in quoted, so that
+                 * display e(cmd) and "..." == e(cmd) see a string */
+                char *vend=NULL; (void)strtod(v,&vend);
+                int numeric = (vend!=v && *vend==0) || (v[0]=='.' && (v[1]==0 || (v[2]==0 && v[1]>='a' && v[1]<='z')));
+                if(numeric || v[0]=='"') PUT(v);
+                else { PUT("\""); PUT(v); PUT("\""); }
+                p=e+1; }
+            else if(ident && strcmp(key,"e(sample)")){ PUT("."); p=e+1; }
+            else { char c2[2]={*p,0}; PUT(c2); p++; }
         } else if(!in_dquote && p[0]=='_'
                   && (p[1]=='b' || (p[1]=='s' && p[2]=='e'))
                   && (p[1]=='b' ? p[2]=='[' : p[3]=='[')){
@@ -166,8 +547,15 @@ char *macro_expand(Interp *ip,const char *line){
             const char *lb = strchr(p, '[');
             const char *rb = lb ? strchr(lb, ']') : NULL;
             if(lb && rb){
-                char key[96];
+                char key[160];
                 snprintf(key, sizeof key, "%.*s", (int)(rb - p + 1), p);
+                if(memchr(lb, '`', (size_t)(rb - lb)) || memchr(lb, '$', (size_t)(rb - lb))){
+                    /* _b[`v']: the macro inside is expanded first */
+                    char inner[96]; snprintf(inner, sizeof inner, "%.*s", (int)(rb - lb - 1), lb + 1);
+                    char *ix = macro_expand(ip, inner);
+                    snprintf(key, sizeof key, "%.*s[%s]", (int)(lb - p), p, ix);
+                    free(ix);
+                }
                 const char *v = mac_get(ip->rret, key);
                 if(v){ PUT(v); p = rb + 1; }
                 else  { PUT("."); p = rb + 1; }   /* missing if absent */
@@ -195,6 +583,18 @@ static void mute_end(int sv[2]){
     fflush(stdout); fflush(stderr);
     if(sv[0]>=0){ dup2(sv[0],1); close(sv[0]); }
     if(sv[1]>=0){ dup2(sv[1],2); close(sv[1]); }
+}
+
+static int quiet_begin(void){
+    fflush(stdout);
+    int sv = dup(1);
+    int nul = open("/dev/null", O_WRONLY);
+    if(nul >= 0){ dup2(nul, 1); close(nul); }
+    return sv;
+}
+static void quiet_end(int sv){
+    fflush(stdout);
+    if(sv >= 0){ dup2(sv, 1); close(sv); }
 }
 
 /* cooperative interrupt for embedding frontends (GUI Break button):
@@ -237,18 +637,31 @@ int run_line(Interp *ip,const char *raw){
         return 0;
     }
 
-    int cap=0; bool quiet=false;
-    /* prefixes: capture / quietly / noisily (repeatable) */
+    int cap=0, mute=0; bool quiet=false, noisy=false;
+    /* prefixes: capture / quietly / noisily (repeatable).  They apply
+     * left to right and the later one wins where they disagree:
+     *   capture CMD            run silently, keep the return code in _rc
+     *   capture noisily CMD    keep the return code AND show the output
+     *   quietly CMD            hide the output
+     *   noisily CMD            show it, even inside a quietly { } block */
     for(;;){
-        if(!strncmp(s,"capture ",8)||!strncmp(s,"cap ",4)){ cap=1; s+=(s[3]==' '?4:8); }
-        else if(!strncmp(s,"quietly ",8)||!strncmp(s,"qui ",4)){ quiet=1; s+=(s[3]==' '?4:8); }
-        else if(!strncmp(s,"noisily ",8)||!strncmp(s,"noi ",4)){ s+=(s[3]==' '?4:8); }
+        if(!strncmp(s,"capture ",8)||!strncmp(s,"cap ",4)){ cap=1; mute=1; s+=(s[3]==' '?4:8); }
+        else if(!strncmp(s,"quietly ",8)||!strncmp(s,"qui ",4)){ quiet=true; noisy=false; s+=(s[3]==' '?4:8); }
+        else if(!strncmp(s,"noisily ",8)||!strncmp(s,"noi ",4)){ noisy=true; quiet=false; mute=0; s+=(s[3]==' '?4:8); }
         else break;
         while(*s==' ')s++;
     }
+    /* a line-level noisily overrides an enclosing quietly { } block */
+    quiet = quiet || (ip->quiet && !noisy);
     int _mfd[2] = {-1,-1};
-    if(cap){ mute_begin(_mfd); g_tea_last_rc = 0; }  /* success leaves _rc==0 */
-    #define RL_DONE() do{ if(cap) mute_end(_mfd); }while(0)
+    if(cap) g_tea_last_rc = 0;                       /* success leaves _rc==0 */
+    if(mute) mute_begin(_mfd);
+    /* quietly: standard output is closed off for the length of the
+     * command, so a handler that forgets to look at its quiet flag is
+     * quiet all the same (ttest was not).  Errors still come through. */
+    int _qfd = -1;
+    if(quiet && !mute) _qfd = quiet_begin();
+    #define RL_DONE() do{ if(_qfd>=0) quiet_end(_qfd); if(mute) mute_end(_mfd); }while(0)
 
     /* by / bysort prefix:  by[sort] groupvars [(sortvars)] : cmd */
     int *byv=NULL,nby=0; int *sortk=NULL,nsk=0; bool bysort=false;
@@ -286,6 +699,28 @@ int run_line(Interp *ip,const char *raw){
     char *ex=macro_expand(ip,s);
     char *t=ex; while(*t==' ')t++;
     if(!*t){ free(ex); free(byv); free(sortk); RL_DONE(); return 0; }
+
+    /* by: in front of one of the interpreter's own statements.  None of
+     * them works group by group.  assert is let through when its
+     * condition does not look at position (_n, _N, a subscript), because
+     * then "true in every group" and "true everywhere" are the same
+     * thing; anything else is refused instead of being run once on the
+     * whole dataset. */
+    if(nby>0){
+        static const char *const own[]={"assert","display","di","local","global","scalar",
+            "tempvar","foreach","forvalues","while","if","else","macro","matrix",NULL};
+        char w0[32]; int wn=0;
+        while(t[wn] && !isspace((unsigned char)t[wn]) && wn<31){ w0[wn]=t[wn]; wn++; }
+        w0[wn]=0;
+        int is_own=0; for(int k=0;own[k];k++) if(!strcmp(own[k],w0)) is_own=1;
+        if(is_own && !(!strcmp(w0,"assert") && !strstr(t,"_n") && !strstr(t,"_N") && !strchr(t,'['))){
+            extern int tea_by_refused(const char *cmd);
+            int brc=tea_by_refused(w0);
+            free(ex); free(byv); free(sortk); RL_DONE();
+            g_tea_last_rc=ip->rc=brc;
+            return cap?0:brc;
+        }
+    }
 
     /* interpreter-native statements */
 
@@ -429,7 +864,15 @@ int run_line(Interp *ip,const char *raw){
         }
         int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
         char val[2048];
-        if(isexp){ eval_scalar(ip,p,val,sizeof val); }
+        if(isexp){
+            /* a macro set from an expression that cannot be evaluated is
+             * an error; it used to receive the text of the expression */
+            EVal ev; const char *perr=NULL; int erc=eval_value(ip,p,&ev,&perr);
+            if(erc){ ierr("local %s: %s\n",nm,perr?perr:"bad expression");
+                free(ex);free(byv);free(sortk); RL_DONE();
+                g_tea_last_rc=ip->rc=erc; return cap?0:erc; }
+            value_text(&ev,val,sizeof val); eval_free(&ev);
+        }
         else { snprintf(val,sizeof val,"%s",p);
             for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
             /* strip surrounding double quotes: `local v "x y"` -> v = `x y`;
@@ -446,91 +889,79 @@ int run_line(Interp *ip,const char *raw){
         char *p=t+7; while(*p==' ')p++; char nm[128]; int n=0;
         while(*p&&!isspace((unsigned char)*p)&&*p!='='&&n<127)nm[n++]=*p++; nm[n]=0;
         while(*p==' ')p++; int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
-        char val[2048]; if(isexp)eval_scalar(ip,p,val,sizeof val);
+        char val[2048];
+        if(isexp){
+            EVal ev; const char *perr=NULL; int erc=eval_value(ip,p,&ev,&perr);
+            if(erc){ ierr("global %s: %s\n",nm,perr?perr:"bad expression");
+                free(ex);free(byv);free(sortk); RL_DONE();
+                g_tea_last_rc=ip->rc=erc; return cap?0:erc; }
+            value_text(&ev,val,sizeof val); eval_free(&ev);
+        }
         else { snprintf(val,sizeof val,"%s",p); for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
             size_t L=strlen(val);
             if(L>=2 && val[0]=='"' && val[L-1]=='"'){ memmove(val, val+1, L-2); val[L-2]=0; } }
         mac_set(&ip->globals,nm,val); free(ex);free(byv);free(sortk); RL_DONE(); return 0;
     }
-    if(!strncmp(t,"display ",8)||!strncmp(t,"di ",3)||!strcmp(t,"display")){
-        char *p=t+(t[2]==' '?3:8); while(*p==' ')p++;
-        char outb[4096]; int ob=0;
-        while(*p){
-            while(*p==' ')p++;
-            if(!*p) break;
-            /* Stata display styles are directives, not output: `as error`,
-             * `as text/result/input`, and the old `in red` color syntax.
-             * Recognize and skip them (tea draws no colors). */
-            if(!strncmp(p,"as ",3)){
-                char *q=p+3; while(*q==' ')q++;
-                static const char *sty[]={"error","err","text","txt","result","res","input","inp",NULL};
-                for(int k=0;sty[k];k++){ size_t L=strlen(sty[k]);
-                    if(!strncmp(q,sty[k],L) && (q[L]==0||q[L]==' ')){ p=q+L; goto disp_continue; } }
-            }
-            if(!strncmp(p,"in ",3)){
-                char *q=p+3; while(*q==' ')q++;
-                static const char *col[]={"red","green","yellow","blue","white","smcl",NULL};
-                for(int k=0;col[k];k++){ size_t L=strlen(col[k]);
-                    if(!strncmp(q,col[k],L) && (q[L]==0||q[L]==' ')){ p=q+L; goto disp_continue; } }
-            }
-            /* compound-quoted string `"..."' — contents verbatim, nesting kept */
-            if(p[0]=='`' && p[1]=='"'){
-                p+=2; int d=1;
-                while(*p && d && ob<4090){
-                    if(p[0]=='`' && p[1]=='"'){ d++; outb[ob++]='`'; if(ob<4090)outb[ob++]='"'; p+=2; continue; }
-                    if(p[0]=='"' && p[1]=='\''){ d--; if(d){ outb[ob++]='"'; if(ob<4090)outb[ob++]='\''; } p+=2; continue; }
-                    outb[ob++]=*p++;
-                }
-                goto disp_continue;
-            }
-            if(*p=='"'){ p++;
-                while(*p && ob<4090){
-                    if(p[0]=='"' && p[1]=='"'){ outb[ob++]='"'; p+=2; continue; }  /* "" = literal " */
-                    if(p[0]=='"') break;
-                    outb[ob++]=*p++;
-                }
-                if(*p=='"')p++; }
-            else { char seg[1024]; int n=0; int paren=0; int inq=0;
-                while(*p && ob<4090 && n<1023){
-                    if(*p=='"' && paren==0) break;  /* end of bareword segment */
-                    if(*p=='"') inq=!inq;
-                    else if(!inq){
-                        if(*p=='(') paren++;
-                        else if(*p==')'){ if(paren==0) break; paren--; }
-                    }
-                    seg[n++]=*p++;
-                }
-                seg[n]=0;
-                /* trim trailing spaces of segment */
-                for(int z=n-1;z>=0&&seg[z]==' ';z--)seg[z]=0;
-                char vb[512];
-                if(seg[0]&&eval_scalar(ip,seg,vb,sizeof vb)==0){ int l=strlen(vb); if(ob+l<4090){memcpy(outb+ob,vb,l);ob+=l;} }
-                else { int l=strlen(seg); if(ob+l<4090){memcpy(outb+ob,seg,l);ob+=l;} }
-            }
-            disp_continue: ;
-        }
-        outb[ob]=0;
-        /* quietly suppresses display too (Stata) — both the prefix form
-         * and a surrounding quietly { ... } block (ip->quiet). */
-        if(!quiet && !ip->quiet){
-            printf("%s\n",outb);
-            /* Tee display output to log file if one is open. */
-            extern FILE *g_logfp;
-            if(g_logfp){ fprintf(g_logfp, "%s\n", outb); fflush(g_logfp); }
-        }
-        free(ex);free(byv);free(sortk); RL_DONE(); return 0;
+    if(!strncmp(t,"display ",8)||!strncmp(t,"di ",3)||!strcmp(t,"display")||!strcmp(t,"di")){
+        const char *p = (t[2]==' ') ? t+3 : (t[2]==0 ? t+2 : (t[7]==' ' ? t+8 : t+7));
+        int drc = do_display(ip, p, quiet);
+        free(ex);free(byv);free(sortk); RL_DONE();
+        g_tea_last_rc=ip->rc=drc;
+        return cap?0:drc;
     }
-    if(!strncmp(t,"scalar ",7)){ char *p=t+7; if(!strncmp(p,"define ",7))p+=7;
-        char nm[128]; int n=0; while(*p&&*p!='='&&!isspace((unsigned char)*p)&&n<127)nm[n++]=*p++; nm[n]=0;
-        while(*p==' '||*p=='=')p++; char val[512]; eval_scalar(ip,p,val,sizeof val);
-        mac_set(&ip->globals,nm,val); free(ex);free(byv);free(sortk); RL_DONE(); return 0; }
+    if(!strncmp(t,"scalar ",7)){
+        /* scalar [define] name = exp | scalar list | scalar drop name ...|_all */
+        char *p=t+7; while(*p==' ')p++;
+        int src=0;
+        if(!strncmp(p,"list",4) && (p[4]==0||p[4]==' ')){
+            const char *nm;
+            for(int k=0; !quiet && (nm=tea_scalar_name(k))!=NULL; k++){
+                double v=0; const char *sv=NULL; int kind=tea_scalar_get(nm,&v,&sv);
+                if(kind==2) printf("%12s = %s\n", nm, sv);
+                else { EVal ev; ev.is_str=false; ev.num=v; ev.str=NULL; char b[64]; value_text(&ev,b,sizeof b);
+                       printf("%12s = %s\n", nm, b); }
+            }
+        } else if(!strncmp(p,"drop ",5)){
+            char *q=p+5; char *sp=NULL;
+            for(char *w=strtok_r(q," ",&sp); w && !src; w=strtok_r(NULL," ",&sp)){
+                if(!strcmp(w,"_all")) tea_scalar_drop(NULL);
+                else if(!tea_scalar_drop(w)){ ierr("scalar %s not found\n",w); src=111; }
+            }
+        } else {
+            if(!strncmp(p,"define ",7)){ p+=7; while(*p==' ')p++; }
+            char nm[128]; int n=0;
+            while(*p&&*p!='='&&!isspace((unsigned char)*p)&&n<127)nm[n++]=*p++;
+            nm[n]=0;
+            while(*p==' ')p++;
+            int okn = n>0 && n<=32 && (isalpha((unsigned char)nm[0])||nm[0]=='_');
+            for(int k=0;k<n&&okn;k++) if(!(isalnum((unsigned char)nm[k])||nm[k]=='_')) okn=0;
+            if(!okn || *p!='='){
+                ierr("scalar: write  scalar name = expression\n"); src=198;
+            } else {
+                p++; while(*p==' ')p++;
+                EVal v; const char *perr=NULL;
+                src=eval_value(ip,p,&v,&perr);
+                if(src) ierr("scalar %s: %s\n",nm,perr?perr:"bad expression");
+                else {
+                    tea_scalar_set(nm, v.is_str, v.is_str?0:v.num, v.is_str?v.str:NULL);
+                    /* the value is also reachable as $name, as before */
+                    char txt[2100]; value_text(&v,txt,sizeof txt);
+                    mac_set(&ip->globals,nm,txt);
+                    eval_free(&v);
+                }
+            }
+        }
+        free(ex);free(byv);free(sortk); RL_DONE();
+        g_tea_last_rc=ip->rc=src;
+        return cap?0:src;
+    }
     if(!strcmp(t,"describe")||!strncmp(t,"describe ",9)){}
 
     /* build a Cmd and dispatch */
     Cmd c; memset(&c,0,sizeof c);
     c.ip=ip; c.ws=ip->ws; c.f=ip->ws->cur;
     c.byvars=byv; c.nby=nby; c.bysort=bysort;
-    c.quiet = quiet || ip->quiet;
+    c.quiet = quiet;
     /* command word: alphanumerics + underscore only — stop at space OR comma */
     int ci=0; const char *cp=t;
     while(*cp&&!isspace((unsigned char)*cp)&&*cp!=','&&ci<31) c.cmd[ci++]=*cp++;
@@ -543,7 +974,8 @@ int run_line(Interp *ip,const char *raw){
         if(bysort) frame_physical_sort(c.f,sortk,nsk,NULL);
         else {
             bool ok = c.f->nsort>=nby; if(ok)for(int k=0;k<nby;k++)if(c.f->sortvars[k]!=byv[k])ok=false;
-            if(!ok){ fprintf(stderr,"not sorted (use bysort)\n"); free(ex);free(byv);free(sortk); RL_DONE();
+            if(!ok){ ierr("not sorted: by needs the data sorted by its variables (sort them first, or write bysort)\n");
+                free(ex);free(byv);free(sortk); RL_DONE();
                 g_tea_last_rc=ip->rc=5; return cap?0:5; }
         }
     }
@@ -675,11 +1107,11 @@ static int exec_one(Interp *ip,Lines *L,int *i){
      * where the brace-matched line range is visible.  Prefixes chain:
      * `capture quietly { ... }` works. */
     {
-        const char *r=s; int bcap=0,bquiet=0,bnoisy=0,any=0;
+        const char *r=s; int bcap=0,bmute=0,bquiet=0,bnoisy=0,any=0;
         for(;;){
-            if(!strncmp(r,"capture ",8)||!strncmp(r,"cap ",4)){ bcap=1; r+=(r[3]==' '?4:8); any=1; }
-            else if(!strncmp(r,"quietly ",8)||!strncmp(r,"qui ",4)){ bquiet=1; r+=(r[3]==' '?4:8); any=1; }
-            else if(!strncmp(r,"noisily ",8)||!strncmp(r,"noi ",4)){ bnoisy=1; r+=(r[3]==' '?4:8); any=1; }
+            if(!strncmp(r,"capture ",8)||!strncmp(r,"cap ",4)){ bcap=1; bmute=1; r+=(r[3]==' '?4:8); any=1; }
+            else if(!strncmp(r,"quietly ",8)||!strncmp(r,"qui ",4)){ bquiet=1; bnoisy=0; r+=(r[3]==' '?4:8); any=1; }
+            else if(!strncmp(r,"noisily ",8)||!strncmp(r,"noi ",4)){ bnoisy=1; bquiet=0; bmute=0; r+=(r[3]==' '?4:8); any=1; }
             else break;
             while(*r==' ')r++;
         }
@@ -691,9 +1123,11 @@ static int exec_one(Interp *ip,Lines *L,int *i){
                 if(bquiet) ip->quiet=1;
                 if(bnoisy) ip->quiet=0;
                 int mfd[2]={-1,-1};
-                if(bcap){ mute_begin(mfd); g_tea_last_rc=0; }
+                if(bcap) g_tea_last_rc=0;
+                if(bmute) mute_begin(mfd);
                 int brc = exec_range(ip,L,open+1,close-1);
-                if(bcap){ mute_end(mfd); if(brc>0){ g_tea_last_rc=ip->rc=brc; brc=0; } }
+                if(bmute) mute_end(mfd);
+                if(bcap && brc>0){ g_tea_last_rc=ip->rc=brc; brc=0; }
                 ip->quiet = savq;
                 *i=close; return brc;
             }
@@ -775,7 +1209,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
 static int exec_range(Interp *ip,Lines *L,int from,int to){
     for(int i=from;i<=to && i<L->n;i++){
         int rc=exec_one(ip,L,&i);
-        if(rc>0 && rc!=5) return rc;   /* abort do-file on hard error */
+        if(rc>0) return rc;   /* abort the do-file on any error */
     }
     return 0;
 }
@@ -1038,7 +1472,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
         }
         s->pending=false; s->in_block=false;
         int hrc=session_run_block_rc(s);
-        if(hrc>0 && hrc!=5 && !s->interactive) return hrc;
+        if(hrc>0 && !s->interactive) return hrc;
         /* fall through: process `raw` as a fresh line */
     }
 
@@ -1114,7 +1548,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
                 int idx=s->L.n-1; int rc=exec_one(s->ip,&s->L,&idx);
                 for(int z=0;z<s->L.n;z++)free(s->L.v[z]); free(s->L.v);
                 s->L.v=NULL; s->L.n=0;
-                if(rc>0 && rc!=5 && !s->interactive){ s->acc[0]=0; return rc; }
+                if(rc>0 && !s->interactive){ s->acc[0]=0; return rc; }
             }
             p = semi+1;
         }
@@ -1131,7 +1565,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
         int idx=s->L.n-1; int rc=exec_one(s->ip,&s->L,&idx);
         for(int z=0;z<s->L.n;z++)free(s->L.v[z]); free(s->L.v);
         s->L.v=NULL; s->L.n=0;
-        if(rc>0 && rc!=5 && !s->interactive) return rc;
+        if(rc>0 && !s->interactive) return rc;
     }
     return 0;
 }
@@ -1163,7 +1597,7 @@ int run_stream(Interp *ip,FILE *in,bool interactive){
         }
         int rc = tea_session_feed(s, raw, &need_more);
         free(raw);
-        if(rc>0 && rc!=5 && !interactive){
+        if(rc>0 && !interactive){
             fprintf(stderr,"do-file aborted at line %d (rc=%d)\n",g_current_line,rc);
             rc_final = rc;
             break;

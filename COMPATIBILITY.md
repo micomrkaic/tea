@@ -598,3 +598,112 @@ every golden are untouched.
   selects everything (use the right-click menu), and File > Quit now
   closes the window, so the layout is saved on the way out.
 - `make gui-test` drives each of those keys and the theme switch.
+
+## Nothing ignored in silence (v1.6.65)
+
+This release is about one kind of bug: tea accepting something and then
+carrying on as if it had not been written.  It began as four reported
+defects and an audit that ran every command with and without each
+qualifier.  Scripts that were silently wrong now either give the right
+answer or stop with an error; a few lines that used to run will now stop.
+
+### Qualifiers: `if`, `in`, weights, `by:`
+
+- Every command either honors a qualifier or refuses it (r(101); r(190)
+  for `by:`).  Before, more than twenty commands ignored `if` or `in`, most estimators
+  ignored weights, and only `generate`, `replace` and `summarize` looked
+  at `by:`.  `make qual-test` (tools/audit_qualifiers.py) now checks 294
+  command and qualifier pairs and is part of `make gate`.
+- Now honored: `if`/`in` on `collapse`, `recode`, `predict`, `xtivreg`
+  and `export`; `in` on `tabulate`; `by:` on `egen`, `drop` and `keep`.
+- Refused for now, where they used to be ignored: `if`/`in` on the
+  time-series family (`arima`, `newey`, `dfuller`, `pperron`, `var`,
+  `ucm`, `sspace`, `dfactor`, `tsfilter`, `xtabond`), on `pwcorr`,
+  `codebook`, `encode`, `margins` and `use`; weights on `logit`,
+  `probit`, `poisson`, `ivregress`, `areg`, `xtreg`, `correlate`,
+  `tabstat`, `ttest` and the graph commands; `by:` on everything except
+  `generate`, `replace`, `egen`, `summarize`, `drop` and `keep`.
+- Under `by:`, a subscript counts within the group.  `by id: gen lag =
+  x[_n-1]` used to read the first rows of the dataset for every group
+  after the first.
+- `by:` on data that are not sorted stops the do-file (r(5)).  It used to
+  print "not sorted" and carry on.
+- A bracket is a weight only if it stands alone and opens with a weight
+  word.  `generate z = x[_n==1]` used to lose its subscript.
+- `egen ..., by()` no longer leaves the data sorted by the by-variables.
+- `preserve` / `restore` bring back the sort order and the
+  `xtset`/`tsset` declaration.
+
+### Stored results
+
+- The results of a command replace those of the same kind from earlier
+  commands.  After `regress y x1`, `_b[x2]` from an earlier model is
+  missing; it used to be the old coefficient.  The same for `r()`.
+- A result nobody stored is missing (`.`); it used to print as its own
+  name.  `floor(mean)` is no longer read as `floo` + `r(mean)`.
+- `summarize, detail` stores `r(p1)` ... `r(p99)`, `r(skewness)`,
+  `r(kurtosis)`; `summarize` stores `r(Var)` and `r(sum_w)`, and stores
+  its results for the last variable of a list.  `ttest`, `correlate`,
+  `lincom`, `dfuller` and `pperron` store results; all estimators store
+  `e(cmd)` and `e(depvar)`, which come through as strings.
+- `estimates restore` brings back `_b[]`, `_se[]` and the `e()` scalars.
+
+### Numbers that change
+
+- Percentiles follow one rule everywhere (`summarize, detail`, `tabstat`,
+  `egen`, `collapse`): with P = N*p/100, the value at position ceil(P),
+  or the mean of positions P and P+1 when P is whole; with weights, the
+  same on the running total of the weights.  Three commands used three
+  interpolation rules before.
+- Skewness and kurtosis in `summarize, detail` use the moments about the
+  mean divided by N (m3/m2^1.5 and m4/m2^2).  The sample variance was
+  used before, which made both too small by (1-1/N)^1.5 and (1-1/N)^2.
+- `export delimited` writes each number so that it reads back exactly.
+  It used to write the four-significant-digit display form: 1234.5678
+  left as 1235.
+
+### Commands
+
+- `ivregress 2sls y (x = z) w`: `w` is a regressor.  It used to be
+  dropped.  A row with a missing instrument is left out; it used to
+  stop the command.
+- `collapse`: `(median)`, `(p1)` ... `(p99)`, `(iqr)`, `(firstnm)`,
+  `(lastnm)`; `newname = var`; weights as expressions.  `(median)` and
+  any unknown word used to give the mean.  Everything is checked before
+  the data are touched.
+- `export excel` writes a real .xlsx workbook (it wrote CSV text under
+  that name), with `firstrow(variables|varlabels)`, `sheet()`,
+  `nolabel`.  Both exports take a varlist, `if`, `in` and `replace`, and
+  refuse to overwrite a file without `replace`.
+- `areg` accepts `vce(robust)` and `vce(cluster v)`.
+- `recode`: `min`, `max` and `.a` are read as such (they became 0); an
+  unreadable rule is an error; `if`/`in`; `copyrest`.
+- `egen`: an unknown function is an error (it produced a column of
+  missing values); `pctile()` is recognized; rows excluded by `if` get
+  missing.
+- `display` is rewritten: several values on one line, `%` formats,
+  `_newline`, `_column()`, `_skip()`, `_dup()`, `_char()`, `_continue`.
+  An element it cannot evaluate is an error; it used to be printed as
+  typed.  `local x = exp` with a bad expression is an error too.
+- Scalars work: `scalar s = exp`, then `s` or `scalar(s)` in any
+  expression; `scalar list`, `scalar drop`.
+- `capture noisily` shows the output and keeps the return code.
+  `quietly` is quiet for every command (it was not for `ttest`).
+
+### Comparing with Stata
+
+`tools/compare/` holds a do-file that runs in both programs and a script
+that compares the two logs: 390 results across data management, linear
+models, limited dependent variables and time series.  See
+`tools/compare/README.md`.  The linear-model results in it agree with an
+independent numpy calculation to ten digits.
+
+### Open
+
+- `ivregress` standard errors use the N-K correction.  Whether that is
+  the convention to keep is for the first Stata comparison to settle.
+- The weighted forms of `collapse` and of the percentiles follow the
+  definitions written in the source; they have not been checked against
+  Stata yet.
+- `display` still prints numbers with up to ten significant digits and a
+  leading zero when no format is given.

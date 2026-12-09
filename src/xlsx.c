@@ -331,3 +331,185 @@ int xlsx_to_csv(const char *xlsx_path, const char *sheet_name,
     sst_free(&sst);
     return 0;
 }
+
+/* ======================================================================
+ * Writer.  An .xlsx file is a ZIP holding five small XML parts; the one
+ * that matters is the worksheet.  Each part is deflated with zlib and
+ * laid down as a ZIP member, followed by the central directory.
+ * ====================================================================== */
+
+typedef struct { char *p; size_t n, cap; int oom; } XBuf;
+
+static void xb_put(XBuf *b, const char *s, size_t len){
+    if(b->oom) return;
+    if(b->n + len + 1 > b->cap){
+        size_t nc = b->cap ? b->cap * 2 : 1 << 16;
+        while(nc < b->n + len + 1) nc *= 2;
+        char *np = realloc(b->p, nc);
+        if(!np){ b->oom = 1; return; }
+        b->p = np; b->cap = nc;
+    }
+    memcpy(b->p + b->n, s, len);
+    b->n += len;
+    b->p[b->n] = 0;
+}
+static void xb_puts(XBuf *b, const char *s){ xb_put(b, s, strlen(s)); }
+
+/* text content: escape the three XML specials and drop the control
+ * characters XML 1.0 cannot carry (everything below 0x20 except tab,
+ * newline and carriage return) */
+static void xb_xml(XBuf *b, const char *s){
+    for(; *s; s++){
+        unsigned char ch = (unsigned char)*s;
+        if(ch == '&') xb_puts(b, "&amp;");
+        else if(ch == '<') xb_puts(b, "&lt;");
+        else if(ch == '>') xb_puts(b, "&gt;");
+        else if(ch == '"') xb_puts(b, "&quot;");
+        else if(ch < 0x20 && ch != '\t' && ch != '\n' && ch != '\r') continue;
+        else xb_put(b, s, 1);
+    }
+}
+
+/* column index -> letters: 0 -> A, 25 -> Z, 26 -> AA */
+static void xl_col(int col, char *out){
+    char tmp[8]; int n = 0;
+    col += 1;
+    while(col > 0){ int r = (col - 1) % 26; tmp[n++] = (char)('A' + r); col = (col - 1) / 26; }
+    for(int i = 0; i < n; i++) out[i] = tmp[n - 1 - i];
+    out[n] = 0;
+}
+
+/* shortest decimal text that reads back as exactly the same double */
+static void xl_num(double x, char *out, size_t n){
+    for(int prec = 15; prec <= 17; prec++){
+        snprintf(out, n, "%.*g", prec, x);
+        if(strtod(out, NULL) == x) return;
+    }
+}
+
+static void wr16(FILE *fp, unsigned v){ fputc(v & 0xff, fp); fputc((v >> 8) & 0xff, fp); }
+static void wr32(FILE *fp, unsigned long v){ wr16(fp, (unsigned)(v & 0xffff)); wr16(fp, (unsigned)((v >> 16) & 0xffff)); }
+
+typedef struct { const char *name; unsigned long crc, csz, usz, off; } ZEnt;
+
+/* deflate `data` and append it to the archive as member `name` */
+static int zip_add(FILE *fp, ZEnt *e, const char *name,
+                   const char *data, size_t len){
+    if(len > 0xfffffff0ul) return 1;             /* no ZIP64 here */
+    uLong bound = deflateBound(NULL, (uLong)len) + 64;
+    unsigned char *z = malloc(bound);
+    if(!z) return 1;
+    z_stream zs; memset(&zs, 0, sizeof zs);
+    if(deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -15, 8,
+                    Z_DEFAULT_STRATEGY) != Z_OK){ free(z); return 1; }
+    zs.next_in = (Bytef *)(size_t)data; zs.avail_in = (uInt)len;
+    zs.next_out = z;                    zs.avail_out = (uInt)bound;
+    int zrc = deflate(&zs, Z_FINISH);
+    unsigned long csz = zs.total_out;
+    deflateEnd(&zs);
+    if(zrc != Z_STREAM_END){ free(z); return 1; }
+
+    e->name = name;
+    e->crc  = crc32(crc32(0L, Z_NULL, 0), (const Bytef *)data, (uInt)len);
+    e->csz  = csz;
+    e->usz  = (unsigned long)len;
+    e->off  = (unsigned long)ftell(fp);
+    wr32(fp, 0x04034b50ul); wr16(fp, 20); wr16(fp, 0); wr16(fp, 8);
+    wr16(fp, 0); wr16(fp, 0x21);                 /* 00:00, 1 Jan 1980 */
+    wr32(fp, e->crc); wr32(fp, e->csz); wr32(fp, e->usz);
+    wr16(fp, (unsigned)strlen(name)); wr16(fp, 0);
+    fwrite(name, 1, strlen(name), fp);
+    fwrite(z, 1, csz, fp);
+    free(z);
+    return ferror(fp) ? 1 : 0;
+}
+
+int xlsx_write(const char *xlsx_path, const char *sheet_name,
+               long nrow, int ncol, XlsxCellFn cell, void *ctx){
+    if(nrow > 1048576L || ncol > 16384) return 198;
+
+    XBuf sh = {0};
+    xb_puts(&sh, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                 "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                 "<sheetData>");
+    char ref[24], colname[8], num[40];
+    for(long r = 0; r < nrow; r++){
+        snprintf(ref, sizeof ref, "<row r=\"%ld\">", r + 1);
+        xb_puts(&sh, ref);
+        for(int j = 0; j < ncol; j++){
+            double x = 0; const char *t = NULL;
+            int kind = cell(ctx, r, j, &x, &t);
+            if(kind == XLSX_EMPTY) continue;
+            xl_col(j, colname);
+            snprintf(ref, sizeof ref, "<c r=\"%s%ld\"", colname, r + 1);
+            xb_puts(&sh, ref);
+            if(kind == XLSX_NUM){
+                xl_num(x, num, sizeof num);
+                xb_puts(&sh, "><v>"); xb_puts(&sh, num); xb_puts(&sh, "</v></c>");
+            } else {
+                xb_puts(&sh, " t=\"inlineStr\"><is><t xml:space=\"preserve\">");
+                xb_xml(&sh, t ? t : "");
+                xb_puts(&sh, "</t></is></c>");
+            }
+        }
+        xb_puts(&sh, "</row>");
+    }
+    xb_puts(&sh, "</sheetData></worksheet>");
+    if(sh.oom){ free(sh.p); return 603; }
+
+    XBuf wb = {0};
+    xb_puts(&wb, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                 "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+                 "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                 "<sheets><sheet name=\"");
+    xb_xml(&wb, sheet_name && sheet_name[0] ? sheet_name : "Sheet1");
+    xb_puts(&wb, "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+
+    static const char TYPES[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+        "</Types>";
+    static const char RELS[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+        "</Relationships>";
+    static const char WBRELS[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+        "</Relationships>";
+
+    FILE *fp = fopen(xlsx_path, "wb");
+    if(!fp || wb.oom){ if(fp) fclose(fp); free(sh.p); free(wb.p); return 603; }
+    ZEnt ent[5]; int bad = 0;
+    bad |= zip_add(fp, &ent[0], "[Content_Types].xml", TYPES, sizeof TYPES - 1);
+    bad |= zip_add(fp, &ent[1], "_rels/.rels", RELS, sizeof RELS - 1);
+    bad |= zip_add(fp, &ent[2], "xl/workbook.xml", wb.p, wb.n);
+    bad |= zip_add(fp, &ent[3], "xl/_rels/workbook.xml.rels", WBRELS, sizeof WBRELS - 1);
+    bad |= zip_add(fp, &ent[4], "xl/worksheets/sheet1.xml", sh.p, sh.n);
+    free(sh.p); free(wb.p);
+    if(bad){ fclose(fp); remove(xlsx_path); return 603; }
+
+    unsigned long cd_off = (unsigned long)ftell(fp);
+    for(int k = 0; k < 5; k++){
+        wr32(fp, 0x02014b50ul); wr16(fp, 20); wr16(fp, 20); wr16(fp, 0); wr16(fp, 8);
+        wr16(fp, 0); wr16(fp, 0x21);
+        wr32(fp, ent[k].crc); wr32(fp, ent[k].csz); wr32(fp, ent[k].usz);
+        wr16(fp, (unsigned)strlen(ent[k].name)); wr16(fp, 0); wr16(fp, 0);
+        wr16(fp, 0); wr16(fp, 0); wr32(fp, 0);
+        wr32(fp, ent[k].off);
+        fwrite(ent[k].name, 1, strlen(ent[k].name), fp);
+    }
+    unsigned long cd_len = (unsigned long)ftell(fp) - cd_off;
+    wr32(fp, 0x06054b50ul); wr16(fp, 0); wr16(fp, 0); wr16(fp, 5); wr16(fp, 5);
+    wr32(fp, cd_len); wr32(fp, cd_off); wr16(fp, 0);
+    int werr = ferror(fp);
+    if(fclose(fp) != 0) werr = 1;
+    if(werr){ remove(xlsx_path); return 603; }
+    return 0;
+}

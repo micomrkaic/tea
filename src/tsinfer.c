@@ -315,6 +315,13 @@ int do_dfuller(Cmd *c){
     T = df_regression(c->f, yi, aug, cons, trend, &tau, NULL, NULL, NULL, NULL,
                       opt_present(c->options,"regress"));
     if(T < 0) return 111;
+    /* stored results: r(Zt), r(p), r(N), r(lags) */
+    { char bb[40];
+      double pval = drift ? gsl_cdf_tdist_P(tau, (double)(T - 1 - aug - 1)) : mackinnon_p(variant,T,tau);
+      snprintf(bb,sizeof bb,"%.10g",tau);  mac_set(&c->ip->rret,"r(Zt)",bb);
+      snprintf(bb,sizeof bb,"%.10g",pval); mac_set(&c->ip->rret,"r(p)",bb);
+      snprintf(bb,sizeof bb,"%ld",T);      mac_set(&c->ip->rret,"r(N)",bb);
+      snprintf(bb,sizeof bb,"%d",aug);     mac_set(&c->ip->rret,"r(lags)",bb); }
     printf("\n%s unit-root test\n",
            aug>0 ? "Augmented Dickey-Fuller" : "Dickey-Fuller");
     printf("Variable: %-12s                    Observations   = %9ld\n", v, T);
@@ -381,6 +388,13 @@ int do_pperron(Cmd *c){
     printf("\n                  Test         1%% critical    5%% critical   10%% critical\n");
     printf("                 statistic         value          value          value\n");
     printf("------------------------------------------------------------------------------\n");
+    /* stored results: r(Zt), r(Zrho), r(p), r(N), r(lags) */
+    { char bb[40];
+      snprintf(bb,sizeof bb,"%.10g",Zt);   mac_set(&c->ip->rret,"r(Zt)",bb);
+      snprintf(bb,sizeof bb,"%.10g",Zrho); mac_set(&c->ip->rret,"r(Zrho)",bb);
+      snprintf(bb,sizeof bb,"%.10g",mackinnon_p(variant,T,Zt)); mac_set(&c->ip->rret,"r(p)",bb);
+      snprintf(bb,sizeof bb,"%ld",T);      mac_set(&c->ip->rret,"r(N)",bb);
+      snprintf(bb,sizeof bb,"%d",L);       mac_set(&c->ip->rret,"r(lags)",bb); }
     printf(" Z(rho)        %9.3f\n", Zrho);
     printf(" Z(t)          %9.3f       %9.3f      %9.3f      %9.3f\n",
            Zt, mackinnon_cv(variant,0,T), mackinnon_cv(variant,1,T), mackinnon_cv(variant,2,T));

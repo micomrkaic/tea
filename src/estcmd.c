@@ -110,6 +110,21 @@ static int do_estimates_restore(Cmd *c, const char *arg)
     }
     est_free(c->ws->last_est);
     c->ws->last_est = est_clone(s->est);
+    /* bring the stored results back with the model: _b[], _se[] and the
+     * e() scalars every estimator posts.  (Before v1.6.65 restore changed
+     * the model that predict and test used but left these as the last
+     * estimation command had set them.) */
+    {
+        extern void store_coef_macros(Estimates *e, MacroKV **tbl);
+        Estimates *e = c->ws->last_est;
+        char bb[40];
+        snprintf(bb, sizeof bb, "%ld", e->N);      mac_set(&c->ip->rret, "e(N)", bb);
+        snprintf(bb, sizeof bb, "%.10g", e->r2);   mac_set(&c->ip->rret, "e(r2)", bb);
+        snprintf(bb, sizeof bb, "%.10g", e->rmse); mac_set(&c->ip->rret, "e(rmse)", bb);
+        snprintf(bb, sizeof bb, "%d", e->df_r);    mac_set(&c->ip->rret, "e(df_r)", bb);
+        snprintf(bb, sizeof bb, "%d", e->df_m);    mac_set(&c->ip->rret, "e(df_m)", bb);
+        store_coef_macros(e, &c->ip->rret);
+    }
     return 0;
 }
 
