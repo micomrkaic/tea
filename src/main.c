@@ -39,7 +39,7 @@ static void print_banner(const Interp *ip){
     fprintf(stderr, "\n");
     fprintf(stderr, "%s        (  (%s\n", A, R);
     fprintf(stderr, "%s         )  )%s      %s %s \u2014 %s\n", A, R, TEA_PRODUCT, TEA_VERSION, TEA_TAGLINE);
-    fprintf(stderr, "%s      .........%s    %sfree Stata-like data analysis at the command line%s\n", A, R, D, R);
+    fprintf(stderr, "%s      .........%s    %sFree easy data analysis%s\n", A, R, D, R);
     fprintf(stderr, "%s      |       |]%s   %sGPLv3 \u00b7 Mico Mrkaic \u00b7 github.com/micomrkaic/tea%s\n", A, R, D, R);
     fprintf(stderr, "%s      \\       /%s\n", A, R);
     fprintf(stderr, "%s       `-----\u00b4%s     %stype help \u00b7 sysuse dir for practice datasets \u00b7 Ctrl-D exits%s\n", A, R, D, R);

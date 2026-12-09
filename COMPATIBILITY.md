@@ -478,3 +478,18 @@ Documented graphics deviations from Stata:
 - The TS pin scripts draw weo_usa from the bundled weo via
   tools/make_pin_data.do, so Stata pins taken from now on are against
   the October 2026 vintage; no pins had been recorded against April.
+
+## Wording and notices (v1.6.61)
+
+- The start-up banner (terminal and browser) now reads "Free easy data
+  analysis"; the old line described tea by reference to Stata.  No
+  command, option or output other than that banner line changed.
+- Documentation pass merged just before this release: tea is described
+  as inspired by Stata; statements of exact equivalence became
+  statements of design intent; README, quickstart, manual and man page
+  carry one notice (no StataCorp affiliation, trademark, no StataCorp
+  code or documentation, no certified compatibility, no warranty).
+- New THIRD_PARTY_NOTICES.md and licenses/ for the libraries shipped in
+  the browser bundle, and an IMF source line for the bundled WEO data in
+  data/SOURCES.md; both are installed by `make install` and served
+  beside the browser bundle.
