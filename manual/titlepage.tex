@@ -18,10 +18,10 @@ data-prep-to-quick-estimate loop economists use Stata for: import, clean,
 generate variables, run regressions, panel methods, MLE, IV, and ARIMA ---
 plus publication-grade SVG graphics and seven bundled practice datasets,
 including the complete IMF World Economic Outlook database.  The syntax
-is close to Stata's where they overlap; the semantics are faithful where
-it matters (missing-value algebra, the \texttt{by:} prefix, gap-aware
+is inspired by Stata's; \texttt{tea} follows Stata's documented conventions
+where it matters (missing-value algebra, the \texttt{by:} prefix, gap-aware
 time-series operators, factor variables).  \texttt{tea} also runs entirely
-in a web browser via WebAssembly, with no installation, and its output is
+in a web browser via WebAssembly, with no installation, and its output is designed to be
 byte-identical across machines and numerical libraries.  This manual
 covers installation, a guided tour, every command, the bundled data, and
 escape hatches to Python/R for things \texttt{tea} does not handle.
@@ -34,7 +34,7 @@ data looks like.
 
 \vspace{1em}
 \textbf{Status.}  v\teaversion\ follows the v1.0 field-testing release.
-It has passed 42 regression tests byte-identically on three configurations
+It passes its regression suite byte-identically on three configurations
 (native gcc + OpenBLAS in release and sanitizer builds, and WebAssembly
 clang + reference BLAS), is clean under AddressSanitizer and
 UndefinedBehaviorSanitizer, and builds warning-free under
@@ -55,10 +55,14 @@ responsibility.
 \vspace{1em}
 \textbf{License.}  GPLv3 or later.  Copyright \textcopyright\ 2026
 Mico Mrkaic.  See the \texttt{LICENSE} file in the distribution for
-the full text.  \texttt{tea} is an independent open-source project,
-not affiliated with or endorsed by StataCorp LLC.  The bundled datasets
-retain their original licenses and citations; see the ``Bundled
-datasets'' chapter and \texttt{data/SOURCES.md}.
+the full text.  \texttt{tea} comes with no warranty.  It is an
+independent open-source project, not affiliated with, endorsed by, or
+sponsored by StataCorp LLC; \emph{Stata} is a registered trademark of
+StataCorp LLC, and \texttt{tea} contains no StataCorp code or
+documentation.  The bundled datasets retain their original licenses and
+citations, and the WEO data are IMF data whose inclusion does not imply
+IMF endorsement; see the ``Notices'' section, the ``Bundled datasets''
+chapter and \texttt{data/SOURCES.md}.
 \end{minipage}
 \end{center}
 \clearpage

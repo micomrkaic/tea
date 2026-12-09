@@ -27,6 +27,11 @@ cp web/index.html web/tea.js web/tea.wasm web/xterm.min.js \
    web/xterm.min.css web/tea_logo.jpg web/lineeditor.js docs/
 cp tea-manual.pdf tea-manual.md STATA-QUICKSTART.pdf STATA-QUICKSTART.md \
    README.pdf COMPATIBILITY.pdf KNOWN_BUGS.pdf docs/
+# licences and data terms are served next to the bundle they cover
+mkdir -p docs/licenses
+cp licenses/* docs/licenses/
+cp THIRD_PARTY_NOTICES.md LICENSE docs/
+cp data/SOURCES.md docs/SOURCES.md
 
 git add -A
 git status --short | head -25

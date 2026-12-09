@@ -1,6 +1,6 @@
 .TH TEA 1 "@DATE@" "tea @VERSION@" "User Commands"
 .SH NAME
-tea \- tiny econometric assistant: a Stata-compatible data tool
+tea \- tiny econometric assistant: a data and econometrics tool inspired by Stata
 .SH SYNOPSIS
 .B tea
 [\fIoptions\fR] [\fIfile.do\fR]
@@ -27,8 +27,8 @@ reads the script from standard input.
 tea is strict-Stata by default: constructs that exist only in tea are
 rejected unless
 .B \-\-tea\-extensions
-is given, which guarantees that every accepted do-file also runs
-unchanged in Stata.
+is given.  The aim is that every accepted do-file also runs in
+Stata; that is a design goal, not a guarantee.
 .SH OPTIONS
 .TP
 .B \-\-strict\-stata
@@ -67,8 +67,9 @@ receives everything).  Ctrl\-D exits.
 .B tea-decaf
 The data-management tier: the same binary minus the entire estimation
 layer (no regress, no time-series or panel estimators, no LAPACK in
-the link).  Data prepared in decaf saves to Stata-compatible
+the link).  Data prepared in decaf saves to Stata's
 .I .dta
+format
 for estimation in any full package.  Built with
 .BR "make decaf" .
 .TP
