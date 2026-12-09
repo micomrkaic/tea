@@ -12,3 +12,5 @@ tea-decaf
 web/obj-decaf/
 gui/tea_qt.moc
 gui/tea_qt.o
+# generated from man/tea.1.in by make (carries the build date)
+man/tea.1
