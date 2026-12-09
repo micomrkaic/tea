@@ -159,7 +159,7 @@ Start the REPL by invoking `tea` with no arguments:
 $ tea
         (  (
          )  )      tea X.Y.Z — tiny econometric assistant
-      .........    free Stata-like data analysis at the command line
+      .........    Free easy data analysis
       |       |]   GPLv3 · Mico Mrkaic · github.com/micomrkaic/tea
       \       /
        `-----´     type help · sysuse dir for practice datasets · Ctrl-D exits
