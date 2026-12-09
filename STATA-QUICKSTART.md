@@ -8,7 +8,7 @@ use daily — import, clean, `generate`, `reshape`, `regress`, `xtreg`,
 `ivregress`, `logit`, `poisson`, `arima`, publication tables, plots —
 with Stata's syntax and, where it matters, Stata's exact semantics.
 It runs on Linux and macOS, and **in any web browser with nothing
-installed**.  It ships with six serious practice datasets embedded in
+installed**.  It ships with seven serious practice datasets embedded in
 the binary, including the complete IMF World Economic Outlook database.
 
 No license server.  No installation on locked-down machines.  No
@@ -25,28 +25,32 @@ xtset iso year
 xtreg ngdp_rpch ggxwdg_ngdp if year<=2025, fe
 ```
 
-That is the complete April-2026 World Economic Outlook — 197 economies,
+That is the complete October-2026 World Economic Outlook — 197 economies,
 145 indicators — and a growth-on-debt fixed-effects regression across
 193 of them.  The output is exactly what your eyes expect:
 
 ```
-Fixed-effects (within) regression               Number of obs   =     5854
-Group variable: iso                             Number of groups =      193
+Fixed-effects (within) regression               Number of obs     =       5841
+Group variable: iso                             Number of groups  =        193
 
-R-sq:                                           Obs per group:
-     within  = 0.0132                                  min =       14
-     between = 0.0111                                  avg =     30.3
-     overall = 0.0115                                  max =       46
+R-squared:                                      Obs per group:
+     Within  = 0.0104                           min               =         14
+     Between = 0.0066                           avg               =       30.3
+     Overall = 0.0085                           max               =         46
+
+                                                F(1, 5647)        =      59.62
+corr(u_i, Xb) = -0.2222                         Prob > F          =     0.0000
 
 ------------------------------------------------------------------------------
    ngdp_rpch | Coefficient  Std. err.     t    P>|t|     [95% conf. interval]
 -------------+----------------------------------------------------------------
- ggxwdg_ngdp | -0.0201611  0.00231467   -8.71 0.000   -0.0246987  -0.0156234
+ ggxwdg_ngdp |  -.0187255   .00242508   -7.72 0.000    -.0234795   -.0139714
 -------------+----------------------------------------------------------------
-     sigma_u |    1.74613
-     sigma_e |    5.44188
-         rho |  0.0933459   (fraction of variance due to u_i)
+     sigma_u |    1.68721
+     sigma_e |    5.63526
+         rho |   .0822668   (fraction of variance due to u_i)
 ------------------------------------------------------------------------------
+F test that all u_i=0:  F(192, 5647) =       3.68      Prob > F = 0.0000
 ```
 
 Add `scatter pcpipch lur if year==2024` and a publication-grade vector
@@ -105,10 +109,11 @@ The semantics are faithful where faithfulness matters most:
 . sysuse dir
   grunfeld  Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman)
   airline   Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima)
+  nile      Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm)
   longley   Longley (1967) US macro, 16 obs: famously ill-conditioned (regress)
   nmes1988  Deb-Trivedi (1997) medical care demand, 4406 persons 66+ (poisson, logit)
   pwt       Penn World Table 10.0 sample: 22 countries x 1950-2019, CC BY 4.0 (growth)
-  weo       IMF World Economic Outlook, April 2026: 197 countries + 13 aggregates, 145 indicators
+  weo       IMF World Economic Outlook, October 2026: 197 countries + 13 aggregates, 145 indicators
 ```
 
 The datasets live *inside* the binary — email one file to a colleague
@@ -196,5 +201,5 @@ issue — this project moves fast, and field reports drive it.
 *tea is an independent open-source project by Mico Mrkaic, not
 affiliated with or endorsed by StataCorp LLC.  Stata is a trademark of
 StataCorp LLC.  Bundled datasets retain their original licenses and
-citations (`data/SOURCES.md`); WEO figures shown are from the April
+citations (`data/SOURCES.md`); WEO figures shown are from the October
 2026 vintage.*

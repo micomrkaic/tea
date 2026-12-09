@@ -474,6 +474,7 @@ web/decaf/index.html: web/index.html
 	  -e "s|(const TEA_NAME = ')[^']*(')|\1decaf tea\2|" \
 	  -e "s|(const TEA_TAG  = ')[^']*(')|\1data management in your browser — estimation not included\2|" \
 	  -e 's|<title>.*</title>|<title>decaf tea — data management in your browser</title>|' \
+	  -e 's|(<!--TEAEX-->)[^<]*(<!--/TEAEX-->)|\1scatter pcpipch lur if year==2024\2|' \
 	  web/index.html > web/decaf/index.html
 	cp web/lineeditor.js web/xterm.min.js web/xterm-addon-fit.js web/decaf/ 2>/dev/null || true
 
@@ -519,6 +520,7 @@ sync-web-version:
 	  -e "s|(const TEA_NAME = ')[^']*(')|\1tea\2|" \
 	  -e "s|(const TEA_TAG  = ')[^']*(')|\1tiny econometric assistant\2|" \
 	  -e 's|<title>.*</title>|<title>tea — tiny econometric assistant</title>|' \
+	  -e 's|(<!--TEAEX-->)[^<]*(<!--/TEAEX-->)|\1xtreg ngdp_rpch pcpipch lur, fe\2|' \
 	  web/index.html
 	@echo "web splash stamped with $(VER)"
 

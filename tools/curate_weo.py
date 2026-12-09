@@ -9,10 +9,14 @@
 #
 # Output: long panel  country iso year  + one column per indicator below.
 #
-#   python3 tools/curate_weo.py WEOApr2026all.xls "April 2026"
+#   python3 tools/curate_weo.py WEO_EXPORT.csv "<Month YYYY>"
 #
-# then add the weo entry to tools/gen_sysdata.py's REGISTRY, rerun it,
-# and rebuild.  Update the vintage line in data/SOURCES.md.
+# then update the vintage in tools/gen_sysdata.py's REGISTRY entry and
+# in data/SOURCES.md, rerun gen_sysdata.py, and rebuild.  Finally run
+#   sh tools/check_vintage.sh
+# which lists every doc/page line still naming another vintage (CI runs
+# it too), re-bless the goldens the data moved, and refresh the sample
+# output in STATA-QUICKSTART.md.
 
 import sys, csv, io, os
 

@@ -36,7 +36,7 @@ summarize lgdp
 capture sysuse nosuchdata, clear
 display "still alive"
 
-* weo: the full April 2026 WEO database
+* weo: the full WEO database (vintage: see data/SOURCES.md)
 sysuse weo, clear
 display "weo: " _N " obs"
 keep if aggregate==0
