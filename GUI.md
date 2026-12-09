@@ -66,7 +66,7 @@ model dimensions.
 
 ## Planned (v1.1+)
 
-- do-file editor tab with QSyntaxHighlighter and run-selection
+- syntax highlighting (QSyntaxHighlighter) in the do-file editor
 - `make gui-decaf`: the same shell over the decaf tier — a native
   "decaf tea.app" data-management application with no terminal
   anywhere

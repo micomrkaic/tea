@@ -67,16 +67,19 @@ any of the above. See the "Escape hatches" chapter.
 
 ## Build from source
 
-You will have received a tarball, `tea-v1.0.tar.gz`.
-
 ``` bash
-tar xzf tea-v1.0.tar.gz
+git clone https://github.com/micomrkaic/tea
 cd tea
 make
+make install        # optional: ~/.local/bin, no sudo
 ```
 
-The build produces `./tea` in the project root. Move it somewhere on
-your `$PATH` (e.g. `~/bin`) or invoke directly with `./tea`.
+The build produces `./tea` in the project root; invoke it directly, or
+run `make install` to place it (with `tea-decaf` and `tea-qt` when
+built, and the `man` page) under `~/.local`.  `make install
+PREFIX=/usr/local` installs system-wide; `make uninstall` reverses it.
+The binary is self-contained — help text and the bundled datasets are
+compiled in — so it runs from any directory.
 
 ## Dependencies
 
@@ -115,13 +118,13 @@ one and the install command to use.
 ## Sanity check
 
 ``` bash
-./tea --version          # prints "tea 1.0 -- tiny econometric assistant"
+./tea --version          # prints "tea X.Y.Z — tiny econometric assistant"
 ./tea tests/demo.do      # batch: runs a short demo (no errors expected)
-make test                # full regression suite, 39 tests
+make test                # full regression suite
 ```
 
-If `make test` reports `tea regression: 39/39 passed`, your build is
-correct.
+If `make test` reports every test passed (`tea regression: N/N
+passed`), your build is correct.
 
 ## Running interactively
 
@@ -737,7 +740,7 @@ Factor expansions produce coefficients with structured names that
 ## Known limitation: factor × TS-op composition
 
 Tokens like `i.country#c.L.gdp` (factor interaction with a lagged
-regressor) are **not** supported in v1.0.
+regressor) are **not** supported.
 
 **Workaround:** pre-compute the lag manually and use the bare variable
 inside the interaction:
@@ -1422,12 +1425,13 @@ Years through 2031 are the projections *as published in this vintage*:
 the bundled copy is a practice snapshot, not a live data service.  Cite
 as *IMF, World Economic Outlook Database, October 2026*.
 
-## The other five
+## The other six
 
 **grunfeld** is the canonical panel-methods teaching dataset; `xtreg
 invest value capital, fe` reproduces the textbook estimates (0.110,
 0.310).  **airline** is the Box–Jenkins monthly series every ARIMA text
-uses.  **longley** is the famously ill-conditioned regression used to
+uses.  **nile** is the annual flow of the Nile at Aswan, 1871–1970 —
+the Durbin–Koopman example for `ucm`.  **longley** is the famously ill-conditioned regression used to
 certify least-squares implementations — `regress employed gnpdeflator
 gnp unemployed armedforces population year` reproduces the certified
 solution.  **nmes1988** is Deb and Trivedi's (1997, *JAE*) medical-care
@@ -1436,7 +1440,7 @@ income for 4,406 persons 66+ — real material for `poisson` and `logit`.
 **pwt** is a Penn World Table 10.0 sample (CC BY 4.0) for growth
 regressions.
 
-Provenance, licenses, and citations for all six are in
+Provenance, licenses, and citations for all seven are in
 `data/SOURCES.md`.  To refresh the embedded data (for example a newer
 WEO vintage): run `tools/curate_weo.py` on the new download, then
 `tools/gen_sysdata.py`, and rebuild — the curator auto-detects both the
@@ -1518,14 +1522,12 @@ things are out of scope. The escape pattern is:
 
 | What you need              | Where to go                                     |
 |:---------------------------|:------------------------------------------------|
-| Plotting                   | `gnuplot`, Python’s `matplotlib`, R’s `ggplot2` |
+| Plots beyond the Graphics chapter | Python’s `matplotlib`, R’s `ggplot2`, `gnuplot` |
 | GARCH / EGARCH / TGARCH    | Python `arch`, R `rugarch`                      |
-| Exact-ML ARIMA (Kalman)    | R’s `arima()`, `forecast::Arima`                |
-| Seasonal ARIMA             | R’s `arima()` with `seasonal` arg               |
 | Bayesian inference         | PyMC, Stan (`rstan`, `cmdstanpy`)               |
 | Mixed-effects models       | R’s `lme4`, Python `statsmodels.MixedLM`        |
 | Survival analysis          | R’s `survival`, Python `lifelines`              |
-| Cointegration / VAR / VECM | R’s `urca`, `vars`                              |
+| VECM estimation            | R’s `urca`, `vars`                              |
 | Machine learning           | `scikit-learn`, `xgboost`, `lightgbm`           |
 | Network / graph models     | `networkx`, R `igraph`                          |
 | Spatial econometrics       | R’s `spdep`, Python’s `pysal`                   |
@@ -1548,8 +1550,8 @@ things are out of scope. The escape pattern is:
 
 # Known limitations
 
-These are not bugs in the strict sense — they’re scope decisions for
-v1.0 that we may revisit based on testing.
+These are not bugs in the strict sense — they’re scope decisions that
+we may revisit based on testing.
 
 ## Data and metadata
 
@@ -1566,8 +1568,6 @@ v1.0 that we may revisit based on testing.
 
 - **ARIMA is exact ML** (state-space engine, since v1.6.37); standard
   errors are OIM where Stata defaults to OPG.
-
-- **No seasonal ARIMA** (`sar`, `sma` terms).
 
 - **ARIMA MA standard errors** have a 1–5% precision loss from the
   numerical-Hessian computation. Point estimates are unaffected.
@@ -1619,9 +1619,7 @@ If you find a bug:
 
 2.  Note your `tea --version`, OS, and compiler version.
 
-3.  Send to the author at the email associated with your distribution of
-    `tea`. If you don’t have one, ask the person who gave you the
-    software.
+3.  Open an issue at <https://github.com/micomrkaic/tea/issues>.
 
 What counts as a bug:
 
@@ -1985,11 +1983,14 @@ A quick reference for Stata users adapting to `tea`.
 
 - `i.country#c.L.gdp` doesn’t parse; pre-compute the lag.
 
-- No `.gph` graphics — use `export` and external tools.
+- Graphs are SVG files, not `.gph`; there is no `graph export` — use
+  `saving(name.svg)`.
 
 - `program define`, `syntax`, and Mata are absent.
 
 ## Stata commands that don’t exist in tea
+
+- Data management and programming: `append`, `while`.
 
 - GMM beyond `xtabond`: `gmm`, `xtdpd`, `xtdpdsys`.
 
