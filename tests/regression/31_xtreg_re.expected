@@ -33,7 +33,7 @@ corr(u_i, X)   = 0 (assumed)                    Prob > chi2       =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |         10   
      sigma_e |          0   
-         rho |          1   (fraction of variance due to u_i)
+         rho |          1   (share of variance from the panel effects u_i)
        theta |          1   (quasi-demeaning factor)
 ------------------------------------------------------------------------------
 
@@ -80,7 +80,7 @@ corr(u_i, X)   = 0 (assumed)                    Prob > chi2       =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |          0   
      sigma_e |    .884723   
-         rho |          0   (fraction of variance due to u_i)
+         rho |          0   (share of variance from the panel effects u_i)
        theta | min=0.0000  avg=0.0000  max=0.0000
 ------------------------------------------------------------------------------
-(Std. err. adjusted for 3 clusters in cid)
+(standard errors clustered on cid: 3 clusters)

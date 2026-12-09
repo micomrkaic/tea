@@ -43,7 +43,7 @@ corr(u_i, Xb) = 1.0000                          Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |         10   
      sigma_e |          0   
-         rho |          1   (fraction of variance due to u_i)
+         rho |          1   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
 
 === xtreg with vce(robust) — same coefficient, different SE ===
@@ -66,9 +66,9 @@ corr(u_i, Xb) = 1.0000                          Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |         10   
      sigma_e |          0   
-         rho |          1   (fraction of variance due to u_i)
+         rho |          1   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
-(Std. err. adjusted for 3 clusters in panel)
+(standard errors clustered on panel: 3 clusters)
 
 === xtreg with vce(cluster panel) — clustered SE ===
 
@@ -90,9 +90,9 @@ corr(u_i, Xb) = 1.0000                          Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |         10   
      sigma_e |          0   
-         rho |          1   (fraction of variance due to u_i)
+         rho |          1   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
-(Std. err. adjusted for 3 clusters in panel)
+(standard errors clustered on panel: 3 clusters)
 
 === xtreg fails cleanly when xtset not declared ===
 number of observations set to 6

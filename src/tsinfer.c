@@ -327,10 +327,10 @@ int do_dfuller(Cmd *c){
         /* drift: the same regression, but Z(t) is t-distributed */
         long dfr = T - 1 - aug - 1;
         double p = gsl_cdf_tdist_P(tau, (double)dfr);   /* one-sided lower tail */
-        printf(" Z(t)          %9.3f          (Z(t) has t(%ld) distribution under drift)\n",
+        printf(" Z(t)          %9.3f          (with drift, Z(t) is referred to a t(%ld) distribution)\n",
                tau, dfr);
         printf("------------------------------------------------------------------------------\n");
-        printf("p-value (one-sided) = %6.4f\n", p);
+        printf("One-sided p-value: %6.4f\n", p);
     } else {
         printf(" Z(t)          %9.3f       %9.3f      %9.3f      %9.3f\n",
                tau,
@@ -338,7 +338,7 @@ int do_dfuller(Cmd *c){
                mackinnon_cv(variant,1,T),
                mackinnon_cv(variant,2,T));
         printf("------------------------------------------------------------------------------\n");
-        printf("MacKinnon approximate p-value for Z(t) = %6.4f\n", mackinnon_p(variant,T,tau));
+        printf("Approximate p-value for Z(t) = %6.4f  (interpolated between the MacKinnon critical values)\n", mackinnon_p(variant,T,tau));
     }
     tsop_drop_temps(c->f,ntp);
     return 0;
@@ -385,7 +385,7 @@ int do_pperron(Cmd *c){
     printf(" Z(t)          %9.3f       %9.3f      %9.3f      %9.3f\n",
            Zt, mackinnon_cv(variant,0,T), mackinnon_cv(variant,1,T), mackinnon_cv(variant,2,T));
     printf("------------------------------------------------------------------------------\n");
-    printf("MacKinnon approximate p-value for Z(t) = %6.4f\n", mackinnon_p(variant,T,Zt));
+    printf("Approximate p-value for Z(t) = %6.4f  (interpolated between the MacKinnon critical values)\n", mackinnon_p(variant,T,Zt));
     tsop_drop_temps(c->f,ntp);
     return 0;
 }

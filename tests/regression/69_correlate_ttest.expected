@@ -37,11 +37,10 @@ Variable |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
 ---------+--------------------------------------------------------------------
   invest |      200     145.958     15.3354     216.875     115.718     176.199
 ------------------------------------------------------------------------------
-    mean = mean(invest)                                      t =    0.0625
-H0: mean = 145              Degrees of freedom =          199
-
-    Ha: mean < 145              Ha: mean != 145               Ha: mean > 145     
- Pr(T < t) = 0.5249         Pr(|T| > |t|) = 0.9502          Pr(T > t) = 0.4751
+mean = mean(invest)
+Null hypothesis: mean = 145        t = 0.0625,  df = 199
+p-value against each alternative:
+    mean < 145: 0.5249        mean != 145: 0.9502        mean > 145: 0.4751
 Two-sample t test with equal variances
 ------------------------------------------------------------------------------
    Group |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
@@ -53,11 +52,10 @@ Combined |      200     145.958     15.3354     216.875     115.718     176.199
 ---------+--------------------------------------------------------------------
     diff |             -78.0607     30.2436                -137.702    -18.4198
 ------------------------------------------------------------------------------
-    diff = mean(0) - mean(1)                                  t =   -2.5811
-H0: diff = 0                     Degrees of freedom =          198
-
-    Ha: diff < 0                 Ha: diff != 0                 Ha: diff > 0
- Pr(T < t) = 0.0053         Pr(|T| > |t|) = 0.0106          Pr(T > t) = 0.9947
+diff = mean(0) - mean(1)
+Null hypothesis: diff = 0        t = -2.5811,  df = 198
+p-value against each alternative:
+    diff < 0: 0.0053        diff != 0: 0.0106        diff > 0: 0.9947
 Two-sample t test with unequal variances
 ------------------------------------------------------------------------------
    Group |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
@@ -69,11 +67,10 @@ Combined |      200     145.958     15.3354     216.875     115.718     176.199
 ---------+--------------------------------------------------------------------
     diff |             -78.0607     30.2436                -137.806    -18.3157
 ------------------------------------------------------------------------------
-    diff = mean(0) - mean(1)                                  t =   -2.5811
-H0: diff = 0                     Degrees of freedom =        154.3
-
-    Ha: diff < 0                 Ha: diff != 0                 Ha: diff > 0
- Pr(T < t) = 0.0054         Pr(|T| > |t|) = 0.0108          Pr(T > t) = 0.9946
+diff = mean(0) - mean(1)
+Null hypothesis: diff = 0        t = -2.5811,  df = 154.3
+p-value against each alternative:
+    diff < 0: 0.0054        diff != 0: 0.0108        diff > 0: 0.9946
 Paired t test
 ------------------------------------------------------------------------------
 Variable |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
@@ -83,8 +80,7 @@ Variable |     Obs        Mean    Std. err.   Std. dev.   [95% conf. interval]
 ---------+--------------------------------------------------------------------
     diff |      200    -130.059     15.9945     226.196    -161.599    -98.5185
 ------------------------------------------------------------------------------
-    diff = mean(invest - capital)                             t =   -8.1315
-H0: diff = 0                     Degrees of freedom =          199
-
-    Ha: diff < 0                 Ha: diff != 0                 Ha: diff > 0
- Pr(T < t) = 0.0000         Pr(|T| > |t|) = 0.0000          Pr(T > t) = 1.0000
+diff = mean(invest - capital)
+Null hypothesis: diff = 0        t = -8.1315,  df = 199
+p-value against each alternative:
+    diff < 0: 0.0000        diff != 0: 0.0000        diff > 0: 1.0000

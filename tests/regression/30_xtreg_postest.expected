@@ -32,9 +32,9 @@ corr(u_i, Xb) = 1.0000                          Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |    9.98329   
      sigma_e |   .0216803   
-         rho |    .999995   (fraction of variance due to u_i)
+         rho |    .999995   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
-F test that all u_i=0:  F(2, 7) =   41993.80      Prob > F = 0.0000
+Test that the panel effects are jointly zero:  F(2, 7) = 41993.80,  p = 0.0000
 
 === test L.x (= 0 default) ===
 

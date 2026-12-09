@@ -82,7 +82,7 @@ table is the record.
                          double c);
 
     /* the shared table furniture: "Robust" column header text and
-     * the "(Std. err. adjusted for G clusters in var)" note, so all
+     * the "(standard errors clustered on var: G clusters)" note, so all
      * estimators print identically. */
     const char *vce_se_header(const VceSpec *s);
     void        vce_print_cluster_note(const VceSpec *s, long G);

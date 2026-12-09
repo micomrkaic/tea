@@ -32,9 +32,9 @@ corr(u_i, Xb) = -0.1698                         Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |    84.9167   
      sigma_e |     52.768   
-         rho |    .721423   (fraction of variance due to u_i)
+         rho |    .721423   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
-F test that all u_i=0:  F(9, 188) =      49.18      Prob > F = 0.0000
+Test that the panel effects are jointly zero:  F(9, 188) = 49.18,  p = 0.0000
 (longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
 16
 0.9955
@@ -97,9 +97,9 @@ corr(u_i, Xb) = -0.2222                         Prob > F          =     0.0000
 -------------+----------------------------------------------------------------
      sigma_u |    1.68721   
      sigma_e |    5.63526   
-         rho |   .0822668   (fraction of variance due to u_i)
+         rho |   .0822668   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------
-F test that all u_i=0:  F(192, 5647) =       3.68      Prob > F = 0.0000
+Test that the panel effects are jointly zero:  F(192, 5647) = 3.68,  p = 0.0000
 
     Variable |        Obs        Mean    Std. dev.         Min         Max
 -------------+--------------------------------------------------------------

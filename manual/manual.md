@@ -549,7 +549,8 @@ prints the covariance matrix instead.
     ttest v1 == v2          // paired
     ttest v, by(group)      // two-sample (pooled; add unequal for Welch)
 
-Full Stata table layout, including the three-alternative footer.
+The footer states the null hypothesis, the t statistic and its degrees
+of freedom, and the p-value against each of the three alternatives.
 
 ## `codebook`
 
