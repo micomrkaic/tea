@@ -1606,4 +1606,159 @@ display "PIN k3.nohdr.A.str " (_rc == 0)
 capture confirm string variable B
 display "PIN k3.nohdr.B.str " (_rc == 0)
 
+* ======================= L. conditions, types, long text ==============
+* L1. a missing value as a condition.  True is "not 0", and missing is
+* not 0.  (tea counted missing as false until v1.6.76.)
+clear
+set obs 4
+gen f = _n - 2
+replace f = . in 4
+capture noisily count if f
+capture noisily display "PIN l1.count.if " r(N)
+capture noisily count if !f
+capture noisily display "PIN l1.count.ifnot " r(N)
+capture noisily count if f > 0
+capture noisily display "PIN l1.count.gt " r(N)
+capture noisily gen g3 = cond(f, 1, 0)
+capture noisily display "PIN l1.cond3 " g3[1] g3[2] g3[3] g3[4]
+capture noisily gen g4 = cond(f, 1, 0, 9)
+capture noisily display "PIN l1.cond4 " g4[1] g4[2] g4[3] g4[4]
+capture noisily gen ga = f & 1
+capture noisily display "PIN l1.and " ga[1] ga[2] ga[3] ga[4]
+capture noisily gen go = f | 0
+capture noisily display "PIN l1.or " go[1] go[2] go[3] go[4]
+capture noisily gen gn = !f
+capture noisily display "PIN l1.not " gn[1] gn[2] gn[3] gn[4]
+local t 0
+if f[4] {
+    local t 1
+}
+display "PIN l1.blockif `t'"
+capture noisily keep if f
+capture noisily display "PIN l1.keep.N " _N
+* L2. a string where a number is needed, and the other way round: the
+* return code of each (109 is "type mismatch"), then two that are fine
+clear
+set obs 2
+gen s = "ab"
+gen x = _n
+capture drop z
+capture gen z = s * 2
+display "PIN l2.dup " _rc
+capture drop z
+capture gen z = s - 1
+display "PIN l2.minus " _rc
+capture drop z
+capture gen z = s + x
+display "PIN l2.plus " _rc
+capture drop z
+capture gen z = s / 2
+display "PIN l2.div " _rc
+capture drop z
+capture gen z = -s
+display "PIN l2.neg " _rc
+capture drop z
+capture gen z = !s
+display "PIN l2.not " _rc
+capture drop z
+capture gen z = s & 1
+display "PIN l2.and " _rc
+capture drop z
+capture gen z = s > 0
+display "PIN l2.gt " _rc
+capture drop z
+capture gen z = x == "a"
+display "PIN l2.eq " _rc
+capture drop z
+capture count if s > 0
+display "PIN l2.keepgt " _rc
+capture drop z
+capture count if x == "a"
+display "PIN l2.keepeq " _rc
+capture drop z
+capture count if s
+display "PIN l2.ifstr " _rc
+capture drop z
+capture gen z = strlen(x)
+display "PIN l2.strlen " _rc
+capture drop z
+capture gen z = sqrt(s)
+display "PIN l2.sqrt " _rc
+capture drop z
+capture gen z = upper(x)
+display "PIN l2.upper " _rc
+capture drop z
+capture gen z = substr(x, 1, 1)
+display "PIN l2.substr " _rc
+capture drop z
+capture gen z = real(x)
+display "PIN l2.real " _rc
+capture drop z
+capture gen z = string(s)
+display "PIN l2.string " _rc
+capture drop z
+capture gen z = cond(s, 1, 2)
+display "PIN l2.cond1 " _rc
+capture drop z
+capture gen z = cond(x, "a", 2)
+display "PIN l2.cond23 " _rc
+capture drop z
+capture gen z = max(s, 1)
+display "PIN l2.max " _rc
+capture drop z
+capture gen z = inlist(s, 1, 2)
+display "PIN l2.inlist " _rc
+capture drop z
+capture gen z = inrange(x, "a", "b")
+display "PIN l2.inrange " _rc
+capture drop z
+capture gen z = missing(s)
+display "PIN l2.missing " _rc
+capture drop z
+capture replace x = "a"
+display "PIN l2.replnum " _rc
+capture drop z
+capture replace s = 1
+display "PIN l2.replstr " _rc
+capture drop z
+capture gen str3 z = 1
+display "PIN l2.genstr " _rc
+capture drop z
+capture gen byte z = "a"
+display "PIN l2.genbyte " _rc
+capture drop z
+capture gen z = x[s]
+display "PIN l2.subscript " _rc
+capture drop z
+capture gen z = abs(s)
+display "PIN l2.abs " _rc
+capture drop z
+capture gen z = strpos(s, 1)
+display "PIN l2.strpos " _rc
+capture drop z
+capture gen z = mdy(s, 1, 2000)
+display "PIN l2.mdy " _rc
+capture drop z
+capture gen z = strlen(s) + x
+display "PIN l2.ok.strnum " _rc
+capture drop z
+capture gen z = s > "a"
+display "PIN l2.ok.cmpstr " _rc
+capture drop z
+capture noisily gen z = s * 3
+capture noisily display "PIN l2.dup.len " strlen(z[1])
+capture noisily display "PIN l2.dup.expr " strlen("ab" * 3) strlen(2 * "xyz") strlen("q" * 0)
+capture noisily display "PIN l2.x.unchanged " x[1] + x[2]
+* L3. long text: a macro of 900 words, the same as a string literal
+local h "c1"
+forvalues j = 2/900 {
+    local h "`h' c`j'"
+}
+local n : word count `h'
+display "PIN l3.words `n'"
+capture noisily display "PIN l3.len " strlen("`h'")
+capture noisily display "PIN l3.pos " strpos("`h'", "c900")
+global gh "`h'"
+capture noisily display "PIN l3.global " strlen("$gh")
+
 display "PIN z.done 1"

@@ -56,7 +56,11 @@ int varlist_expand(Frame *f,const char *spec,int **out){
 }
 
 /* ---- split args into varlist / if / in / , options ---------------------- */
+/* set by cmd_split when a piece does not fit its field: 1 the list
+ * before if/in/comma, 2 the if condition, 3 the options; 0 otherwise */
+int g_cmd_split_overflow = 0;
 void cmd_split(Cmd *c){
+    g_cmd_split_overflow = 0;
     c->varlist[0]=c->ifexp[0]=c->options[0]=c->wexp[0]=0;
     c->wtype=0;
     c->in_lo=c->in_hi=-1;
@@ -74,6 +78,7 @@ void cmd_split(Cmd *c){
     }
     char head[4096];
     if(comma){ snprintf(head,sizeof head,"%.*s",(int)(comma-s),s);
+               if(strlen(comma+1) >= sizeof c->options) g_cmd_split_overflow = 3;
                snprintf(c->options,sizeof c->options,"%s",comma+1); }
     else snprintf(head,sizeof head,"%s",s);
 
@@ -124,13 +129,16 @@ void cmd_split(Cmd *c){
     if(ifp&&ifp<cut)cut=ifp;
     if(inp&&inp<cut)cut=inp;
     char save=*cut; *cut=0;
+    if(strlen(head) >= sizeof c->varlist) g_cmd_split_overflow = 1;
     snprintf(c->varlist,sizeof c->varlist,"%s",head);
     *cut=save;
     /* trim trailing spaces on varlist */
     for(int i=(int)strlen(c->varlist)-1;i>=0&&c->varlist[i]==' ';i--)c->varlist[i]=0;
 
     if(ifp){ char *end=head+strlen(head); if(inp&&inp>ifp)end=inp;
-        char sv=*end;*end=0; snprintf(c->ifexp,sizeof c->ifexp,"%s",ifp+3); *end=sv; }
+        char sv=*end;*end=0;
+        if(strlen(ifp+3) >= sizeof c->ifexp) g_cmd_split_overflow = 2;
+        snprintf(c->ifexp,sizeof c->ifexp,"%s",ifp+3); *end=sv; }
     if(inp){ long a=1,b=-1; char *q=inp+3; while(*q==' ')q++;
         if(!strncmp(q,"f",1)) a=1; else a=strtol(q,&q,10);
         while(*q==' '||*q=='/')q++;

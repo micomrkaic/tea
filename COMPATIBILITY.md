@@ -1483,3 +1483,83 @@ nothing and returned 0.  It is now an error (459 and 111), so
 `capture xtset` followed by `if _rc` works as a test of whether the
 panel is declared; with the panel set, the bare command prints the
 panel variable as well as the time variable.
+
+## Types, truth, and text that was cut (v1.6.77)
+
+Four more things tea did without saying so.  None came from a Stata run;
+they were found reading the code after the import bug of v1.6.76, and
+block l of `compare.do` (51 pins) puts them to Stata.
+
+### A string where a number is needed, and the other way round
+
+The evaluator read a string as missing wherever it expected a number.
+
+| command | tea up to 1.6.76 | Stata, and tea now |
+|---|---|---|
+| `keep if code > 0`, `code` a string | every row kept | type mismatch, r(109) |
+| `drop if id == "A1"`, `id` a number | nothing dropped | r(109) |
+| `gen z = name - 1` | all missing | r(109) |
+| `gen k = strlen(year)`, `year` a number | all missing | r(109) |
+| `replace x = "a"`, `x` a number | x set to missing | r(109) |
+| `replace s = 1`, `s` a string | changed | r(109) |
+| `keep if name` | every row with a name kept | r(109) |
+| `gen z = cond(x, "a", 2)` | mixed | r(109) |
+
+The types are known before anything is evaluated, so the check is made
+on the parsed expression (`type_of` in `src/parse.c`): literals,
+variables, each operator, and 101 functions with the types of their
+arguments.  A mismatch stops the command before it touches the data.  A
+function not in the table is left alone.
+
+`"ab" * 3` is not a mismatch: it is `ababab`, Stata's string
+duplication, which tea did not have (it gave missing).
+
+### A missing value as a condition
+
+In Stata a condition holds when it is not 0, and missing is not 0.  tea
+counted missing as false, everywhere:
+
+| | tea up to 1.6.76 | Stata's rule, and tea now |
+|---|---|---|
+| `keep if x`, `x` missing | row dropped | row kept |
+| `. & 1` | 0 | 1 |
+| `. \| 0` | 0 | 1 |
+| `!.` | missing | 0 |
+| `cond(., a, b)` | b | a |
+| `cond(., a, b, c)` | b | c |
+| `if x[1] {` with `x[1]` missing | block skipped | block run |
+
+Comparisons were already right (`x > 5` is true for missing `x`).  This
+one is changed on Stata's documented rule and has **not** been confirmed
+by a run; block l1 asks.  It is one line in each of five places if it
+has to go back.
+
+### Text cut to fit
+
+| | was cut at | now |
+|---|---|---|
+| the value of a local or global macro | 2,047 characters | no limit |
+| a string literal in an expression | 255 characters | no limit |
+| a command | 4,095 characters; 2,047 for the list, the `if` and the options each | the same limits, but an error (198) instead of a cut |
+| `` `: word count ...' `` written inside a line | expanded to nothing | an error (198); `local n : word count ...` works as before |
+
+A cut `keep` kept fewer variables than were named, and a name cut in the
+middle could match another variable as an abbreviation.  A macro holding
+the names of 300 countries was cut after about 140.
+
+Stata has no such limit on a command.  tea's stays for now because the
+pieces are copied into fixed fields in many places further down; raising
+it means going through all of them.
+
+### Decisions that are yours
+
+1. Missing as true: changed before Stata was asked, on the strength of
+   the documented rule.  If you would rather wait for block l1, say so
+   and it goes back.
+2. The length limit on a command (4,095 characters) is now loud but
+   still there.  Removing it is an audit of every fixed buffer between
+   the parser and the commands: worth doing before the replication runs
+   into it, but not small.
+3. The same audit would cover option values copied into small buffers
+   (`keepusing()`, `by()`, `absorb()` with a long list).  Not looked at
+   yet.

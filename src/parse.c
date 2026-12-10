@@ -63,6 +63,7 @@ static Node *node_new(NodeKind k) {
 void node_free(Node *n) {
     if (!n) return;
     node_free(n->a); node_free(n->b); node_free(n->next);
+    free(n->lstr);
     free(n);
 }
 
@@ -88,7 +89,14 @@ static int try_tsop(const char *id, char *kind, int *lag) {
 static Node *p_primary(P *p) {
     Tok t = lex_next(&p->L);
     if (t.kind == T_NUM) { Node *n=node_new(N_NUM); n->num=t.num; return n; }
-    if (t.kind == T_STR) { Node *n=node_new(N_STR); strcpy(n->text,t.text); return n; }
+    if (t.kind == T_STR) {
+        Node *n=node_new(N_STR); strcpy(n->text,t.text);
+        if (t.slen > 255 && t.sbeg) {
+            n->lstr = malloc(t.slen + 1);
+            memcpy(n->lstr, t.sbeg, t.slen); n->lstr[t.slen] = 0;
+        }
+        return n;
+    }
     if (t.kind == T_LP) {
         Node *e = p_or(p);
         Tok r = lex_next(&p->L);
@@ -290,7 +298,14 @@ const char *tea_scalar_name(int k){
 }
 static void scalar_into_node(Node *n, const TeaScalar *t){
     Node *sub = n->a; n->a = NULL; node_free(sub);
-    if(t->is_str){ n->kind = N_STR; snprintf(n->text, sizeof n->text, "%s", t->str ? t->str : ""); }
+    if(t->is_str){
+        n->kind = N_STR; snprintf(n->text, sizeof n->text, "%s", t->str ? t->str : "");
+        free(n->lstr); n->lstr = NULL;
+        if(t->str && strlen(t->str) > 255){
+            size_t ln = strlen(t->str);
+            n->lstr = malloc(ln + 1); memcpy(n->lstr, t->str, ln + 1);
+        }
+    }
     else         { n->kind = N_NUM; n->num = t->num; }
 }
 
@@ -363,6 +378,190 @@ static int validate_vars(Node *n, Frame *f, const char **err){
         && validate_vars(n->next, f, err);
 }
 
+/* ---- parse-time type checking ---------------------------------------------
+ * Stata stops with "type mismatch", r(109), when a string stands where a
+ * number is needed or the other way round.  tea's evaluator instead read
+ * a string as missing wherever a number was expected, and said nothing:
+ *
+ *     keep if code > 0        code a string: every row kept
+ *     gen z = name * 2        all missing
+ *     gen k = strlen(year)    year a number: all missing
+ *     drop if id == "A1"      id a number: nothing dropped
+ *
+ * (Found 2026-12-10; checked here since v1.6.77.)  The types are known
+ * before anything is evaluated: literals, variables, and what each
+ * operator and function returns.  So the check is made on the parsed
+ * expression, and a mismatch stops the command before it touches the
+ * data.  A function that is not in the table below is left alone. */
+int g_expr_type_mismatch = 0;
+
+typedef struct { const char *name; char ret; const char *args; int min; } FnSig;
+/* ret and args: n number, s string, a either.  A trailing * repeats the
+ * letter before it.  min: fewest arguments. */
+static const FnSig g_fnsig[] = {
+    {"abs",'n',"n",1},{"int",'n',"n",1},{"round",'n',"nn",1},{"floor",'n',"n",1},
+    {"ceil",'n',"n",1},{"sqrt",'n',"n",1},{"exp",'n',"n",1},{"ln",'n',"n",1},
+    {"log",'n',"n",1},{"log10",'n',"n",1},{"sin",'n',"n",1},{"cos",'n',"n",1},
+    {"tan",'n',"n",1},{"asin",'n',"n",1},{"acos",'n',"n",1},{"atan",'n',"n",1},
+    {"atan2",'n',"nn",2},{"sinh",'n',"n",1},{"cosh",'n',"n",1},{"tanh",'n',"n",1},
+    {"normal",'n',"n",1},{"normalden",'n',"nnn",1},{"lnnormal",'n',"n",1},
+    {"lnnormalden",'n',"nnn",1},{"invnormal",'n',"n",1},{"ttail",'n',"nn",2},
+    {"invttail",'n',"nn",2},{"Ftail",'n',"nnn",3},{"F",'n',"nnn",3},
+    {"chi2tail",'n',"nn",2},{"chi2",'n',"nn",2},{"sign",'n',"n",1},
+    {"mod",'n',"nn",2},{"max",'n',"n*",1},{"min",'n',"n*",1},{"sum",'n',"n",1},
+    {"runiform",'n',"",0},{"rnormal",'n',"nn",0},
+    {"missing",'n',"a*",1},
+    {"length",'n',"s",1},{"strlen",'n',"s",1},
+    {"upper",'s',"s",1},{"toupper",'s',"s",1},{"strupper",'s',"s",1},
+    {"lower",'s',"s",1},{"tolower",'s',"s",1},{"strlower",'s',"s",1},
+    {"proper",'s',"s",1},{"strproper",'s',"s",1},
+    {"trim",'s',"s",1},{"strtrim",'s',"s",1},{"ltrim",'s',"s",1},{"rtrim",'s',"s",1},
+    {"itrim",'s',"s",1},{"strtoname",'s',"sn",1},{"strreverse",'s',"s",1},
+    {"strpos",'n',"ss",2},{"strrpos",'n',"ss",2},{"substr",'s',"snn",3},
+    {"subinstr",'s',"sssn",3},{"subinword",'s',"sssn",3},{"word",'s',"sn",2},
+    {"wordcount",'n',"s",1},{"abbrev",'s',"sn",2},{"char",'s',"n",1},
+    {"string",'s',"ns",1},{"strofreal",'s',"ns",1},{"real",'n',"s",1},
+    {"strmatch",'n',"ss",2},{"regexm",'n',"ss",2},{"regexs",'s',"n",1},
+    {"regexr",'s',"sss",3},
+    {"mdy",'n',"nnn",3},{"ym",'n',"nn",2},{"yq",'n',"nn",2},{"yh",'n',"nn",2},
+    {"yw",'n',"nn",2},{"yofd",'n',"n",1},{"year",'n',"n",1},{"month",'n',"n",1},
+    {"day",'n',"n",1},{"dow",'n',"n",1},{"quarter",'n',"n",1},{"halfyear",'n',"n",1},
+    {"doy",'n',"n",1},{"week",'n',"n",1},{"mofd",'n',"n",1},{"qofd",'n',"n",1},
+    {"hofd",'n',"n",1},{"wofd",'n',"n",1},{"dofm",'n',"n",1},{"dofq",'n',"n",1},
+    {"dofh",'n',"n",1},{"dofy",'n',"n",1},
+    {"quarterly",'n',"ssn",2},{"monthly",'n',"ssn",2},{"halfyearly",'n',"ssn",2},
+    {"weekly",'n',"ssn",2},{"yearly",'n',"ssn",2},{"date",'n',"ssn",2},{"daily",'n',"ssn",2},
+    {NULL,0,NULL,0}
+};
+
+static char tm_fail(const char **err, const char *fmt, const char *a, const char *b, int k){
+    char *buf = (char*)g_valerr_buf();
+    char msg[160]; snprintf(msg, sizeof msg, fmt, a, b, k);
+    snprintf(buf, 200, "type mismatch: %s", msg);
+    *err = buf; g_expr_type_mismatch = 1; return 0;
+}
+static const char *tm_word(char t){ return t == 's' ? "a string" : "a number"; }
+
+static const char *tm_opname(int op){
+    switch(op){
+        case T_PLUS: return "+"; case T_MINUS: return "-"; case T_STAR: return "*";
+        case T_SLASH: return "/"; case T_CARET: return "^"; case T_EQEQ: return "==";
+        case T_NE: return "!="; case T_LT: return "<"; case T_LE: return "<=";
+        case T_GT: return ">"; case T_GE: return ">="; case T_AND: return "&";
+        case T_OR: return "|"; case T_NOT: return "!"; default: return "?";
+    }
+}
+
+/* The type of an expression: 'n', 's', '?' (cannot be told), or 0 with
+ * *err set when it holds a mismatch. */
+static char type_of(Node *n, Frame *f, const char **err){
+    if(!n) return '?';
+    switch(n->kind){
+    case N_NUM: return 'n';
+    case N_STR: return 's';
+    case N_VAR: {
+        if(n->a){
+            char t = type_of(n->a, f, err);
+            if(!t) return 0;
+            if(t == 's') return tm_fail(err, "%s[...]: the subscript is a string", n->text, "", 0);
+        }
+        if(!strcmp(n->text,"_n") || !strcmp(n->text,"_N") ||
+           !strcmp(n->text,"_pi") || !strcmp(n->text,"_rc")) return 'n';
+        int vi = var_find(f, n->text);
+        if(vi < 0) return '?';
+        return f->vars[vi].type == VT_STR ? 's' : 'n';
+    }
+    case N_TSOP: {
+        int vi = var_find(f, n->text);
+        if(vi >= 0 && f->vars[vi].type == VT_STR)
+            return tm_fail(err, "a time-series operator on %s, which is a string", n->text, "", 0);
+        return 'n';
+    }
+    case N_UNARY: {
+        char t = type_of(n->a, f, err);
+        if(!t) return 0;
+        if(t == 's') return tm_fail(err, "%s applied to a string", tm_opname(n->op), "", 0);
+        return 'n';
+    }
+    case N_BINARY: {
+        char l = type_of(n->a, f, err); if(!l) return 0;
+        char r = type_of(n->b, f, err); if(!r) return 0;
+        int op = n->op;
+        if(op == T_PLUS){
+            if(l != '?' && r != '?' && l != r)
+                return tm_fail(err, "%s + %s", tm_word(l), tm_word(r), 0);
+            return l != '?' ? l : r;
+        }
+        if(op == T_STAR){
+            /* "ab" * 3 is "ababab" */
+            if(l == 's' && r == 's') return tm_fail(err, "a string * a string", "", "", 0);
+            if(l == 's' || r == 's') return 's';
+            return (l == '?' || r == '?') ? '?' : 'n';
+        }
+        if(op == T_EQEQ || op == T_NE || op == T_LT || op == T_LE || op == T_GT || op == T_GE){
+            if(l != '?' && r != '?' && l != r){
+                char w[40]; snprintf(w, sizeof w, "%s %s", tm_word(l), tm_opname(op));
+                return tm_fail(err, "%s %s", w, tm_word(r), 0);
+            }
+            return 'n';
+        }
+        /* - / ^ & | : numbers only */
+        if(l == 's' || r == 's')
+            return tm_fail(err, "%s with a string", tm_opname(op), "", 0);
+        return 'n';
+    }
+    case N_CALL: {
+        const char *fn = n->text;
+        if(!strcmp(fn,"cond")){
+            Node *a1 = n->a, *a2 = a1 ? a1->next : NULL, *a3 = a2 ? a2->next : NULL;
+            char t1 = type_of(a1, f, err); if(a1 && !t1) return 0;
+            char t2 = type_of(a2, f, err); if(a2 && !t2) return 0;
+            char t3 = type_of(a3, f, err); if(a3 && !t3) return 0;
+            if(t1 == 's') return tm_fail(err, "cond(): the condition is a string", "", "", 0);
+            if(t2 != '?' && t3 != '?' && t2 != t3)
+                return tm_fail(err, "cond(): one result is %s and the other %s", tm_word(t2), tm_word(t3), 0);
+            return t2 != '?' ? t2 : t3;
+        }
+        if(!strcmp(fn,"inlist") || !strcmp(fn,"inrange")){
+            char first = '?';
+            for(Node *p = n->a; p; p = p->next){
+                char t = type_of(p, f, err); if(!t) return 0;
+                if(t == '?') continue;
+                if(first == '?') first = t;
+                else if(t != first)
+                    return tm_fail(err, "%s(): numbers and strings together", fn, "", 0);
+            }
+            return 'n';
+        }
+        const FnSig *sg = NULL;
+        for(const FnSig *q = g_fnsig; q->name; q++) if(!strcmp(q->name, fn)){ sg = q; break; }
+        if(!sg) return '?';          /* e(), r(), date literals, anything not listed */
+        size_t L = strlen(sg->args);
+        int star = L > 0 && sg->args[L-1] == '*';
+        int k = 0;
+        for(Node *p = n->a; p; p = p->next, k++){
+            char want;
+            if(star) want = sg->args[(size_t)k < L - 1 ? (size_t)k : L - 2];
+            else if((size_t)k < L) want = sg->args[k];
+            else break;                              /* too many: the evaluator's business */
+            char t = type_of(p, f, err); if(!t) return 0;
+            if(want != 'a' && t != '?' && t != want)
+                return tm_fail(err, "%s() needs %s as argument %d", fn, tm_word(want), k + 1);
+        }
+        return sg->ret;
+    }
+    }
+    return '?';
+}
+
+/* 'n', 's', or '?' when it cannot be told: the type of a parsed expression */
+char expr_type(Node *n, Frame *f){
+    const char *e = NULL;
+    if(!n || !f) return '?';
+    char t = type_of(n, f, &e);
+    return t ? t : '?';
+}
+
 Node *expr_parse(const char *src, Frame *f, const char **err) {
     P p; lex_init(&p.L, src); p.f=f; p.err=NULL;
     Node *n = p_or(&p);
@@ -370,6 +569,7 @@ Node *expr_parse(const char *src, Frame *f, const char **err) {
     if (!p.err && p.L.err) p.err = p.L.err;
     if (p.err) { *err = p.err; node_free(n); return NULL; }
     if (f && !validate_vars(n, f, err)) { node_free(n); return NULL; }
+    if (f && !type_of(n, f, err)) { node_free(n); return NULL; }
     *err = NULL;
     return n;
 }

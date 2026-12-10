@@ -150,7 +150,8 @@ static int eval_value(Interp *ip, const char *e, EVal *out, const char **err){
     const char *perr = NULL;
     Node *a = expr_parse(e, f, &perr);
     if(!a){ *err = perr ? perr : "cannot be read as an expression";
-            return (perr && strstr(perr, "not found")) ? 111 : 198; }
+            return (perr && strstr(perr, "not found")) ? 111
+                 : (perr && !strncmp(perr, "type mismatch", 13)) ? 109 : 198; }
     EvalCtx ec = {0}; ec.f = f; ec.n = 1; ec.N = (long)f->nobs; ec.i = 0;
     *out = expr_eval(a, &ec);
     node_free(a);
@@ -609,7 +610,16 @@ char *macro_expand(Interp *ip,const char *line){
             char *ix=macro_expand(ip,inner);   /* nested */
             g_expand_depth--;
             const char *cname; size_t clen;
-            if(c_whole(ix, &cname, &clen)){
+            if(ix[0] == ':'){
+                /* `: word count ...' written inside a line.  tea has the
+                 * extended macro functions only in  local name : ...  ;
+                 * here the text expanded to nothing, as an undefined macro
+                 * does, and the line went on without it. */
+                if(!g_expand_err[0])
+                    snprintf(g_expand_err, sizeof g_expand_err,
+                        "`%.60s': tea has extended macro functions only in the form  local name : ...", ix);
+            }
+            else if(c_whole(ix, &cname, &clen)){
                 /* `c(name)': the value itself, a string without quotes.
                  * (`c(N)' expanded to nothing before v1.6.73.)  A name tea
                  * does not have is an error, picked up by the caller (see
@@ -1056,17 +1066,20 @@ int run_line(Interp *ip,const char *raw){
             free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
         }
         int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
-        char val[2048];
+        /* the value has no fixed length (it was cut at 2,047 characters,
+         * without a message, until v1.6.76) */
+        size_t vcap = strlen(p) + 64; char *val = malloc(vcap);
         if(isexp){
             /* a macro set from an expression that cannot be evaluated is
              * an error; it used to receive the text of the expression */
             EVal ev; const char *perr=NULL; int erc=eval_value(ip,p,&ev,&perr);
             if(erc){ ierr("local %s: %s\n",nm,perr?perr:"bad expression");
-                free(ex);free(byv);free(sortk); RL_DONE();
+                free(val);free(ex);free(byv);free(sortk); RL_DONE();
                 g_tea_last_rc=ip->rc=erc; return cap?0:erc; }
-            value_text(&ev,val,sizeof val); eval_free(&ev);
+            if(ev.is_str && ev.str && strlen(ev.str) + 1 > vcap){ vcap = strlen(ev.str) + 1; val = realloc(val, vcap); }
+            value_text(&ev,val,vcap); eval_free(&ev);
         }
-        else { snprintf(val,sizeof val,"%s",p);
+        else { snprintf(val,vcap,"%s",p);
             for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
             /* strip surrounding double quotes: `local v "x y"` -> v = `x y`;
              * likewise compound quotes: `local v \`"x"y"'` -> v = x"y */
@@ -1076,24 +1089,25 @@ int run_line(Interp *ip,const char *raw){
             else if(L>=2 && val[0]=='"' && val[L-1]=='"'){
                 memmove(val, val+1, L-2); val[L-2]=0; }
         }
-        mac_set(&ip->locals,nm,val); free(ex);free(byv);free(sortk); RL_DONE(); return 0;
+        mac_set(&ip->locals,nm,val); free(val); free(ex);free(byv);free(sortk); RL_DONE(); return 0;
     }
     if(!strncmp(t,"global ",7)){
         char *p=t+7; while(*p==' ')p++; char nm[128]; int n=0;
         while(*p&&!isspace((unsigned char)*p)&&*p!='='&&n<127)nm[n++]=*p++; nm[n]=0;
         while(*p==' ')p++; int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
-        char val[2048];
+        size_t vcap = strlen(p) + 64; char *val = malloc(vcap);
         if(isexp){
             EVal ev; const char *perr=NULL; int erc=eval_value(ip,p,&ev,&perr);
             if(erc){ ierr("global %s: %s\n",nm,perr?perr:"bad expression");
-                free(ex);free(byv);free(sortk); RL_DONE();
+                free(val);free(ex);free(byv);free(sortk); RL_DONE();
                 g_tea_last_rc=ip->rc=erc; return cap?0:erc; }
-            value_text(&ev,val,sizeof val); eval_free(&ev);
+            if(ev.is_str && ev.str && strlen(ev.str) + 1 > vcap){ vcap = strlen(ev.str) + 1; val = realloc(val, vcap); }
+            value_text(&ev,val,vcap); eval_free(&ev);
         }
-        else { snprintf(val,sizeof val,"%s",p); for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
+        else { snprintf(val,vcap,"%s",p); for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
             size_t L=strlen(val);
             if(L>=2 && val[0]=='"' && val[L-1]=='"'){ memmove(val, val+1, L-2); val[L-2]=0; } }
-        mac_set(&ip->globals,nm,val); free(ex);free(byv);free(sortk); RL_DONE(); return 0;
+        mac_set(&ip->globals,nm,val); free(val); free(ex);free(byv);free(sortk); RL_DONE(); return 0;
     }
     if(!strncmp(t,"display ",8)||!strncmp(t,"di ",3)||!strcmp(t,"display")||!strcmp(t,"di")){
         const char *p = (t[2]==' ') ? t+3 : (t[2]==0 ? t+2 : (t[7]==' ' ? t+8 : t+7));
@@ -1160,6 +1174,16 @@ int run_line(Interp *ip,const char *raw){
     while(*cp&&!isspace((unsigned char)*cp)&&*cp!=','&&ci<31) c.cmd[ci++]=*cp++;
     c.cmd[ci]=0;
     while(*cp==' ')cp++;
+    /* A command longer than tea can hold is an error.  It used to be cut
+     * to fit without a message: `keep' with a long list of names kept
+     * fewer variables than were named, and a name cut in the middle could
+     * match another variable as an abbreviation. */
+    if(strlen(cp) >= sizeof c.args){
+        ierr("%s: the command is too long (%zu characters after the command word; tea takes %zu)\n",
+             c.cmd, strlen(cp), sizeof c.args - 1);
+        free(ex);free(byv);free(sortk); RL_DONE();
+        g_tea_last_rc=ip->rc=198; return cap?0:198;
+    }
     snprintf(c.args,sizeof c.args,"%s",cp);
 
     /* by: requires sorted; bysort sorts first (by all sort keys) */
@@ -1173,6 +1197,15 @@ int run_line(Interp *ip,const char *raw){
         }
     }
     cmd_split(&c);
+    { extern int g_cmd_split_overflow;
+      if(g_cmd_split_overflow){
+        ierr("%s: the %s is too long (tea takes %zu characters)\n", c.cmd,
+             g_cmd_split_overflow == 1 ? "list before `if', `in' and the comma"
+             : g_cmd_split_overflow == 2 ? "if condition" : "list of options",
+             sizeof c.varlist - 1);
+        free(ex);free(byv);free(sortk); RL_DONE();
+        g_tea_last_rc=ip->rc=198; return cap?0:198;
+      } }
     int rc=cmd_dispatch(&c);
     free(ex); free(byv); free(sortk); RL_DONE();
     g_tea_last_rc=ip->rc=rc;
@@ -1209,10 +1242,17 @@ static int eval_if_cond(Interp *ip, const char *cond, int *err_rc){
     if(ip && ip->ws && ip->ws->cur){ f = ip->ws->cur; }
     else { memset(&scratch,0,sizeof scratch); scratch.ts_panel=scratch.ts_time=-1; f = &scratch; }
     const char *pe; Node *a = expr_parse(xc, f, &pe); free(xc);
-    if(!a){ fprintf(stderr,"if: %s\n", pe); *err_rc = 111; return 0; }
+    if(!a){ ierr("if: %s\n", pe);
+        *err_rc = !strncmp(pe, "type mismatch", 13) ? 109 : 111; return 0; }
     EvalCtx ec={0}; ec.f=f; ec.n=1; ec.N=(long)f->nobs;
     EVal v = expr_eval(a,&ec);
-    int truth = !v.is_str && !sv_is_miss(v.num) && v.num!=0;
+    if(v.is_str){
+        /* `if "abc" {': a string is not a condition (it counted as false) */
+        ierr("if: type mismatch: the condition is a string\n");
+        eval_free(&v); node_free(a); *err_rc = 109; return 0;
+    }
+    /* true is "not 0"; a missing value is not 0 */
+    int truth = sv_is_miss(v.num) || v.num!=0;
     eval_free(&v); node_free(a);
     return truth;
 }

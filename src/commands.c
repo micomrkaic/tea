@@ -493,6 +493,18 @@ static int do_genrep(Cmd *c,int is_replace){
     if(is_replace){ if(vi<0){ tea_err("replace: %s not found\n",nm); node_free(ast);node_free(ifn);return 111; } }
     else if(vi>=0){ tea_err("generate: %s already defined\n",nm); node_free(ast);node_free(ifn);return 110; }
 
+    /* the type of the expression against the type it is stored as:
+     * replace x = "a" with x a number, replace s = 1 with s a string,
+     * gen str5 s = 1, gen byte x = "a".  Stata: type mismatch.  tea stored
+     * missing values, or the text of the number, and said nothing. */
+    { char et = expr_type(ast, c->f);
+      char want = is_replace ? (c->f->vars[vi].type == VT_STR ? 's' : 'n')
+                : typ[0] ? (!strncmp(typ,"str",3) ? 's' : 'n') : '?';
+      if(et != '?' && want != '?' && et != want){
+          tea_err("%s: type mismatch: %s is %s and the expression is %s\n", c->cmd, nm,
+                  want == 's' ? "a string" : "a number", et == 's' ? "a string" : "a number");
+          node_free(ast); node_free(ifn); return 109;
+      } }
     /* decide type by probing first obs */
     VarType vt=VT_NUM;
     if(typ[0]&&!strncmp(typ,"str",3)) vt=VT_STR;
@@ -7151,8 +7163,27 @@ int run_command(Cmd *c){
         const void *est_before = c->ws->last_est;
         TsopCmd tsave;
         tsop_cmd_begin(c->ifexp, c->in_lo, c->in_hi, &tsave);
+        /* `if' with a string for a condition (keep if name): Stata says
+         * type mismatch; tea took a string that is not empty for true */
+        if(c->ifexp[0] && c->f){
+            const char *pe = NULL; Node *in = expr_parse(c->ifexp, c->f, &pe);
+            if(in){
+                char ty = expr_type(in, c->f); node_free(in);
+                if(ty == 's'){
+                    tea_err("%s: type mismatch: the if condition is a string\n", c->cmd);
+                    tsop_cmd_end(&tsave);
+                    return 109;
+                }
+            }
+        }
+        { extern int g_expr_type_mismatch; g_expr_type_mismatch = 0; }
         int rc = d->fn(c);
         tsop_cmd_end(&tsave);
+        /* an expression of the command held a type mismatch: Stata's code
+         * for that is 109, whatever the command made of the parse error */
+        { extern int g_expr_type_mismatch;
+          if(rc && g_expr_type_mismatch) rc = 109;
+          g_expr_type_mismatch = 0; }
         if(rc == 0 && c->ws->last_est && (const void *)c->ws->last_est != est_before)
             post_est_names(c);
         if(rc == 0 && !d->rawopts && c->options[0]){
