@@ -265,8 +265,10 @@ static int ols_solve_drop(double *X, double *y, long N, long K,
     }
     return ols_solve_drop_p(X, y, N, K, b, resid, omitted, rank, prio, 0);
 }
-/* by_y: which of several collinear columns goes is decided the way
- * regress decides it (see tea_collinear_omit); otherwise the later one. */
+/* by_y (the name is from v1.6.71, when the rule looked at y; it does
+ * not): which of several collinear columns goes is decided the way
+ * regress decides it, largest first (tea_collinear_omit, mode 1);
+ * otherwise the later one in the list. */
 static int ols_solve_drop_p(double *X, double *y, long N, long K,
                           double *b, double *resid, int *omitted, int *rank, int prio, int by_y){
     /* dgelsd solves min ||y-Xb||^2 returning the min-norm solution and rank.
@@ -305,7 +307,7 @@ static int ols_solve_drop_p(double *X, double *y, long N, long K,
     /* Rank deficient: tea_collinear_omit says which collinear columns
      * go.  Then re-solve on the rest. */
     {
-        int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, by_y ? y : NULL, omitted);
+        int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, by_y ? 1 : 0, omitted);
         eff_rank = (int)K - n_om;
         *rank = eff_rank;
     }
@@ -868,6 +870,19 @@ static int predict_core(Cmd *c);
 int do_predict(Cmd *c)
 {
     Node *ifn = NULL; const char *perr = NULL;
+    /* `predict double xb': a storage type before the name.  Every number
+     * in tea is a double, so the type is read and dropped.  (Before
+     * v1.6.72 this made a variable called `double'.) */
+    {
+        char t1[33] = "", t2[33] = ""; int used = 0;
+        if(sscanf(c->varlist, "%32s%n %32s", t1, &used, t2) == 2
+           && (!strcmp(t1,"byte") || !strcmp(t1,"int") || !strcmp(t1,"long")
+               || !strcmp(t1,"float") || !strcmp(t1,"double"))){
+            char *rest = c->varlist + used;
+            while(*rest == ' ' || *rest == '\t') rest++;
+            memmove(c->varlist, rest, strlen(rest) + 1);
+        }
+    }
     if(c->ifexp[0]){
         ifn = expr_parse(c->ifexp, c->f, &perr);
         if(!ifn){ fprintf(stderr, "predict: if: %s\n", perr ? perr : "bad expression"); return 198; }
@@ -3843,29 +3858,61 @@ int do_ivregress(Cmd *c)
         tsop_drop_temps(c->f, n_temps); return 198;
     }
     free(all_x); free(yi);
-    /* collinear regressors: the second stage has no unique solution, and
-     * the Cholesky factorization below does not always notice (it used
-     * to return coefficients of 1e12 with return code 0).  Say which
-     * variable is the problem and stop. */
+    /* collinear regressors: one of each collinear set is left out, as
+     * Stata does (the sixth comparison; before v1.6.72 tea stopped with
+     * an error).  The endogenous variables are taken first, then the
+     * exogenous ones in the order written, and a variable that can be
+     * written in terms of those before it goes: of `capital vc (value =
+     * ...)' with vc = value + capital it is vc.  The variable took part
+     * in the listwise deletion, so the sample is the one Stata uses; it
+     * leaves the model and the instrument list, and comes back at the
+     * end with a coefficient of 0. */
+    int Kfull_iv = (int)D.K;
+    int *om_iv = calloc((size_t)(Kfull_iv > 0 ? Kfull_iv : 1), sizeof(int));
+    char (*names_iv)[33] = malloc((size_t)(Kfull_iv > 0 ? Kfull_iv : 1) * sizeof *names_iv);
+    memcpy(names_iv, D.xnames, (size_t)Kfull_iv * sizeof *names_iv);
+    int n_om_iv = 0;
     {
-        int *om_iv = calloc((size_t)D.K, sizeof(int));
-        int n_om_iv = tea_collinear_omit(D.X, D.N, D.K, D.has_cons ? D.K - 1 : -1, -1, NULL, om_iv);
-        if(n_om_iv > 0){
-            fprintf(stderr,"ivregress: the regressors are collinear:");
-            for(int jc = 0; jc < D.K; jc++) if(om_iv[jc]) fprintf(stderr," %s", D.xnames[jc]);
-            fprintf(stderr," can be written in terms of the others.\n"
-                           "           Leave it out (ivregress does not drop variables by itself).\n");
-            free(om_iv); free(exi); free(eni); free(zi);
+        int Kc = Kfull_iv, *perm = malloc((size_t)(Kc > 0 ? Kc : 1) * sizeof(int)), np = 0;
+        for(int k = 0; k < n_en; k++) perm[np++] = n_ex + k;
+        for(int k = 0; k < n_ex; k++) perm[np++] = k;
+        if(D.has_cons) perm[np++] = Kc - 1;
+        double *Xp = malloc((size_t)D.N * (size_t)(Kc > 0 ? Kc : 1) * sizeof(double));
+        int *omp = calloc((size_t)(Kc > 0 ? Kc : 1), sizeof(int));
+        for(int q = 0; q < np; q++)
+            memcpy(Xp + (size_t)q * D.N, D.X + (size_t)perm[q] * D.N, (size_t)D.N * sizeof(double));
+        n_om_iv = tea_collinear_omit(Xp, D.N, np, D.has_cons ? np - 1 : -1, -1, 0, omp);
+        for(int q = 0; q < np; q++) if(omp[q]) om_iv[perm[q]] = 1;
+        free(Xp); free(omp); free(perm);
+    }
+    if(n_om_iv > 0){
+        int w = 0, ne2 = 0, nn2 = 0;
+        for(int k = 0; k < Kfull_iv; k++){
+            if(om_iv[k]){
+                if(!c->quiet) printf("note: %s omitted because of collinearity\n", names_iv[k]);
+                continue;
+            }
+            if(w != k){
+                memcpy(D.X + (size_t)w * D.N, D.X + (size_t)k * D.N, (size_t)D.N * sizeof(double));
+                memcpy(D.xnames[w], D.xnames[k], sizeof D.xnames[w]);
+            }
+            if(k < n_ex) exi[ne2++] = exi[k];
+            else if(k < n_ex + n_en) eni[nn2++] = eni[k - n_ex];
+            w++;
+        }
+        D.K = w; n_ex = ne2; n_en = nn2;
+        if(n_en < 1){
+            fprintf(stderr,"ivregress: no endogenous regressor is left after the collinear ones are omitted\n");
+            free(om_iv); free(names_iv); free(exi); free(eni); free(zi);
             design_free(&D);
             tsop_drop_temps(c->f, n_temps); return 198;
         }
-        free(om_iv);
     }
     if(D.N <= (long)(n_ex + n_z + (noconst ? 0 : 1))){
         fprintf(stderr,"ivregress: too few observations for the first stage "
                        "(%ld rows, %d instruments)\n",
                 D.N, n_ex + n_z + (noconst ? 0 : 1));
-        free(exi); free(eni); free(zi);
+        free(exi); free(eni); free(zi); free(om_iv); free(names_iv);
         design_free(&D); tsop_drop_temps(c->f, n_temps); return 2001;
     }
 
@@ -3913,7 +3960,7 @@ int do_ivregress(Cmd *c)
         if(info){
             fprintf(stderr,"ivregress: first-stage solve failed (info=%d)\n", info);
             free(xj); free(Wc); free(yc); free(X_orig); free(W);
-            free(exi); free(eni); free(zi);
+            free(exi); free(eni); free(zi); free(om_iv); free(names_iv);
             design_free(&D); tsop_drop_temps(c->f, n_temps); return 198;
         }
         /* yc[0..K_inst-1] is β; compute fitted x_hat = W·β and replace */
@@ -3985,7 +4032,7 @@ int do_ivregress(Cmd *c)
     if(info2){
         fprintf(stderr,"ivregress: second-stage solve failed (info=%d)\n", info2);
         free(Xfit_c); free(yfit_c); free(X_orig); free(W);
-        free(exi); free(eni); free(zi);
+        free(exi); free(eni); free(zi); free(om_iv); free(names_iv);
         design_free(&D); tsop_drop_temps(c->f, n_temps); return 198;
     }
     double *b = malloc(K * sizeof(double));
@@ -4030,7 +4077,7 @@ int do_ivregress(Cmd *c)
     if(inv_info){
         fprintf(stderr,"ivregress: (X'X) singular — likely collinearity or weak instruments\n");
         free(b); free(resid); free(XtX); free(A); free(X_orig); free(W);
-        free(exi); free(eni); free(zi);
+        free(exi); free(eni); free(zi); free(om_iv); free(names_iv);
         design_free(&D); tsop_drop_temps(c->f, n_temps); return 198;
     }
     for(int i = 0; i < K; i++) for(int jj = i+1; jj < K; jj++)
@@ -4058,7 +4105,7 @@ int do_ivregress(Cmd *c)
             if(cvi < 0){
                 fprintf(stderr,"ivregress: cluster var %s not found\n", clvar);
                 free(B); free(V); free(b); free(resid); free(XtX); free(A);
-                free(X_orig); free(W); free(exi); free(eni); free(zi);
+                free(X_orig); free(W); free(exi); free(eni); free(zi); free(om_iv); free(names_iv);
                 design_free(&D); tsop_drop_temps(c->f, n_temps); return 111;
             }
             /* Build cluster id per row */
@@ -4143,14 +4190,35 @@ int do_ivregress(Cmd *c)
     Estimates *e = est_new();
     snprintf(e->cmd, sizeof e->cmd, "ivregress");
     snprintf(e->depvar, sizeof e->depvar, "%s", depvar);
-    e->K = K;
-    e->xnames = malloc(K * sizeof *e->xnames);
-    memcpy(e->xnames, D.xnames, K * sizeof *e->xnames);
-    e->omitted = calloc(K, sizeof(int));
-    e->b = malloc(K * sizeof(double));
-    memcpy(e->b, b, K * sizeof(double));
+    /* back to the full list: an omitted variable has coefficient and
+     * variance 0 */
+    if(n_om_iv > 0){
+        double *bF = calloc((size_t)Kfull_iv, sizeof(double));
+        double *VF = calloc((size_t)Kfull_iv * Kfull_iv, sizeof(double));
+        int *pos = malloc((size_t)Kfull_iv * sizeof(int)), w = 0;
+        for(int k = 0; k < Kfull_iv; k++) pos[k] = om_iv[k] ? -1 : w++;
+        for(int i = 0; i < Kfull_iv; i++){
+            if(pos[i] < 0) continue;
+            bF[i] = b[pos[i]];
+            for(int jj = 0; jj < Kfull_iv; jj++)
+                if(pos[jj] >= 0) VF[(size_t)jj*Kfull_iv + i] = V[(size_t)pos[jj]*K + pos[i]];
+        }
+        free(pos); free(b); free(V);
+        b = bF; V = VF;
+    }
+    e->K = Kfull_iv;
+    e->xnames = malloc((size_t)Kfull_iv * sizeof *e->xnames);
+    memcpy(e->xnames, names_iv, (size_t)Kfull_iv * sizeof *e->xnames);
+    e->omitted = calloc((size_t)Kfull_iv, sizeof(int));
+    memcpy(e->omitted, om_iv, (size_t)Kfull_iv * sizeof(int));
+    e->b = malloc((size_t)Kfull_iv * sizeof(double));
+    memcpy(e->b, b, (size_t)Kfull_iv * sizeof(double));
     e->V = V;
     e->N = N;
+    /* with `small' and clustered errors the t and F statistics have
+     * clusters - 1 degrees of freedom, as after regress, xtreg and areg
+     * (the residual variance keeps N - K) */
+    if(small && se_kind == SE_CLUSTER && n_cluster_groups > 1) df_r = n_cluster_groups - 1;
     e->df_r = (int)df_r;
     e->df_m = K - (!noconst ? 1 : 0);
     e->has_cons = !noconst;
@@ -4184,8 +4252,9 @@ int do_ivregress(Cmd *c)
         extern double tea_ttail(double, double);
         double zcrit = (small && df_r > 0) ? tea_invt(0.975, (double)df_r)
                                            : tea_invnormal(0.975);
-        for(int k = 0; k < K; k++){
-            double v = V[(size_t)k*K + k];
+        for(int k = 0; k < Kfull_iv; k++){
+            if(om_iv[k]){ printf("%12s | %10s  (omitted)\n", names_iv[k], "0"); continue; }
+            double v = V[(size_t)k*Kfull_iv + k];
             double se = v > 0 ? sqrt(v) : 0;
             double z = se > 0 ? b[k]/se : 0;
             double pv = se <= 0 ? 1.0
@@ -4193,7 +4262,7 @@ int do_ivregress(Cmd *c)
                                             : 2.0*(1.0 - tea_normal_cdf(fabs(z)));
             double lo = b[k] - zcrit*se;
             double hi = b[k] + zcrit*se;
-            printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", D.xnames[k], gfit(b[k],9), gfit(se,9), z, pv, gfit(lo,9), gfit(hi,9));
+            printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", names_iv[k], gfit(b[k],9), gfit(se,9), z, pv, gfit(lo,9), gfit(hi,9));
         }
         printf("------------------------------------------------------------------------------\n");
         printf("Endogenous regressors: ");
@@ -4223,10 +4292,11 @@ int do_ivregress(Cmd *c)
     if(isfinite(min_fstat)){
         snprintf(bb,sizeof bb,"%.10g",min_fstat); mac_set(&c->ip->rret,"e(F_first)",bb);
     }
+    if(small){ snprintf(bb,sizeof bb,"%ld",df_r); mac_set(&c->ip->rret,"e(df_r)",bb); }
     store_coef_macros(e, &c->ip->rret);
 
     free(X_orig); free(W); free(XtX); free(A); free(b); free(resid);
-    free(exi); free(eni); free(zi);
+    free(exi); free(eni); free(zi); free(om_iv); free(names_iv);
     free(D.y); free(D.X); free(D.w); free(D.xnames);
     tsop_drop_temps(c->f, n_temps);
     return 0;

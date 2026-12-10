@@ -997,11 +997,9 @@ capture noisily display "PIN f9.logit_dummies " (_b[e3]==0) (_b[e2]==0) (_b[e1]=
 capture noisily quietly areg invest value capital vc, absorb(firm)
 display "PIN f9.areg.rc " _rc
 capture noisily display "PIN f9.areg " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
-* F10. regress chooses by the dependent variable: in runs 3 and 5 the
-* variable omitted was the one with the smallest covariance with y,
-* whatever the order.  These tell that reading from its neighbours: the
-* sign of y reversed, y shifted (covariances unchanged, raw cross
-* products not), and weights.
+* F10. what tells the readings of F9 apart: the sign of y reversed, y
+* shifted, weights, a fourth regressor.  (Run 6: the dependent variable
+* has no part in it.  regress leaves out the same variable with -y.)
 gen ny = -invest
 gen sy = invest - 1000
 capture noisily quietly regress ny value capital vc
@@ -1033,6 +1031,155 @@ capture noisily display "PIN f10.fe_dummies " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0
 capture noisily quietly ivregress 2sls invest capital vc (value = L.value)
 display "PIN f10.iv.rc " _rc
 capture noisily display "PIN f10.iv " (_b[capital]==0) (_b[vc]==0) (_b[value]==0)
+
+* F11. more of the same, to tell a rule from a coincidence.  tea now
+* does what reproduces every regress outcome of F9 and F10: cross
+* products in deviations from the means, then the sweep operator, each
+* time on the variable with the most left on the diagonal.  When two
+* variables have exactly as much left in exact arithmetic (value and
+* capital, once their sum is in), the last digits of a double sum decide.
+* The 26 outcomes so far could be matched by luck; these cannot all be.
+* q1-q4 and year, firm, yf are the cases where the sums are exact and
+* the order of the list should decide (the first of the tied goes in).
+gen iv = invest + value
+gen ic = invest + capital
+gen vy = value + year
+gen cy = capital + year
+gen yf = year + firm
+gen dvc = value - capital
+gen s3 = invest + value + capital
+gen w23 = 2*value + 3*capital
+gen byte g1 = firm <= 3
+gen byte g2 = firm >= 4 & firm <= 7
+gen byte g3 = firm >= 8
+gen byte q1 = year < 1940
+gen byte q2 = year >= 1940 & year < 1945
+gen byte q3 = year >= 1945 & year < 1950
+gen byte q4 = year >= 1950
+capture noisily quietly regress capital invest value iv
+capture noisily display "PIN f11.iv.a " (_b[invest]==0) (_b[value]==0) (_b[iv]==0)
+capture noisily quietly regress capital iv value invest
+capture noisily display "PIN f11.iv.b " (_b[iv]==0) (_b[value]==0) (_b[invest]==0)
+capture noisily quietly regress value invest capital ic
+capture noisily display "PIN f11.ic.a " (_b[invest]==0) (_b[capital]==0) (_b[ic]==0)
+capture noisily quietly regress value ic capital invest
+capture noisily display "PIN f11.ic.b " (_b[ic]==0) (_b[capital]==0) (_b[invest]==0)
+capture noisily quietly regress invest value year vy
+capture noisily display "PIN f11.vy.a " (_b[value]==0) (_b[year]==0) (_b[vy]==0)
+capture noisily quietly regress invest vy year value
+capture noisily display "PIN f11.vy.b " (_b[vy]==0) (_b[year]==0) (_b[value]==0)
+capture noisily quietly regress invest capital year cy
+capture noisily display "PIN f11.cy " (_b[capital]==0) (_b[year]==0) (_b[cy]==0)
+capture noisily quietly regress invest year firm yf
+capture noisily display "PIN f11.yf.a " (_b[year]==0) (_b[firm]==0) (_b[yf]==0)
+capture noisily quietly regress invest yf firm year
+capture noisily display "PIN f11.yf.b " (_b[yf]==0) (_b[firm]==0) (_b[year]==0)
+capture noisily quietly regress invest firm year yf
+capture noisily display "PIN f11.yf.c " (_b[firm]==0) (_b[year]==0) (_b[yf]==0)
+capture noisily quietly regress invest value capital dvc
+capture noisily display "PIN f11.dvc.a " (_b[value]==0) (_b[capital]==0) (_b[dvc]==0)
+capture noisily quietly regress invest dvc capital value
+capture noisily display "PIN f11.dvc.b " (_b[dvc]==0) (_b[capital]==0) (_b[value]==0)
+capture noisily quietly regress year invest value capital s3
+capture noisily display "PIN f11.s3.a " (_b[invest]==0) (_b[value]==0) (_b[capital]==0) (_b[s3]==0)
+capture noisily quietly regress year s3 capital value invest
+capture noisily display "PIN f11.s3.b " (_b[s3]==0) (_b[capital]==0) (_b[value]==0) (_b[invest]==0)
+capture noisily quietly regress invest value capital w23
+capture noisily display "PIN f11.w23 " (_b[value]==0) (_b[capital]==0) (_b[w23]==0)
+capture noisily quietly regress invest g1 g2 g3
+capture noisily display "PIN f11.g.a " (_b[g1]==0) (_b[g2]==0) (_b[g3]==0)
+capture noisily quietly regress invest g3 g2 g1
+capture noisily display "PIN f11.g.b " (_b[g3]==0) (_b[g2]==0) (_b[g1]==0)
+capture noisily quietly regress invest g1 g3 g2
+capture noisily display "PIN f11.g.c " (_b[g1]==0) (_b[g3]==0) (_b[g2]==0)
+capture noisily quietly regress invest q1 q2 q3 q4
+capture noisily display "PIN f11.q.a " (_b[q1]==0) (_b[q2]==0) (_b[q3]==0) (_b[q4]==0)
+capture noisily quietly regress invest q4 q3 q2 q1
+capture noisily display "PIN f11.q.b " (_b[q4]==0) (_b[q3]==0) (_b[q2]==0) (_b[q1]==0)
+capture noisily quietly regress invest q2 q1 q4 q3
+capture noisily display "PIN f11.q.c " (_b[q2]==0) (_b[q1]==0) (_b[q4]==0) (_b[q3]==0)
+capture noisily quietly regress invest q1 q2 q3 q4 value
+capture noisily display "PIN f11.q.x " (_b[q1]==0) (_b[q2]==0) (_b[q3]==0) (_b[q4]==0) (_b[value]==0)
+capture noisily quietly regress invest g1 g2 g3 capital
+capture noisily display "PIN f11.g.x " (_b[g1]==0) (_b[g2]==0) (_b[g3]==0) (_b[capital]==0)
+capture noisily quietly regress invest value capital vc if firm <= 5
+capture noisily display "PIN f11.if.firm " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest value capital vc if year >= 1945
+capture noisily display "PIN f11.if.year " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest value capital vc in 1/100
+capture noisily display "PIN f11.in " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest capital value vc if firm != 1
+capture noisily display "PIN f11.if.not1 " (_b[capital]==0) (_b[value]==0) (_b[vc]==0)
+capture noisily quietly regress invest capital value vc, vce(robust)
+capture noisily display "PIN f11.robust " (_b[capital]==0) (_b[value]==0) (_b[vc]==0)
+capture noisily quietly regress invest value capital vc [fweight = firm]
+capture noisily display "PIN f11.fw " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest value capital vc [aweight = value]
+capture noisily display "PIN f11.aw " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest g1 g2 g3 [aweight = year]
+capture noisily display "PIN f11.aw.g " (_b[g1]==0) (_b[g2]==0) (_b[g3]==0)
+capture noisily quietly regress invest value capital dvc, noconstant
+capture noisily display "PIN f11.nocons.dvc " (_b[value]==0) (_b[capital]==0) (_b[dvc]==0)
+capture noisily quietly regress capital invest value iv, noconstant
+capture noisily display "PIN f11.nocons.iv " (_b[invest]==0) (_b[value]==0) (_b[iv]==0)
+capture noisily quietly regress invest year firm yf, noconstant
+capture noisily display "PIN f11.nocons.yf " (_b[year]==0) (_b[firm]==0) (_b[yf]==0)
+* areg and ivregress take the variables in order (run 6); ivregress
+* takes the endogenous ones first
+capture noisily quietly areg invest vc capital value, absorb(firm)
+capture noisily display "PIN f11.areg.rev " (_b[vc]==0) (_b[capital]==0) (_b[value]==0)
+capture noisily quietly areg invest e1 e2 e3, absorb(firm)
+capture noisily display "PIN f11.areg.dummies " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
+capture noisily quietly ivregress 2sls invest vc capital (value = L.value)
+display "PIN f11.iv.rev.rc " _rc
+capture noisily display "PIN f11.iv.rev " (_b[vc]==0) (_b[capital]==0) (_b[value]==0)
+capture noisily quietly ivregress 2sls invest capital (value vc = L.value L.capital)
+display "PIN f11.iv.endog.rc " _rc
+capture noisily display "PIN f11.iv.endog " (_b[capital]==0) (_b[value]==0) (_b[vc]==0)
+capture noisily quietly ivregress 2sls invest capital vc (value = L.value)
+capture noisily display "PIN f11.iv.b.capital " %21.15g _b[capital]
+capture noisily display "PIN f11.iv.se.value " %21.15g _se[value]
+capture noisily display "PIN f11.iv.N " %21.15g e(N)
+capture noisily quietly ivregress 2sls invest capital (value = L.value), small vce(cluster firm)
+capture noisily display "PIN f11.iv.cluster.df_r " %21.15g e(df_r)
+capture noisily quietly lincom capital + value
+capture noisily display "PIN f11.iv.cluster.lincom_p " %21.15g r(p)
+* a storage type before the name in predict
+capture noisily quietly regress invest value capital
+capture noisily quietly predict double pxb
+capture noisily quietly summarize pxb
+capture noisily display "PIN f11.predict_double.mean " %21.15g r(mean)
+* other data: 4406 observations, and 16
+use nmes1988, clear
+gen vs = visits + nvisits
+gen as = age + school
+gen ci = chronic + income
+gen byte c0 = chronic == 0
+gen byte c1 = chronic == 1
+gen byte c2 = chronic >= 2
+capture noisily quietly regress hospital visits nvisits vs
+capture noisily display "PIN f11.nmes.vs.a " (_b[visits]==0) (_b[nvisits]==0) (_b[vs]==0)
+capture noisily quietly regress hospital vs nvisits visits
+capture noisily display "PIN f11.nmes.vs.b " (_b[vs]==0) (_b[nvisits]==0) (_b[visits]==0)
+capture noisily quietly regress visits age school as
+capture noisily display "PIN f11.nmes.as " (_b[age]==0) (_b[school]==0) (_b[as]==0)
+capture noisily quietly regress visits chronic income ci
+capture noisily display "PIN f11.nmes.ci " (_b[chronic]==0) (_b[income]==0) (_b[ci]==0)
+capture noisily quietly regress visits c0 c1 c2
+capture noisily display "PIN f11.nmes.c.a " (_b[c0]==0) (_b[c1]==0) (_b[c2]==0)
+capture noisily quietly regress visits c2 c1 c0
+capture noisily display "PIN f11.nmes.c.b " (_b[c2]==0) (_b[c1]==0) (_b[c0]==0)
+capture noisily quietly regress visits c0 c1 c2 income
+capture noisily display "PIN f11.nmes.c.x " (_b[c0]==0) (_b[c1]==0) (_b[c2]==0) (_b[income]==0)
+use longley, clear
+gen ge = gnp + employed
+gen pa = population + armedforces
+capture noisily quietly regress unemployed gnp employed ge
+capture noisily display "PIN f11.longley.ge " (_b[gnp]==0) (_b[employed]==0) (_b[ge]==0)
+capture noisily quietly regress unemployed population armedforces pa
+capture noisily display "PIN f11.longley.pa " (_b[population]==0) (_b[armedforces]==0) (_b[pa]==0)
+capture noisily quietly regress unemployed pa armedforces population
+capture noisily display "PIN f11.longley.pa.rev " (_b[pa]==0) (_b[armedforces]==0) (_b[population]==0)
 
 * ======================= G. tabulate ===================================
 use nmes1988, clear
