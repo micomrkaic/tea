@@ -806,12 +806,15 @@ term without those factors is in the model too (the constant always is):
 | `i.a#c.x` | a slope for every level of `a` |
 | `i.a#c.x x`, `i.a##c.x` | a slope for every non-base level of `a` |
 
-When regressors are collinear, the constant is kept in preference to any
-of them; after it, the variable with the most variation left is kept
-each time, the earlier one on a tie, and what is left over is omitted.
-Of two indicators that add up to the constant the later one goes; of
-`x`, `z` and `x + z` it is the smaller of `x` and `z`.  This reproduces
-Stata in the cases compared so far (see `COMPATIBILITY.md`).
+When regressors are collinear one of them is omitted, and the constant
+is kept in preference to any of them.  Which one follows Stata, which
+has two habits.  `xtreg`, `logit`, `probit` and `poisson` omit the later
+variable in the list.  `regress` and `areg` omit the variable with the
+smallest covariance with the dependent variable, whatever the order: of
+`x`, `z` and `x + z` the one less related to `y`; of a set of indicators
+that add up to the constant, the group with the lowest mean of `y`.
+Neither rule is documented by Stata; both are what its output shows
+(see `COMPATIBILITY.md`).  `ivregress` refuses collinear regressors.
 
 ## Coefficient naming
 

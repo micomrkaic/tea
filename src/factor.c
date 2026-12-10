@@ -654,78 +654,113 @@ void factor_drop_temps(Frame *f, int n_temps)
  * Which columns of X (N x K, column-major) to omit so that the rest are
  * linearly independent.
  *
- * The column `prio` (the constant; -1 for none) is taken first.  After
- * that the column with the most left in it — the largest sum of squares
- * once the columns already taken are projected out — is taken next, the
- * earlier column winning a tie, until nothing is left in any column.
- * What was never taken is omitted.
+ * The columns are taken one at a time; a column that the columns taken
+ * before it already span is omitted.  The column `prio` (the constant;
+ * -1 for none) is always taken first.  The order of the others is what
+ * decides which of several collinear variables goes, and Stata has two:
  *
- * So of x, z and x + z the one that goes is the smaller of x and z (the
- * sum is the largest and is taken first; x and z then have the same
- * amount left, and whichever of them is taken leaves nothing in the
- * other... the earlier one is taken).  Of two indicators that add up to
- * the constant the later one goes.  This is what Stata did in the third
- * comparison (v1.6.69); "the later variable goes", the rule of v1.6.68,
- * is not: for `value capital vc` with vc = value + capital Stata omits
- * capital.
+ *   y == NULL   the order of the variable list, so the later of two
+ *               collinear variables goes.  xtreg (fe and re) and the
+ *               maximum-likelihood estimators.
+ *
+ *   y != NULL   by the covariance of the column with the dependent
+ *               variable, largest first (after the constant is taken
+ *               out of both; the raw cross product without a constant);
+ *               ties in the order of the list.  regress.  Of value,
+ *               capital and their sum it is capital that goes, in every
+ *               order; of three indicators that add up to the constant,
+ *               the one whose observations have the lowest mean of y.
+ *
+ * Neither is documented.  They are what reproduces the 22 outcomes Stata
+ * has shown in the comparison (18 for regress, 4 for xtreg and logit;
+ * blocks f6 and f9, runs 3 and 5); a rule that
+ * looks only at X cannot, because Stata's choice among three symmetric
+ * indicators does not depend on their order.
  *
  * `need` is how many columns the caller's rank computation says must go
- * (-1 if unknown).  When fewer were found, the columns taken last — the
- * ones with the least in them, such as a variable that does not vary
- * within panels after the within transformation — are omitted too. */
-int tea_collinear_omit(const double *X, long N, int K, int prio, int need, int *omitted)
+ * (-1 if unknown).  When fewer were found, the columns with the least
+ * left in them — a variable that does not vary within panels, after the
+ * within transformation — are omitted too. */
+int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
+                       const double *y, int *omitted)
 {
     for(int j = 0; j < K; j++) omitted[j] = 0;
     if(K <= 0 || N <= 0) return 0;
-    double *R = malloc((size_t)N * (size_t)K * sizeof(double));
+    double *Q = malloc((size_t)N * (size_t)K * sizeof(double));
     double *own = malloc((size_t)K * sizeof(double));
-    double *res = malloc((size_t)K * sizeof(double));
-    int *taken = calloc((size_t)K, sizeof(int));
-    int *seq = malloc((size_t)K * sizeof(int));
-    int nt = 0;
-    memcpy(R, X, (size_t)N * (size_t)K * sizeof(double));
+    double *left = malloc((size_t)K * sizeof(double));
+    double *score = calloc((size_t)K, sizeof(double));
+    int *order = malloc((size_t)K * sizeof(int));
+    int *kept = malloc((size_t)K * sizeof(int));
+    int nk = 0, no = 0, n_om = 0;
+    if(prio < 0 || prio >= K) prio = -1;
+
+    double maxown = 0;
     for(int j = 0; j < K; j++){
         const double *x = X + (size_t)j * N; double s = 0;
         for(long i = 0; i < N; i++) s += x[i]*x[i];
-        own[j] = s;
+        own[j] = s; if(s > maxown) maxown = s;
     }
-    for(;;){
-        int pick = -1; double best = 0;
+    if(y){
+        /* x_j'y with the priority column projected out of both */
+        const double *c = prio >= 0 ? X + (size_t)prio * N : NULL;
+        double cc = 0, cy = 0;
+        if(c) for(long i = 0; i < N; i++){ cc += c[i]*c[i]; cy += c[i]*y[i]; }
         for(int j = 0; j < K; j++){
-            if(taken[j]) continue;
-            const double *r = R + (size_t)j * N; double s = 0;
-            for(long i = 0; i < N; i++) s += r[i]*r[i];
-            res[j] = s;
+            const double *x = X + (size_t)j * N; double xy = 0, xc = 0;
+            for(long i = 0; i < N; i++){ xy += x[i]*y[i]; if(c) xc += x[i]*c[i]; }
+            score[j] = (c && cc > 0) ? xy - xc*cy/cc : xy;
         }
-        if(nt == 0 && prio >= 0 && prio < K && res[prio] > 1e-18 * own[prio] && own[prio] > 0){
-            pick = prio;
-        } else {
-            for(int j = 0; j < K; j++){
-                if(taken[j] || own[j] <= 0 || res[j] <= 1e-18 * own[j]) continue;
-                if(pick < 0 || res[j] > best * (1.0 + 1e-9)){ pick = j; best = res[j]; }
-            }
+    }
+    if(prio >= 0) order[no++] = prio;
+    for(int j = 0; j < K; j++) if(j != prio) order[no++] = j;
+    if(y){
+        /* stable sort of everything after the priority column, largest
+         * score first; equal scores (a variable and its copy) keep the
+         * order of the list */
+        int start = prio >= 0 ? 1 : 0;
+        for(int a = start + 1; a < K; a++){
+            int v = order[a], b = a;
+            while(b > start && score[order[b-1]] < score[v]
+                  && !(fabs(score[order[b-1]] - score[v]) <= 1e-12 * (fabs(score[v]) + fabs(score[order[b-1]])))){
+                order[b] = order[b-1]; b--; }
+            order[b] = v;
         }
-        if(pick < 0) break;
-        taken[pick] = 1; seq[nt++] = pick;
-        double *q = R + (size_t)pick * N;
-        double inv = 1.0 / sqrt(res[pick]);
-        for(long i = 0; i < N; i++) q[i] *= inv;
-        for(int j = 0; j < K; j++){
-            if(taken[j]) continue;
-            double *r = R + (size_t)j * N;
-            for(int pass = 0; pass < 2; pass++){
+    }
+    for(int oi = 0; oi < K; oi++){
+        int j = order[oi];
+        double *q = Q + (size_t)j * N;
+        memcpy(q, X + (size_t)j * N, (size_t)N * sizeof(double));
+        if(own[j] <= 0){ omitted[j] = 1; n_om++; left[j] = 0; continue; }
+        for(int pass = 0; pass < 2; pass++)
+            for(int kk = 0; kk < nk; kk++){
+                const double *qk = Q + (size_t)kept[kk] * N;
                 double dot = 0;
-                for(long i = 0; i < N; i++) dot += q[i]*r[i];
-                for(long i = 0; i < N; i++) r[i] -= dot*q[i];
+                for(long i = 0; i < N; i++) dot += q[i]*qk[i];
+                for(long i = 0; i < N; i++) q[i] -= dot*qk[i];
             }
+        double nn = 0;
+        for(long i = 0; i < N; i++) nn += q[i]*q[i];
+        left[j] = nn;
+        if(nn <= 1e-18 * own[j]){ omitted[j] = 1; n_om++; continue; }
+        double inv = 1.0 / sqrt(nn);
+        for(long i = 0; i < N; i++) q[i] *= inv;
+        kept[nk++] = j;
+    }
+    /* the caller's rank says more must go: the columns with the least
+     * left in them, the later in the sequence first among equals */
+    while(need > n_om){
+        int worst = -1; double wscore = 0;
+        for(int oi = K - 1; oi >= 0; oi--){
+            int j = order[oi];
+            if(omitted[j] || j == prio) continue;
+            double den = own[j] > 1e-20 * maxown ? own[j] : 1e-20 * maxown;
+            double sc = left[j] / den;
+            if(worst < 0 || sc < wscore){ worst = j; wscore = sc; }
         }
+        if(worst < 0) break;
+        omitted[worst] = 1; n_om++;
     }
-    int n_om = 0;
-    for(int j = 0; j < K; j++) if(!taken[j]){ omitted[j] = 1; n_om++; }
-    for(int k = nt - 1; k >= 0 && need > n_om; k--){
-        if(seq[k] == prio) continue;
-        omitted[seq[k]] = 1; n_om++;
-    }
-    free(R); free(own); free(res); free(taken); free(seq);
+    free(Q); free(own); free(left); free(score); free(order); free(kept);
     return n_om;
 }

@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1010 pins, a few seconds.
+2. `compare.do` in tea: about 1030 pins, a few seconds.
 3. `compare.do` in Stata, batch mode.  Stata writes `compare.log` in the
    working folder.  (`stata-mp` or `stata` in place of `stata-se` as
    installed; from the Stata window, `do compare.do` with a log open does
@@ -72,16 +72,15 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 951 of the
-1012 that `compare.do` prints, from four runs in StataNow 19.5 on
+`stata19.pins` holds the results confirmed in Stata so far: 1011 of the
+1029 that `compare.do` prints, from five runs in StataNow 19.5 on
 2026-12-09.  `make compare-test` runs `compare.do` in tea and checks each
 of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 
-The 61 pins not yet confirmed: four of block e8, block e9 (degrees of
-freedom under clustered standard errors), block f9 (which of several
-collinear variables is omitted, in 21 arrangements) and `g1.aw.*`
-(`tabulate` with aweights).
+The 18 pins not yet confirmed: block f10 (the rule by which `regress`
+picks the collinear variable to omit, tested with the sign of `y`
+reversed, `y` shifted, weights and clustering) and four pins of f9.
 
 After a new run, add the pins that agree (or that Stata settles) to
 `stata19.pins`.  Only the `PIN` lines of a log belong there: a Stata log

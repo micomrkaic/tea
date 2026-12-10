@@ -57,14 +57,32 @@ display "test on a base level: rc = " _rc
 capture noisily testparm i.late
 display "testparm on a variable not in the model: rc = " _rc
 
-* which collinear variable goes: the constant is taken first, then each
-* time the variable with the most left in it (the earlier one on a tie).
-* Of value, capital and their sum Stata omits capital, in either order.
+* which collinear variable goes.  regress: the one with the smallest
+* covariance with the dependent variable, whatever the order (of value,
+* capital and their sum, capital; of three era indicators, the early
+* years).  xtreg and the ML estimators: the later one in the list.
 gen vc = value + capital
 quietly regress invest value capital vc
 display "value capital vc: rank = " e(rank) "  _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  _b[value] = " %9.6f _b[value]
 quietly regress invest vc value capital
 display "vc value capital: _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc]
+quietly regress invest capital value vc
+display "capital value vc: _b[capital] = " _b[capital] "  _b[value] = " %9.6f _b[value]
+gen byte e1 = year < 1942
+gen byte e2 = year >= 1942 & year < 1949
+gen byte e3 = year >= 1949
+quietly regress invest e1 e2 e3
+display "regress e1 e2 e3: omitted " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
+quietly regress invest e3 e1 e2
+display "regress e3 e1 e2: omitted " (_b[e3]==0) (_b[e1]==0) (_b[e2]==0)
+quietly xtreg invest value capital vc, fe
+display "xtreg fe value capital vc: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+quietly xtreg invest value capital vc, re
+display "xtreg re value capital vc: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+quietly logit big e3 e2 e1
+display "logit e3 e2 e1: omitted " (_b[e3]==0) (_b[e2]==0) (_b[e1]==0)
+capture noisily ivregress 2sls invest capital vc (value = L.value)
+display "ivregress with collinear regressors: rc = " _rc
 quietly areg invest value capital vc, absorb(firm)
 display "areg value capital vc: _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  df_m = " e(df_m)
 gen byte d1 = firm <= 5
@@ -112,7 +130,9 @@ display "regress, cluster: e(df_r) = " e(df_r) "  N_clust = " e(N_clust) "  rmse
 quietly test value
 display "  test value: F(" r(df) ", " r(df_r) ")  p = " %9.7f r(p)
 quietly xtreg invest value capital, fe vce(robust)
-display "xtreg fe, robust: e(df_r) = " e(df_r) "  e(df_m) = " e(df_m)
+display "xtreg fe, robust: e(df_r) = " e(df_r) "  e(df_m) = " e(df_m) "  e(rank) = " e(rank) "  e(F) = " %8.4f e(F)
+quietly test value capital
+display "  test of both slopes: F = " %8.4f r(F)
 quietly areg invest value capital, absorb(firm) vce(cluster firm)
 display "areg, cluster: e(df_r) = " e(df_r)
 quietly areg invest value capital, absorb(firm) vce(robust)

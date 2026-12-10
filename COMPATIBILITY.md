@@ -1061,3 +1061,86 @@ were confirmed in run 3 and are checked on every build.
 2. `e(theta)` is now missing for unbalanced panels (it was the mean
    theta).  Use `e(thta_50)` or the others.
 3. Still open from run 3: the collinearity rule (f9 has not run).
+
+## Fifth comparison with Stata (v1.6.71)
+
+Run 5, StataNow 19.5 SE against tea 1.6.70, went to the end: 1012
+results, 988 agreed.  Of the 24 differences 11 are the ARIMA estimates,
+one was a pin Stata cannot compute (a logit that does not converge
+there; withdrawn), and 12 were real.  tea now reproduces all 12.
+
+Confirmed by this run: the degrees of freedom under clustered standard
+errors (all of block e9 except the items below), `e(df_m)` after
+`xtreg, fe vce(robust)` for one, two and three slopes, `tabulate` with
+aweights.
+
+### `xtreg, fe` under a robust variance: `e(F)` and `e(rank)`
+
+| Pin | tea 1.6.70 | Stata |
+|---|---|---|
+| `e9.fe_r.F`, `e9.fe_cl.F` | 28.4533 | 28.3096 |
+| `e9.fe_r1.F`, `e9.fe_r3.F` | 25.5383, 28.5477 | 25.4099, 28.4028 |
+| `e9.fe_r.rank` | 3 | 2 |
+
+tea took the model F from the within regression, whose finite-sample
+factor does not count the constant, and posted a variance whose factor
+does.  The F is now the Wald statistic of the posted variance, which is
+what `test` of all the slopes already returned.  `e(rank)` leaves the
+constant out in this case, as Stata's does.
+
+### Which collinear variable goes: the rule of v1.6.69 was wrong
+
+Block f9 put 21 arrangements to Stata.  tea's rule (most variation left,
+earlier on a tie) missed seven:
+
+| Model | tea 1.6.70 omitted | Stata omitted |
+|---|---|---|
+| `regress invest capital value vc` and two other orders | `value` | `capital` |
+| `regress invest e1 e2 e3`, `e3 e1 e2` | `e3`, `e2` | `e1` |
+| `xtreg invest value capital vc, fe` and `re` | `capital` | `vc` |
+
+Two things follow.
+
+1. `xtreg` omits the later variable in the list (so does `logit`).
+   That was v1.6.68's rule; v1.6.69 was wrong to take it away from them.
+2. `regress` does not look at the order, and it does not look only at X.
+   `e1` and `e2` are indicators of the same size, equally related to
+   `e3`; any rule built on X'X that drops `e1` when it is listed first
+   must drop `e2` when the names are swapped.  Stata drops `e1` in all
+   four orders.  So its choice depends on the dependent variable.
+
+Of the candidates tried against the 18 `regress` outcomes Stata has now
+shown, two fit all 18: order the variables by their covariance with y
+(or by the raw cross product x'y), largest first, and omit what the
+earlier ones span.  Ordering by variance fits 14, by correlation 17, in
+list order 9.  tea now uses the covariance for `regress` and `areg`, and
+the list order for `xtreg` and the ML estimators.
+
+This is an inference from 22 outcomes (18 for `regress`, 4 for `xtreg`
+and `logit`), not Stata's documented algorithm,
+and I would not have guessed it: it means `regress -y x z w` can omit a
+different variable from `regress y x z w`.  Block f10 tests exactly
+that, and tells the covariance from the raw cross product (shift y by a
+constant: the first is unchanged, the second is not).
+
+### Found on the way
+
+- `ivregress` with collinear regressors returned coefficients of 1e12
+  with z statistics in the millions and return code 0.  It now stops
+  with return code 198 and names the variable.  (Stata would omit one;
+  f10 asks which.)
+
+### State of the comparison
+
+`stata19.pins`: 1011 results.  `compare.do` prints 1029; the 18 not
+confirmed are block f10 and four pins of f9 added with it.
+
+### Decisions that are yours
+
+1. Whether tea should imitate `regress`'s choice of the omitted variable
+   at all.  The fit, residuals and predictions are the same whichever
+   collinear variable goes; only the labeling of the coefficients
+   differs.  Imitating it makes do-files that read `_b[capital]` after a
+   collinear fit behave as in Stata; the price is a rule that depends on
+   y and rests on inference.
+2. `ivregress` refuses collinear regressors instead of omitting one.
