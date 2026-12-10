@@ -62,9 +62,16 @@ must be opt-in via `--tea-extensions`.
 2. `--tea-extensions` is an opt-in flag that unlocks tea-only features.
    It currently unlocks nothing because there are no extensions yet;
    the flag exists so future deviations are gated explicitly.
-3. Improvements to Stata's behavior are NOT acceptable if they break
-   compatibility.  The project's pitch is "free Stata-compatible tool"
-   — improvements that break that kill the value proposition.
+3. Compatibility is the rule.  A departure from Stata's behavior is
+   decided case by case, and the number of them is kept small: the
+   project's pitch is a free Stata-compatible tool, and every break
+   costs some of that.  Each one
+   is listed in `COMPATIBILITY.md` under "Stricter than Stata, on
+   purpose"; a difference from Stata that is not on that list is a bug.
+   (Until 2026-12-10 this rule read: improvements to Stata's behavior
+   are not acceptable if they break compatibility.  The first case
+   decided the other way was a `c()` value tea does not have, which
+   Stata expands to nothing and tea refuses.)
 4. When in doubt about a behavior, default to whatever Stata does.
 
 ### v0.6 work items (in order)

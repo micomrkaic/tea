@@ -117,6 +117,10 @@ are all official Stata, despite their Unix flavor).
 
 ## Stricter than Stata, on purpose
 
+Compatibility is the rule.  A departure from Stata is decided case by
+case and the number of them is kept small (`ROADMAP.md`, rule 3).  This
+is the whole list; a difference from Stata that is not here is a bug.
+
 - **`c()` values tea does not have are an error** (code 198), both as
   `c(name)` in an expression and as `` `c(name)' `` in a macro.  tea has
   `c(N)`, `c(k)`, `c(pi)`, `c(current_date)`, `c(current_time)`,
