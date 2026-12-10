@@ -18,6 +18,8 @@ any change keeps the manual and the implementation in agreement.*
   graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
+      graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);
+            any other extension (png, pdf) is written as .svg beside the name asked for, with a note
 ```
 
 ## `scatter`
@@ -68,8 +70,9 @@ any change keeps the manual and the implementation in agreement.*
 ## `list`
 
 ```
-  list [varlist] [if] [in]                     print observations
+  list [varlist] [if] [in] [, noobs clean noheader]   print observations
       e.g.  list country year gdp if year>2020 in 1/10
+            (separator(#), sepby(), abbreviate(#), table, divider: accepted, change nothing)
 ```
 
 ## `summarize`
@@ -92,6 +95,14 @@ any change keeps the manual and the implementation in agreement.*
 
 ```
   count [if] [in] [fw=]                        count matching observations
+```
+
+## `ipolate`
+
+```
+  ipolate YVAR XVAR [if] [in], generate(NEW) [epolate]
+      linear interpolation of YVAR on XVAR into NEW; epolate also extrapolates;
+      by GROUP: ipolate ... interpolates within each group
 ```
 
 ## `describe`
@@ -138,7 +149,8 @@ any change keeps the manual and the implementation in agreement.*
 
 ```
   label variable v "text"                      attach a description to a variable
-    label define lblname # "text" # "text"   define a value-label set
+    label define lblname # "text" # "text" [, add|modify|replace]   define a value-label set
+          (a set that exists needs one of the three options)
     label values varlist lblname             attach value labels to variables
 ```
 
@@ -199,12 +211,19 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
       e.g.  xtdescribe   (requires xtset first; shows n, T, balance)
 ```
 
+## `xtsum`
+
+```
+  xtsum [VARLIST] [if] [in]                    overall, between and within summary of panel data
+```
+
 ## `xtreg`
 
 ```
-  xtreg y x1 x2 ... [if] [in], fe [vce(robust|cluster v)]   panel FE OLS
+  xtreg y x1 x2 ... [if] [in], fe|re|be [vce(robust|cluster v)]   panel regression
       e.g.  xtreg growth L.growth pop, fe
-            (requires xtset; within estimator; reports R-w/b/o, sigma_u/e, rho)
+            (requires xtset; fe: within, re: random effects, be: between;
+             with none of the three it is re, as in Stata)
 ```
 
 ## `hausman`
@@ -380,9 +399,11 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `outreg2`
 
 ```
-  outreg2 using FILE [, replace|append ctitle() dec() bdec() se label
-      symbol() alpha() addstat("Name", expr, ...) addtext() addnote()]
-      regression-table exporter (tab-separated; opens in Excel)
+  outreg2 using FILE [, replace|append ctitle() dec() bdec() adec() se label
+      symbol() alpha() keep() drop() nocons noaster nor2 noobs nonotes
+      addstat("Name", expr, ...) addtext() addnote()]
+      regression-table exporter (tab-separated; opens in Excel);
+      an option not in this list is an error
 ```
 
 ## `which`
@@ -391,10 +412,22 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   which CMD  — report whether CMD is a built-in tea command
 ```
 
+## `type`
+
+```
+  type FILE                                    print a text file
+```
+
 ## `ssc`
 
 ```
-  ssc install PKG  — accepted and skipped (no package system)
+  ssc install PKG [, replace]  — accepted and skipped (no package system)
+```
+
+## `net`
+
+```
+  net install PKG [, from() replace]  — accepted and skipped (no package system)
 ```
 
 ## `isid`
@@ -406,7 +439,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `duplicates`
 
 ```
-  duplicates report|drop [varlist]
+  duplicates report [varlist] | duplicates drop [varlist, force] |
+      duplicates tag [varlist], generate(NEW)     NEW = number of other rows with the same values
 ```
 
 ## `tempfile`
@@ -542,7 +576,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `pwcorr`
 
 ```
-  pwcorr varlist  — pairwise correlation matrix
+  pwcorr varlist [if] [in] [, sig obs star(#) print(#)]  — pairwise correlation matrix
 ```
 
 ## `file`

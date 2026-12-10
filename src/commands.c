@@ -279,6 +279,7 @@ extern long  tea_civ_from(long sd,long*y,unsigned*m,unsigned*d); /* in eval.c? *
 static void civ_from(long sd,long*y,unsigned*m,unsigned*d){ long z=sd-3653+719468; long e=(z>=0?z:z-146096)/146097; unsigned doe=(unsigned)(z-e*146097); unsigned yoe=(doe-doe/1460+doe/36524-doe/146096)/365; long yy=(long)yoe+e*400; unsigned doy=doe-(365*yoe+yoe/4-yoe/100); unsigned mp=(5*doy+2)/153; *d=doy-(153*mp+2)/5+1; *m=mp+(mp<10?3:-9); *y=yy+(*m<=2); }
 
 static Workspace *g_ws;   /* set by run_command, used for value-label lookup */
+static void frame_rows_replaced(Frame *f);   /* the rows of f are new: see est_rows_hook */
 
 static void fmt_cell(Variable *v,size_t i,char *out,size_t n){
     if(v->type==VT_STR){ snprintf(out,n,"%s",v->str[i]); return; }
@@ -301,8 +302,26 @@ static void fmt_cell(Variable *v,size_t i,char *out,size_t n){
      * back to the default heuristic (integers as %.0f, others as %.4g). */
     if(f[0] == '%' && strcmp(f, "%9.0g") != 0
        && (strchr(f,'f') || strchr(f,'g') || strchr(f,'e') || strchr(f,'G') || strchr(f,'E') || strchr(f,'F'))){
-        snprintf(out, n, f, x);
-        return;
+        /* %w.0g (Stata's format for long and double: %12.0g, %10.0g) and
+         * the comma formats (%12.0fc) are not printf formats: printf gave
+         * 2e+03 for 2000 under the first and 1234567c under the second.
+         * They go through display's formatter, without its padding. */
+        size_t fl = strlen(f);
+        const char *dot = strchr(f, '.');
+        int zero_g = dot && dot[1] == '0' && (dot[2] == 'g' || dot[2] == 'G');
+        if(zero_g || (fl > 2 && f[fl-1] == 'c')){
+            extern int tea_display_format(const char *fmt, double x, char *out, size_t n);
+            char tmp[320];
+            if(tea_display_format(f, x, tmp, sizeof tmp) == 0){
+                const char *t = tmp; while(*t == ' ') t++;
+                snprintf(out, n, "%s", t);
+                size_t L = strlen(out); while(L > 0 && out[L-1] == ' ') out[--L] = 0;
+                return;
+            }
+        } else {
+            snprintf(out, n, f, x);
+            return;
+        }
     }
     if(x==floor(x)&&fabs(x)<1e15) snprintf(out,n,"%.0f",x);
     else snprintf(out,n,"%.4g",x);
@@ -840,10 +859,20 @@ done:
 
 /* ---- list -------------------------------------------------------------- */
 static int do_list(Cmd *c){
-    { char sepb[16];   /* sep(#): accepted for compatibility; tea draws no
-                          separator lines, so the value is not used */
-      (void)opt_value(c->options,"sep",sepb,sizeof sepb);
-      (void)opt_present(c->options,"noobs"); }
+    /* noobs: no observation numbers.  clean: no lines or bars.
+     * noheader: no row of names.  separator(#), sepby(), abbreviate(#),
+     * table, divider: accepted; tea draws no separator lines and never
+     * shortens a name, so they change nothing. */
+    int noobs, clean, nohead;
+    { char sepb[256];
+      static const char *const valued[] = {"separator","separato","separat","separa","separ","sepa","sep",
+          "sepby","abbreviate","abbreviat","abbrevia","abbrevi","abbrev","abbre","abbr","abb","ab",NULL};
+      for(int k = 0; valued[k]; k++) (void)opt_value(c->options, valued[k], sepb, sizeof sepb);
+      noobs  = opt_present(c->options,"noobs") | opt_present(c->options,"noo") | opt_present(c->options,"noob");
+      clean  = opt_present(c->options,"clean");
+      nohead = opt_present(c->options,"noheader") | opt_present(c->options,"noh") | opt_present(c->options,"nohe")
+             | opt_present(c->options,"nohea") | opt_present(c->options,"nohead") | opt_present(c->options,"noheade");
+      (void)opt_present(c->options,"table"); (void)opt_present(c->options,"divider"); }
     int *vs=NULL,nv;
     int n_temps = 0;
     const char *vlerr = NULL;
@@ -872,16 +901,22 @@ static int do_list(Cmd *c){
             int L=u8width(b); if(L>w[j]) w[j]=L;
         }
     }
-    printf("     +");for(int j=0;j<nv;j++)printf("%-*s+",w[j]+2,"");printf("\n     |");
-    for(int j=0;j<nv;j++)printf(" %-*s |",u8pad(c->f->vars[vs[j]].name,w[j]),c->f->vars[vs[j]].name);printf("\n");
+    const char *bar = clean ? "" : "|", *lead = noobs ? "" : "     ";
+    if(!clean){ printf("%s+", lead); for(int j=0;j<nv;j++)printf("%-*s+",w[j]+2,""); printf("\n"); }
+    if(!nohead){
+        printf("%s%s", lead, bar);
+        for(int j=0;j<nv;j++)printf(" %-*s %s",u8pad(c->f->vars[vs[j]].name,w[j]),c->f->vars[vs[j]].name,bar);
+        printf("\n");
+    }
     EvalCtx ec={0}; ec.f=c->f;
     for(size_t i=0;i<c->f->nobs;i++){
         if(c->in_lo>0&&(long)i+1<c->in_lo)continue;
         if(c->in_hi>0&&(long)i+1>c->in_hi)continue;
         if(ifn){ ec.i=i;ec.n=(long)i+1;ec.N=(long)c->f->nobs; if(!expr_eval_bool(ifn,&ec))continue; }
-        printf("%4zu.|",i+1);
+        if(!noobs) printf("%4zu.",i+1);
+        printf("%s", bar);
         for(int j=0;j<nv;j++){ char b[128]; fmt_cell(&c->f->vars[vs[j]],i,b,sizeof b);
-            printf(" %-*s |",u8pad(b,w[j]),b); }
+            printf(" %-*s %s",u8pad(b,w[j]),b,bar); }
         printf("\n");
         if(g_more_quit) break;   /* q at --more--: stop generating rows */
     }
@@ -1118,6 +1153,16 @@ static int do_count(Cmd *c){
     node_free(ifn); node_free(wn); return 0;
 }
 
+/* rename, then give the xtset declaration the new names: a renamed
+ * panel or time variable is still the panel or time variable */
+static int do_rename(Cmd *c);
+static int do_rename_ts(Cmd *c){
+    int pv = c->f->ts_panel, tv = c->f->ts_time;
+    int rc = do_rename(c);
+    if((pv >= 0 || tv >= 0) && pv < c->f->nvar && tv < c->f->nvar) frame_ts_declare(c->f, pv, tv);
+    return rc;
+}
+
 /* ---- describe ---------------------------------------------------------- */
 static int do_describe(Cmd *c){
     int *vs=NULL; int nv=0;
@@ -1198,9 +1243,11 @@ static int do_dropkeep(Cmd *c,int keep){
           free(glo); free(ghi);
           tsidx_free(ec.tsidx); accs_free(&ec.accs); }
         size_t w=0;
+        size_t *from=malloc((N0?N0:1)*sizeof(size_t));
         for(size_t i=0;i<c->f->nobs;i++){
             int sel=selv[i];
             int survive = keep? sel : !sel;
+            if(survive) from[w]=i;
             if(survive){
                 if(w!=i) for(int v=0;v<c->f->nvar;v++){ Variable*V=&c->f->vars[v];
                     if(V->type==VT_NUM)V->num[w]=V->num[i]; else {free(V->str[w]);V->str[w]=V->str[i];V->str[i]=NULL;} }
@@ -1214,20 +1261,24 @@ static int do_dropkeep(Cmd *c,int keep){
          * (Gaps in the time variable are fine — tea's TS-op machinery is
          * gap-aware via tsidx_lookup.) */
         c->f->nobs=w; node_free(ifn); free(selv);
+        if(g_frame_rows_hook) g_frame_rows_hook(c->f,from,w);
+        free(from);
         if(!c->quiet)printf("(observations now %zu)\n",c->f->nobs);
         return 0;
     }
     /* variable list */
     int *vs=NULL,nv=varlist_expand(c->f,c->varlist,&vs);
     if(nv<0){tea_err("%s: variable not found\n",c->cmd);return 111;}
-    char dropmask[4096]={0};
-    for(int i=0;i<c->f->nvar;i++){ int in=0; for(int j=0;j<nv;j++)if(vs[j]==i)in=1;
-        dropmask[i]= keep? !in : in; }
+    /* one flag per variable (this was a 4,096-byte array on the stack,
+     * written past its end by a dataset with more variables than that) */
+    char *dropmask=calloc((size_t)c->f->nvar+1,1);
+    for(int j=0;j<nv;j++) dropmask[vs[j]]=1;
+    if(keep) for(int i=0;i<c->f->nvar;i++) dropmask[i]=!dropmask[i];
     int w=0;
     for(int i=0;i<c->f->nvar;i++){ Variable*v=&c->f->vars[i];
         if(dropmask[i]){ if(v->type==VT_STR){for(size_t r=0;r<c->f->nobs;r++)free(v->str[r]);free(v->str);} else free(v->num); }
         else c->f->vars[w++]=*v; }
-    c->f->nvar=w; free(vs); frame_unsort(c->f);
+    c->f->nvar=w; free(vs); free(dropmask); frame_unsort(c->f);
     return 0;
 }
 
@@ -1321,7 +1372,12 @@ static int do_rename(Cmd *c){
             int idx[64];
             /* validate everything before touching anything */
             for(int k=0;k<no;k++){
-                idx[k]=var_find(c->f,ov[k]);
+                /* an old name may be abbreviated, as anywhere a variable
+                 * is read: rename (totalfertilityratelivebirth) (TFR) for
+                 * totalfertilityratelivebirthsperw.  (The group form took
+                 * exact names only until v1.6.78.) */
+                idx[k]=var_find_abbrev(c->f,ov[k]);
+                if(idx[k]==-2){ tea_err("rename: %s is an ambiguous abbreviation\n",ov[k]); return 111; }
                 if(idx[k]<0){ tea_err("rename: %s not found\n",ov[k]); return 111; }
             }
             for(int k=0;k<no;k++){
@@ -1348,7 +1404,8 @@ static int do_rename(Cmd *c){
     }
     /* Simple case: no wildcards. */
     if(!strchr(a, '*') && !strchr(b, '*')){
-        int vi = var_find(c->f, a);
+        int vi = var_find_abbrev(c->f, a);
+        if(vi == -2){ tea_err("rename: %s is an ambiguous abbreviation\n", a); return 111; }
         if(vi < 0){ tea_err("rename: %s not found\n", a); return 111; }
         { int nrc = check_new_varname(b, "rename"); if(nrc) return nrc; }
         if(strcmp(a, b) != 0 && var_find(c->f, b) >= 0){
@@ -1474,9 +1531,23 @@ static int do_label(Cmd *c){
         lbl[w]=0;
         int vi=var_find(c->f,vn); if(vi<0){tea_err("label: %s not found\n",vn);return 111;}
         snprintf(c->f->vars[vi].vlabel,81,"%s",lbl); return 0; }
-    if(!strcmp(sub,"define")){           /* label define name # "txt" # "txt" ... */
+    if(!strcmp(sub,"define")){           /* label define name # "txt" # "txt" ... [, replace|modify|add] */
         char nm[33]; sscanf(s,"%32s",nm); s+=strlen(nm); while(*s==' ')s++;
-        VLabel *L=vlabel_ensure(c->ws,nm);
+        /* replace: start the set afresh; modify, add: keep what is there.
+         * Without one of them a set that exists is an error, as in Stata
+         * (tea merged into it, and refused the options, until v1.6.78). */
+        int o_rep = opt_present(c->options,"replace"), o_mod = opt_present(c->options,"modify"),
+            o_add = opt_present(c->options,"add");
+        VLabel *L=vlabel_get(c->ws,nm);
+        if(L && L->items && !o_rep && !o_mod && !o_add){
+            tea_err("label define: %s already defined (use the replace, modify or add option)\n", nm);
+            return 110;
+        }
+        if(L && o_rep){
+            for(VLItem *it=L->items; it; ){ VLItem *nx=it->next; free(it->txt); free(it); it=nx; }
+            L->items=NULL;
+        }
+        if(!L) L=vlabel_ensure(c->ws,nm);
         while(*s){ while(*s==' ')s++; if(!*s)break;
             char *e; double v=strtod(s,&e); if(e==s)break; s=e; while(*s==' ')s++;
             if(*s=='"'){ s++; char txt[256]; int n=0;
@@ -2430,8 +2501,10 @@ static int do_tsset(Cmd *c,int xt){
          * do-file could not ask whether the panel was declared) */
         if(xt && c->f->ts_panel<0){ tea_err("xtset: panel variable not set; use xtset panelvar [timevar]\n"); return 459; }
         if(!xt && c->f->ts_time<0){ tea_err("tsset: time variable not set; use tsset timevar\n"); return 111; }
-        if(c->f->ts_panel>=0) printf("panel id: %s\n",c->f->vars[c->f->ts_panel].name);
-        if(c->f->ts_time>=0)  printf("    time: %s\n",c->f->vars[c->f->ts_time].name);
+        if(c->f->ts_panel>=0 && !c->quiet) printf("panel id: %s\n",c->f->vars[c->f->ts_panel].name);
+        if(c->f->ts_time>=0 && !c->quiet)  printf("    time: %s\n",c->f->vars[c->f->ts_time].name);
+        mac_set(&c->ip->rret,"r(panelvar)",c->f->ts_panel>=0?c->f->vars[c->f->ts_panel].name:"");
+        mac_set(&c->ip->rret,"r(timevar)",c->f->ts_time>=0?c->f->vars[c->f->ts_time].name:"");
         return 0;
     }
     int pv=-1,tv=-1;
@@ -2442,12 +2515,121 @@ static int do_tsset(Cmd *c,int xt){
     /* sort by panel,time so groups are contiguous */
     int keys[2],nk=0; if(pv>=0)keys[nk++]=pv; if(tv>=0)keys[nk++]=tv;
     if(nk)frame_physical_sort(c->f,keys,nk,NULL);
-    c->f->ts_panel=pv; c->f->ts_time=tv; c->f->ts_delta=1;
+    frame_ts_declare(c->f, pv, tv); c->f->ts_delta=1;
+    mac_set(&c->ip->rret,"r(panelvar)",pv>=0?c->f->vars[pv].name:"");
+    mac_set(&c->ip->rret,"r(timevar)",tv>=0?c->f->vars[tv].name:"");
     /* infer display format from option or var format */
     char fb[16]; if(opt_value(c->options,"format",fb,sizeof fb)&&tv>=0)snprintf(c->f->vars[tv].format,33,"%s",fb);
     if(!c->quiet){ if(pv>=0)printf("panel id: %s\n",c->f->vars[pv].name);
         if(tv>=0)printf("    time: %s\n",c->f->vars[tv].name);
         printf("    step: 1 unit\n"); }
+    return 0;
+}
+
+/* ---- xtsum ------------------------------------------------------------- */
+/* xtsum [varlist] [if] [in]
+ * For each variable: the overall mean, standard deviation, minimum and
+ * maximum; the same for the panel means (between); and for the
+ * deviations from the panel mean, with the overall mean added back
+ * (within).  The standard deviations are
+ *     overall  sqrt( sum (x - xbar)^2      / (N - 1) )
+ *     between  sqrt( sum (xbar_i - xbar)^2 / (n - 1) )   one term a panel
+ *     within   sqrt( sum (x - xbar_i)^2    / (N - 1) )
+ * with xbar the mean of all N observations.  r() holds the last
+ * variable's numbers. */
+static void xtsum_num(char *b, size_t n, double x){
+    if(sv_is_miss(x) || isnan(x)){ snprintf(b, n, "."); return; }
+    snprintf(b, n, "%.7g", x);
+}
+static int do_xtsum(Cmd *c){
+    Frame *f = c->f;
+    if(f->ts_panel < 0){ tea_err("xtsum: panel variable not set; use xtset panelvar [timevar]\n"); return 459; }
+    int *vs = NULL, nv; int n_temps = 0; const char *vlerr = NULL;
+    if(c->varlist[0]) nv = tsop_expand_varlist(f, c->varlist, &vs, &n_temps, &vlerr);
+    else {
+        vs = malloc((size_t)(f->nvar + 1) * sizeof(int)); nv = 0;
+        for(int i = 0; i < f->nvar; i++) if(f->vars[i].type == VT_NUM) vs[nv++] = i;
+    }
+    if(nv < 0){ tea_err("xtsum: %s\n", vlerr ? vlerr : "variable not found"); free(vs); return 111; }
+    f = c->f;
+    for(int j = 0; j < nv; j++) if(f->vars[vs[j]].type != VT_NUM){
+        tea_err("xtsum: %s is a string variable\n", f->vars[vs[j]].name);
+        free(vs); tsop_drop_temps(c->f, n_temps); return 109;
+    }
+    Node *ifn = NULL; const char *pe;
+    if(c->ifexp[0]){ ifn = expr_parse(c->ifexp, f, &pe);
+        if(!ifn){ tea_err("if error: %s\n", pe); free(vs); tsop_drop_temps(c->f, n_temps); return 111; } }
+    size_t n = f->nobs;
+    char *use = calloc(n ? n : 1, 1);
+    EvalCtx ec = {0}; ec.f = f;
+    Variable *pv = &f->vars[f->ts_panel];
+    for(size_t i = 0; i < n; i++){
+        if(c->in_lo > 0 && (long)i+1 < c->in_lo) continue;
+        if(c->in_hi > 0 && (long)i+1 > c->in_hi) continue;
+        if(pv->type == VT_NUM ? sv_is_miss(pv->num[i]) : !pv->str[i][0]) continue;
+        if(ifn){ ec.i = i; ec.n = (long)i+1; ec.N = (long)n; if(!expr_eval_bool(ifn, &ec)) continue; }
+        use[i] = 1;
+    }
+    node_free(ifn); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    if(!c->quiet){
+        printf("\nVariable         |      Mean   Std. dev.       Min        Max |    Observations\n");
+        printf("-----------------+--------------------------------------------+----------------\n");
+    }
+    for(int j = 0; j < nv; j++){
+        const double *X = f->vars[vs[j]].num;
+        double N = 0, sum = 0, mn = INFINITY, mx = -INFINITY;
+        for(size_t i = 0; i < n; i++) if(use[i] && !sv_is_miss(X[i])){
+            N++; sum += X[i]; if(X[i] < mn) mn = X[i]; if(X[i] > mx) mx = X[i]; }
+        double mean = N > 0 ? sum / N : SV_MISS;
+        double sso = 0, ssb = 0, ssw = 0, np = 0;
+        double bmn = INFINITY, bmx = -INFINITY, wmn = INFINITY, wmx = -INFINITY;
+        for(size_t i = 0; i < n && N > 0; ){
+            size_t k = i;       /* rows i..k-1: one panel (the rows are in panel order) */
+            while(k < n && (pv->type == VT_NUM ? pv->num[k] == pv->num[i]
+                                               : !strcmp(pv->str[k], pv->str[i]))) k++;
+            double gs = 0, gn = 0;
+            for(size_t r = i; r < k; r++) if(use[r] && !sv_is_miss(X[r])){ gs += X[r]; gn++; }
+            if(gn > 0){
+                double gm = gs / gn; np++;
+                ssb += (gm - mean) * (gm - mean);
+                if(gm < bmn) bmn = gm; if(gm > bmx) bmx = gm;
+                for(size_t r = i; r < k; r++) if(use[r] && !sv_is_miss(X[r])){
+                    double d = X[r] - gm, w = d + mean;
+                    ssw += d * d; sso += (X[r] - mean) * (X[r] - mean);
+                    if(w < wmn) wmn = w; if(w > wmx) wmx = w;
+                }
+            }
+            i = k;
+        }
+        double sd  = N > 1 ? sqrt(sso / (N - 1)) : SV_MISS;
+        double sdb = np > 1 ? sqrt(ssb / (np - 1)) : SV_MISS;
+        double sdw = N > 1 ? sqrt(ssw / (N - 1)) : SV_MISS;
+        double tbar = np > 0 ? N / np : SV_MISS;
+        if(N == 0){ mn = mx = bmn = bmx = wmn = wmx = SV_MISS; }
+        if(!c->quiet){
+            char a[32], b[32], d[32], e[32]; char nm[13];
+            snprintf(nm, sizeof nm, "%s", f->vars[vs[j]].name);
+            if(strlen(f->vars[vs[j]].name) > 8){ nm[7] = '~'; nm[8] = 0; }
+            xtsum_num(a, sizeof a, mean); xtsum_num(b, sizeof b, sd); xtsum_num(d, sizeof d, mn); xtsum_num(e, sizeof e, mx);
+            printf("%-8s overall | %9s  %9s  %9s  %9s |     N = %7.0f\n", nm, a, b, d, e, N);
+            xtsum_num(b, sizeof b, sdb); xtsum_num(d, sizeof d, bmn); xtsum_num(e, sizeof e, bmx);
+            printf("%-8s between | %9s  %9s  %9s  %9s |     n = %7.0f\n", "", "", b, d, e, np);
+            xtsum_num(b, sizeof b, sdw); xtsum_num(d, sizeof d, wmn); xtsum_num(e, sizeof e, wmx);
+            xtsum_num(a, sizeof a, tbar);
+            int balanced = np > 0 && tbar == floor(tbar);
+            printf("%-8s within  | %9s  %9s  %9s  %9s | %s = %7s\n", "", "", b, d, e, balanced ? "    T" : "T-bar", a);
+            if(j + 1 < nv) printf("                 |                                            |\n");
+        }
+        #define XR(name, v) do{ char _b[40]; if(sv_is_miss(v)) snprintf(_b, sizeof _b, "."); else snprintf(_b, sizeof _b, "%.17g", (double)(v)); \
+                                mac_set(&c->ip->rret, name, _b); }while(0)
+        XR("r(N)", N); XR("r(n)", np); XR("r(Tbar)", tbar); XR("r(mean)", mean); XR("r(sd)", sd);
+        XR("r(min)", mn); XR("r(max)", mx); XR("r(sd_b)", sdb); XR("r(min_b)", bmn); XR("r(max_b)", bmx);
+        XR("r(sd_w)", sdw); XR("r(min_w)", wmn); XR("r(max_w)", wmx);
+        #undef XR
+    }
+    if(!c->quiet) printf("\n");
+    free(use); free(vs);
+    tsop_drop_temps(c->f, n_temps);
     return 0;
 }
 
@@ -2861,6 +3043,8 @@ static int do_collapse(Cmd *c){
     /* unlink temp frame */
     for(Frame **pp=&c->ws->frames; *pp; pp=&(*pp)->next) if(*pp==nf){ *pp=nf->next; free(nf->sortvars); free(nf); break; }
     frame_unsort(c->f);
+    frame_rows_replaced(c->f);
+    frame_ts_declare(c->f, -1, -1);     /* a new dataset: xtset it again */
     if(!c->quiet) printf("(collapsed to %zu observations)\n",c->f->nobs);
     return 0;
 }
@@ -3665,6 +3849,13 @@ static int csv_cell_number(const char *s, double *x){
     const char *p = s;
     while(*p == ' ' || *p == '\t') p++;
     const char *start = p;
+    /* a period by itself is a missing value, and the column stays
+     * numeric (Stata, run 10; tea 1.6.76-77 made such a column text) */
+    if(*p == '.'){
+        const char *q = p + 1;
+        while(*q == ' ' || *q == '\t') q++;
+        if(!*q){ *x = SV_MISS; return 1; }
+    }
     if(*p == '+' || *p == '-') p++;
     int digits = 0;
     while(isdigit((unsigned char)*p)){ p++; digits++; }
@@ -4179,6 +4370,7 @@ static int do_merge(Cmd *c){
     R->vars=NULL;R->nvar=R->cap_var=0;R->nobs=0;
     for(Frame**pp=&c->ws->frames;*pp;){ if(*pp==R||*pp==U){ Frame*g=*pp; *pp=g->next; if(g==U)frame_clear(g); free(g->sortvars); free(g);} else pp=&(*pp)->next; }
     frame_unsort(c->f);
+    frame_rows_replaced(c->f);
     free(km); free(kuv);
     if(assert_fail) return 9;
     if(!c->quiet){
@@ -4668,6 +4860,8 @@ static int do_reshape(Cmd *c){
     for(Frame**pp=&c->ws->frames;*pp;pp=&(*pp)->next)
         if(*pp==R){ *pp=R->next; free(R->sortvars); free(R); break; }
     frame_unsort(c->f);
+    frame_rows_replaced(c->f);
+    frame_ts_declare(c->f, -1, -1);     /* a new layout: xtset it again */
 
     if(!c->quiet) printf("(reshaped %s; now %d vars, %zu obs)\n",
                          islong?"long":"wide", c->f->nvar, c->f->nobs);
@@ -5249,11 +5443,13 @@ static int do_which(Cmd *c){
 static int do_ssc(Cmd *c){
     char sub[32]="", pkg[64]="";
     sscanf(c->args,"%31s %63s",sub,pkg);
-    printf("(ssc %s %s skipped \u2014 tea has no package system; "
-           "outreg2-style tables are built in)\n", sub, pkg);
+    pkg[strcspn(pkg,",")]=0;
+    printf("(%s %s %s skipped \u2014 tea has no package system; "
+           "outreg2-style tables are built in)\n", c->cmd, sub, pkg);
     return 0;
 }
 
+static char *row_key(Frame *f, const int *vs, int nv, size_t i);
 static int do_isid(Cmd *c){
     int *vs=NULL, nv, n_temps=0; const char *vlerr=NULL;
     nv = tsop_expand_varlist(c->f, c->varlist, &vs, &n_temps, &vlerr);
@@ -5261,18 +5457,7 @@ static int do_isid(Cmd *c){
     size_t n = c->f->nobs;
     /* sort-free O(n^2/2) is too slow for big data; hash rows via strings */
     char **keys = malloc(n * sizeof(char*));
-    for(size_t i=0;i<n;i++){
-        char buf[512]; size_t w=0;
-        for(int j=0;j<nv;j++){
-            Variable *V=&c->f->vars[vs[j]];
-            char cell[128];
-            if(V->type==VT_NUM) snprintf(cell,sizeof cell,"%.12g",V->num[i]);
-            else snprintf(cell,sizeof cell,"%s",V->str[i]?V->str[i]:"");
-            w += (size_t)snprintf(buf+w, sizeof buf-w, "%s\x1f", cell);
-            if(w >= sizeof buf) break;
-        }
-        keys[i]=strdup(buf);
-    }
+    for(size_t i=0;i<n;i++) keys[i]=row_key(c->f, vs, nv, i);
     int dup=0;
     qsort(keys,n,sizeof(char*),strp_cmp);
     for(size_t i=1;i<n && !dup;i++) if(!strcmp(keys[i],keys[i-1])) dup=1;
@@ -5282,12 +5467,131 @@ static int do_isid(Cmd *c){
     return 0;
 }
 
+/* ---- ipolate ----------------------------------------------------------- */
+/* generate(), spelled with as many letters as the do-file used */
+static bool opt_generate(const char *opts, char *buf, size_t n){
+    static const char *const sp[] = {"generate","generat","genera","gener","gene","gen","ge","g",NULL};
+    bool got = false;
+    for(int i = 0; sp[i]; i++){
+        char tmp[64];
+        if(opt_value(opts, sp[i], tmp, sizeof tmp) && !got){ snprintf(buf, n, "%s", tmp); got = true; }
+    }
+    return got;
+}
+typedef struct { double x, y; } IpPt;
+static int ippt_cmp(const void *a, const void *b){
+    double p = ((const IpPt*)a)->x, q = ((const IpPt*)b)->x;
+    return (p > q) - (p < q);
+}
+/* ipolate yvar xvar [if] [in], generate(newvar) [epolate]   (by: allowed)
+ *
+ * newvar is yvar interpolated linearly on xvar.  The points are the
+ * selected rows where both are present; rows with the same x count as
+ * one point at the mean of their y.  A row whose x lies outside the
+ * points is left missing unless epolate is given, which continues the
+ * line through the two nearest points.  A row with no x, or not
+ * selected, is missing.  Under by: each group has its own points. */
+static int do_ipolate(Cmd *c){
+    char yn[64]="", xn[64]="", more[8]="";
+    int k = sscanf(c->varlist, "%63s %63s %7s", yn, xn, more);
+    if(k < 2){ tea_err("ipolate: two variables are needed, as in  ipolate y x, generate(newvar)\n"); return 102; }
+    if(k > 2){ tea_err("ipolate: too many variables (it takes exactly two: yvar xvar)\n"); return 103; }
+    int yi = var_find_abbrev(c->f, yn), xi = var_find_abbrev(c->f, xn);
+    if(yi == -2 || xi == -2){ tea_err("ipolate: %s is an ambiguous abbreviation\n", yi == -2 ? yn : xn); return 111; }
+    if(yi < 0 || xi < 0){ tea_err("ipolate: variable %s not found\n", yi < 0 ? yn : xn); return 111; }
+    if(c->f->vars[yi].type != VT_NUM || c->f->vars[xi].type != VT_NUM){
+        tea_err("ipolate: %s is a string variable\n", c->f->vars[yi].type != VT_NUM ? yn : xn); return 109;
+    }
+    char g[64]="";
+    bool epol = opt_present(c->options, "epolate");
+    if(!opt_generate(c->options, g, sizeof g) || !g[0]){
+        tea_err("ipolate: generate(newvar) is required\n"); return 198;
+    }
+    { char *e = g + strlen(g); while(e > g && e[-1] == ' ') *--e = 0; }
+    if(var_find(c->f, g) >= 0){ tea_err("ipolate: %s already exists\n", g); return 110; }
+    { int nrc = check_new_varname(g, "ipolate"); if(nrc) return nrc; }
+    Node *ifn = NULL; const char *pe;
+    if(c->ifexp[0]){ ifn = expr_parse(c->ifexp, c->f, &pe);
+        if(!ifn){ tea_err("if error: %s\n", pe); return 111; } }
+    size_t n = c->f->nobs;
+    char *use = calloc(n ? n : 1, 1);
+    double *out = malloc((n ? n : 1) * sizeof(double));
+    IpPt *pt = malloc((n ? n : 1) * sizeof(IpPt));
+    EvalCtx ec = {0}; ec.f = c->f;
+    for(size_t i = 0; i < n; i++){
+        out[i] = SV_MISS;
+        if(c->in_lo > 0 && (long)i+1 < c->in_lo) continue;
+        if(c->in_hi > 0 && (long)i+1 > c->in_hi) continue;
+        if(ifn){ ec.i = i; ec.n = (long)i+1; ec.N = (long)n; if(!expr_eval_bool(ifn, &ec)) continue; }
+        use[i] = 1;
+    }
+    node_free(ifn);
+    size_t *lo = NULL, *hi = NULL; int ng = 1; bool by = c->nby > 0;
+    if(by) ng = by_groups(c->f, c->byvars, c->nby, &lo, &hi);
+    const double *Y = c->f->vars[yi].num, *X = c->f->vars[xi].num;
+    for(int gi = 0; gi < ng && n; gi++){
+        size_t a = by ? lo[gi] : 0, b = by ? hi[gi] : n - 1;
+        size_t np = 0;
+        for(size_t i = a; i <= b; i++)
+            if(use[i] && !sv_is_miss(X[i]) && !sv_is_miss(Y[i])){ pt[np].x = X[i]; pt[np].y = Y[i]; np++; }
+        if(!np) continue;
+        qsort(pt, np, sizeof *pt, ippt_cmp);
+        size_t m = 0;                       /* equal x: one point, mean y */
+        for(size_t i = 0; i < np; ){
+            size_t j = i; double sum = 0;
+            while(j < np && pt[j].x == pt[i].x){ sum += pt[j].y; j++; }
+            pt[m].x = pt[i].x; pt[m].y = sum / (double)(j - i); m++;
+            i = j;
+        }
+        for(size_t i = a; i <= b; i++){
+            if(!use[i] || sv_is_miss(X[i])) continue;
+            double x = X[i];
+            size_t l = 0, r = m;            /* first point with x >= this x */
+            while(l < r){ size_t mid = (l + r) / 2; if(pt[mid].x < x) l = mid + 1; else r = mid; }
+            if(l < m && pt[l].x == x){ out[i] = pt[l].y; continue; }
+            size_t p0, p1;
+            if(l > 0 && l < m){ p0 = l - 1; p1 = l; }
+            else if(epol && m >= 2){ if(l == 0){ p0 = 0; p1 = 1; } else { p0 = m - 2; p1 = m - 1; } }
+            else continue;
+            out[i] = pt[p0].y + (x - pt[p0].x) * (pt[p1].y - pt[p0].y) / (pt[p1].x - pt[p0].x);
+        }
+    }
+    free(lo); free(hi); free(pt); free(use);
+    Variable *nv = var_add(c->f, g, VT_NUM);
+    size_t nmiss = 0;
+    for(size_t i = 0; i < n; i++){ nv->num[i] = out[i]; if(sv_is_miss(out[i])) nmiss++; }
+    free(out);
+    if(nmiss && !c->quiet) printf("(%zu missing value%s generated)\n", nmiss, nmiss == 1 ? "" : "s");
+    return 0;
+}
+
+/* The values of row i in the listed variables as one string, of whatever
+ * length, a unit separator after each.  (duplicates and isid built this
+ * in fixed buffers, cutting a string at 159 or 127 characters: two long
+ * strings with the same beginning counted as the same value, so
+ * `duplicates drop' could drop rows that were not duplicates and `isid'
+ * could refuse a list that did identify the rows.) */
+static char *row_key(Frame *f, const int *vs, int nv, size_t i){
+    size_t cap = 256, w = 0; char *buf = malloc(cap);
+    for(int j = 0; j < nv; j++){
+        Variable *V = &f->vars[vs[j]];
+        char num[40]; const char *cell;
+        if(V->type == VT_NUM){ snprintf(num, sizeof num, "%.17g", V->num[i]); cell = num; }
+        else cell = V->str[i] ? V->str[i] : "";
+        size_t L = strlen(cell);
+        if(w + L + 2 > cap){ while(cap < w + L + 2) cap *= 2; buf = realloc(buf, cap); }
+        memcpy(buf + w, cell, L); w += L; buf[w++] = '\x1f';
+    }
+    buf[w] = 0;
+    return buf;
+}
+
 static int do_duplicates(Cmd *c){
     char sub[32]=""; sscanf(c->args,"%31s",sub);
     const char *vl = c->args + strlen(sub); while(*vl==' ')vl++;
     int *vs=NULL, nv=0, n_temps=0; const char *vlerr=NULL;
     if(*vl && *vl != ','){
-        char vbuf[512]; snprintf(vbuf,sizeof vbuf,"%s",vl);
+        char vbuf[4096]; snprintf(vbuf,sizeof vbuf,"%s",vl);
         vbuf[strcspn(vbuf,",")]=0;
         nv = tsop_expand_varlist(c->f, vbuf, &vs, &n_temps, &vlerr);
         if(nv<0){ tea_err("duplicates: %s\n",vlerr?vlerr:"bad varlist"); free(vs); return 111; }
@@ -5295,19 +5599,7 @@ static int do_duplicates(Cmd *c){
     if(nv==0){ nv=c->f->nvar; vs=malloc((size_t)nv*sizeof(int)); for(int i=0;i<nv;i++)vs[i]=i; }
     size_t n=c->f->nobs;
     char **keys=malloc(n*sizeof(char*));
-    for(size_t i=0;i<n;i++){
-        size_t cap=256, w=0; char *buf=malloc(cap);
-        for(int j=0;j<nv;j++){
-            Variable *V=&c->f->vars[vs[j]];
-            char cell[160];
-            if(V->type==VT_NUM) snprintf(cell,sizeof cell,"%.12g",V->num[i]);
-            else snprintf(cell,sizeof cell,"%s",V->str[i]?V->str[i]:"");
-            size_t need=w+strlen(cell)+2;
-            if(need>cap){ while(cap<need)cap*=2; buf=realloc(buf,cap); }
-            w+=(size_t)sprintf(buf+w,"%s\x1f",cell);
-        }
-        keys[i]=buf;
-    }
+    for(size_t i=0;i<n;i++) keys[i]=row_key(c->f, vs, nv, i);
     /* index-sort by key so drop can keep first occurrences */
     size_t *idx=malloc(n*sizeof(size_t));
     for(size_t i=0;i<n;i++)idx[i]=i;
@@ -5321,15 +5613,56 @@ static int do_duplicates(Cmd *c){
         printf("Duplicate check on %s\n", nv==c->f->nvar?"all variables":"the varlist");
         printf("  total observations: %zu\n  surplus (would drop): %zu\n", n, surplus);
     } else if(!strcmp(sub,"drop")){
+        /* with a list of variables the rows dropped differ in the other
+         * variables, so Stata asks for the force option; so does tea
+         * (it dropped them without, and refused force, until v1.6.78) */
+        int force = opt_present(c->options,"force");
+        if(*vl && *vl != ',' && !force){
+            tea_err("duplicates drop: with a list of variables the force option is required\n"
+                    "    (the rows dropped may differ in the other variables)\n");
+            for(size_t i=0;i<n;i++)free(keys[i]);
+            free(keys);free(idx);free(dropmask);free(vs);tsop_drop_temps(c->f,n_temps);
+            return 198;
+        }
         if(surplus){
             size_t w=0;
+            size_t *from=malloc((n?n:1)*sizeof(size_t));
             for(size_t i=0;i<n;i++)
-                if(!dropmask[i]){ if(w!=i) frame_move_row(c->f,i,w); w++; }
+                if(!dropmask[i]){ from[w]=i; if(w!=i) frame_move_row(c->f,i,w); w++; }
             frame_set_nobs(c->f,w);
+            if(g_frame_rows_hook) g_frame_rows_hook(c->f,from,w);
+            free(from);
         }
         printf("(%zu duplicate observation%s removed)\n", surplus, surplus==1?"":"s");
+    } else if(!strcmp(sub,"tag")){
+        /* duplicates tag varlist, generate(newvar): for each row, how many
+         * OTHER rows have the same values (0 for a row that is unique) */
+        char g[64]="";
+        if(!opt_value(c->options,"generate",g,sizeof g)) opt_value(c->options,"gen",g,sizeof g);
+        int trc = 0;
+        if(!g[0]){ tea_err("duplicates tag: generate(newvar) is required\n"); trc = 198; }
+        else if(var_find(c->f,g) >= 0){ tea_err("duplicates tag: %s already exists\n", g); trc = 110; }
+        else trc = check_new_varname(g, "duplicates tag");
+        if(trc){
+            for(size_t i=0;i<n;i++)free(keys[i]);
+            free(keys);free(idx);free(dropmask);free(vs);tsop_drop_temps(c->f,n_temps);
+            return trc;
+        }
+        double *tag = malloc((n ? n : 1) * sizeof(double));
+        for(size_t i=0;i<n;){
+            size_t j=i+1;
+            while(j<n && !strcmp(keys[idx[j]],keys[idx[i]])) j++;
+            for(size_t q=i;q<j;q++) tag[idx[q]] = (double)(j-i-1);
+            i=j;
+        }
+        tsop_drop_temps(c->f,n_temps); n_temps = 0;
+        Variable *nv2 = var_add(c->f, g, VT_NUM);
+        for(size_t i=0;i<n;i++) nv2->num[i] = tag[i];
+        free(tag);
+        size_t ndup = 0; for(size_t i=0;i<n;i++) if(nv2->num[i] > 0) ndup++;
+        if(!c->quiet) printf("(%zu observation%s with duplicates)\n", ndup, ndup==1?"":"s");
     } else {
-        tea_err("duplicates: use `duplicates report [varlist]` or `duplicates drop [varlist]`\n");
+        tea_err("duplicates: use `duplicates report [varlist]', `duplicates drop [varlist]' or `duplicates tag [varlist], generate(newvar)'\n");
         surplus=0; /* fallthrough cleanup */
         for(size_t i=0;i<n;i++)free(keys[i]);
         free(keys);free(idx);free(dropmask);free(vs);tsop_drop_temps(c->f,n_temps);
@@ -5721,30 +6054,131 @@ int do_pperron(Cmd *c);
 int do_tsfilter(Cmd *c);
 #endif /* !TEA_DECAF */
 
+/* pwcorr varlist [if] [in] [, obs sig star(#) print(#)]
+ * Each correlation is over the rows where both variables are present.
+ * sig: the two-sided p-value under it, from t = r sqrt((n-2)/(1-r^2))
+ * with n-2 degrees of freedom.  obs: the number of rows under it.
+ * star(#): an asterisk after a correlation whose p-value is at most #.
+ * print(#): only the correlations whose p-value is at most #. */
 static int do_pwcorr(Cmd *c){
+    extern double tea_ttail(double, double);
     int *vs=NULL, nv, n_temps=0; const char *vlerr=NULL;
     nv = tsop_expand_varlist(c->f, c->varlist, &vs, &n_temps, &vlerr);
     if(nv<=0){ tea_err("pwcorr: %s\n",vlerr?vlerr:"varlist required"); free(vs); return 111; }
-    printf("%12s","");
+    for(int j=0;j<nv;j++) if(c->f->vars[vs[j]].type != VT_NUM){
+        tea_err("pwcorr: %s is a string variable\n", c->f->vars[vs[j]].name);
+        free(vs); tsop_drop_temps(c->f,n_temps); return 109;
+    }
+    int o_sig = opt_present(c->options,"sig"), o_obs = opt_present(c->options,"obs");
+    double star = -1, prt = -1; char ob[32];
+    if(opt_value(c->options,"star",ob,sizeof ob)) star = atof(ob);
+    else if(opt_present(c->options,"star")) star = 0.05;
+    if(opt_value(c->options,"print",ob,sizeof ob)) prt = atof(ob);
+    else if(opt_present(c->options,"print")) prt = 0.05;
+    if(opt_present(c->options,"bonferroni") || opt_present(c->options,"sidak")){
+        tea_err("pwcorr: the bonferroni and sidak adjustments are not in tea\n");
+        free(vs); tsop_drop_temps(c->f,n_temps); return 198;
+    }
+    Node *ifn=NULL; const char *pe;
+    if(c->ifexp[0]){ ifn=expr_parse(c->ifexp,c->f,&pe);
+        if(!ifn){ tea_err("if error: %s\n", pe); free(vs); tsop_drop_temps(c->f,n_temps); return 111; } }
+    size_t N=c->f->nobs;
+    char *use=malloc(N?N:1);
+    { EvalCtx ec={0}; ec.f=c->f;
+      for(size_t r=0;r<N;r++){
+          use[r]=1;
+          if(c->in_lo>0&&(long)r+1<c->in_lo) use[r]=0;
+          if(c->in_hi>0&&(long)r+1>c->in_hi) use[r]=0;
+          if(use[r]&&ifn){ ec.i=r; ec.n=(long)r+1; ec.N=(long)N; if(!expr_eval_bool(ifn,&ec)) use[r]=0; }
+      }
+      tsidx_free(ec.tsidx); accs_free(&ec.accs); }
+    node_free(ifn);
+    printf("%12s |","");
     for(int j=0;j<nv;j++) printf(" %9.9s", c->f->vars[vs[j]].name);
+    printf("\n-------------+");
+    for(int j=0;j<nv;j++) printf("----------");
     printf("\n");
+    double *rr=malloc((size_t)nv*sizeof(double)), *pp=malloc((size_t)nv*sizeof(double));
+    long *nn=malloc((size_t)nv*sizeof(long));
+    double last_rho=SV_MISS; long last_n=0;
     for(int i=0;i<nv;i++){
-        printf("%12.12s", c->f->vars[vs[i]].name);
         for(int j=0;j<=i;j++){
             double sx=0,sy=0,sxx=0,syy=0,sxy=0; long n=0;
-            for(size_t r=0;r<c->f->nobs;r++){
-                double x=c->f->vars[vs[i]].num[r], y=c->f->vars[vs[j]].num[r];
+            const double *X=c->f->vars[vs[i]].num, *Y=c->f->vars[vs[j]].num;
+            for(size_t r=0;r<N;r++){
+                if(!use[r]) continue;
+                double x=X[r], y=Y[r];
                 if(sv_is_miss(x)||sv_is_miss(y))continue;
-                n++; sx+=x; sy+=y; sxx+=x*x; syy+=y*y; sxy+=x*y;
+                n++; sx+=x; sy+=y;
             }
-            double cov=sxy-sx*sy/n, vx=sxx-sx*sx/n, vy=syy-sy*sy/n;
-            double rho=(n>1&&vx>0&&vy>0)?cov/sqrt(vx*vy):SV_MISS;
-            if(sv_is_miss(rho)) printf(" %9s",".");
-            else printf(" %9.4f",rho);
+            double mx=n?sx/n:0, my=n?sy/n:0;
+            for(size_t r=0;r<N;r++){
+                if(!use[r]) continue;
+                double x=X[r], y=Y[r];
+                if(sv_is_miss(x)||sv_is_miss(y))continue;
+                sxx+=(x-mx)*(x-mx); syy+=(y-my)*(y-my); sxy+=(x-mx)*(y-my);
+            }
+            double rho=(n>1&&sxx>0&&syy>0)?sxy/sqrt(sxx*syy):SV_MISS;
+            if(i==j && !sv_is_miss(rho)) rho=1.0;
+            double pv=SV_MISS;
+            if(!sv_is_miss(rho) && n>2){
+                if(fabs(rho)>=1.0) pv=0.0;
+                else { double t=rho*sqrt((double)(n-2)/(1.0-rho*rho)); pv=2.0*tea_ttail((double)(n-2),fabs(t)); }
+            }
+            rr[j]=rho; pp[j]=pv; nn[j]=n;
+            /* r(rho), r(N): the first pair (the second variable with the
+             * first), which is the only pair when there are two */
+            if((i==1 && j==0) || nv==1){ last_rho=rho; last_n=n; }
+        }
+        printf("%12.12s |", c->f->vars[vs[i]].name);
+        for(int j=0;j<=i;j++){
+            int show = !(prt>=0 && i!=j && (sv_is_miss(pp[j]) || pp[j]>prt));
+            if(!show) printf(" %9s","");
+            else if(sv_is_miss(rr[j])) printf(" %9s",".");
+            else if(star>=0 && i!=j && !sv_is_miss(pp[j]) && pp[j]<=star) printf(" %8.4f*",rr[j]);
+            else printf(" %9.4f",rr[j]);
         }
         printf("\n");
+        if(o_sig){
+            printf("%12s |","");
+            for(int j=0;j<=i;j++){
+                int show = !(prt>=0 && (sv_is_miss(pp[j]) || pp[j]>prt));
+                if(i==j || sv_is_miss(pp[j]) || !show) printf(" %9s","");
+                else printf(" %9.4f",pp[j]);
+            }
+            printf("\n");
+        }
+        if(o_obs){
+            printf("%12s |","");
+            for(int j=0;j<=i;j++) printf(" %9ld",nn[j]);
+            printf("\n");
+        }
+        if((o_sig||o_obs) && i+1<nv) printf("%12s |\n","");
     }
+    { char b2[40];
+      snprintf(b2,sizeof b2,"%ld",last_n); mac_set(&c->ip->rret,"r(N)",b2);
+      if(sv_is_miss(last_rho)) snprintf(b2,sizeof b2,"."); else snprintf(b2,sizeof b2,"%.17g",last_rho);
+      mac_set(&c->ip->rret,"r(rho)",b2); }
+    free(rr); free(pp); free(nn); free(use);
     free(vs); tsop_drop_temps(c->f,n_temps);
+    return 0;
+}
+
+/* type FILE: print a text file */
+static int do_type(Cmd *c){
+    char fn[1024]; snprintf(fn, sizeof fn, "%s", c->args);
+    char *cm = NULL; int inq = 0;
+    for(char *q = fn; *q; q++){ if(*q == '"') inq = !inq; else if(*q == ',' && !inq){ cm = q; break; } }
+    if(cm) *cm = 0;
+    { char *e = fn + strlen(fn); while(e > fn && (e[-1] == ' ' || e[-1] == '\t')) *--e = 0; }
+    char *st = fn; while(*st == ' ') st++;
+    { size_t L = strlen(st); if(L >= 2 && st[0] == '"' && st[L-1] == '"'){ st[L-1] = 0; st++; } }
+    if(!*st){ tea_err("type: a file name is needed\n"); return 198; }
+    FILE *fp = fopen(st, "r");
+    if(!fp){ tea_err("type: file %s not found\n", st); return 601; }
+    char buf[4096]; size_t k;
+    while((k = fread(buf, 1, sizeof buf, fp)) > 0) fwrite(buf, 1, k, stdout);
+    fclose(fp);
     return 0;
 }
 
@@ -6244,7 +6678,7 @@ static int do_help(Cmd *c){
          "use save sysuse import export clear preserve restore frame compress"},
         {"create",     "Create & modify variables",
          "generate replace egen drop keep rename order aorder recode encode "
-         "decode destring tostring label format"},
+         "decode destring tostring label format ipolate"},
         {"explore",    "Explore & summarize",
          "describe list summarize tabstat tabulate tab1 codebook count correlate "
 #ifndef TEA_DECAF
@@ -6260,7 +6694,7 @@ static int do_help(Cmd *c){
         {"estimation", "Regression & ML estimators",
          "regress ivregress logit probit poisson areg"},
         {"panel",      "Panel data",
-         "xtset xtdescribe xtreg xtivreg xtabond hausman"},
+         "xtset xtdescribe xtsum xtreg xtivreg xtabond hausman"},
         {"timeseries", "Time series",
          "tsset arima newey dfuller pperron tsfilter var vargranger irf "
          "lpirf vecrank"},
@@ -6270,11 +6704,11 @@ static int do_help(Cmd *c){
          "predict margins test testparm lincom estimates est estout outreg2"},
 #else
         {"declare",    "Panel & time declarations",
-         "xtset xtdescribe tsset"},
+         "xtset xtdescribe xtsum tsset"},
 #endif
         {"files",      "Session, files & programming",
          "help pwd cd mkdir dir ls rmdir erase copy do log history version "
-         "exit which ssc file confirm tempfile tempname error status"},
+         "exit which ssc net file type confirm tempfile tempname error status"},
         {NULL,NULL,NULL}
     };
     /* does a space-separated names string contain nm? */
@@ -6573,7 +7007,7 @@ static int preserve_reload(Workspace *ws, Frame *f, int keep_snapshot){
               f->sortvars = malloc((size_t)g_psnap.nsort * sizeof(int));
               memcpy(f->sortvars, g_psnap.sortvars, (size_t)g_psnap.nsort * sizeof(int));
           }
-          f->ts_panel = g_psnap.ts_panel; f->ts_time = g_psnap.ts_time;
+          frame_ts_declare(f, g_psnap.ts_panel, g_psnap.ts_time);
           f->ts_delta = g_psnap.ts_delta;
           snprintf(f->ts_fmt, sizeof f->ts_fmt, "%s", g_psnap.ts_fmt);
       } }
@@ -6732,7 +7166,9 @@ Disp TABLE[]={
     {"graph",do_graph,1,
         "graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots\n"
         "      graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs\n"
-        "      graph dir | graph drop NAME|_all                            registry",1},
+        "      graph dir | graph drop NAME|_all                            registry\n"
+        "      graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);\n"
+        "            any other extension (png, pdf) is written as .svg beside the name asked for, with a note",1},
     {"scatter",do_scatter,1,
         "scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]\n"
         "      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg\n"
@@ -6757,8 +7193,9 @@ Disp TABLE[]={
         "egen newvar = fn(args) [if] [in] [, by(varlist)]   extended generate (mean/total/median/pctile/group/...)\n"
         "      e.g.  egen meanY = mean(y), by(country)"},
     {"list",do_list,1,
-        "list [varlist] [if] [in]                     print observations\n"
-        "      e.g.  list country year gdp if year>2020 in 1/10"},
+        "list [varlist] [if] [in] [, noobs clean noheader]   print observations\n"
+        "      e.g.  list country year gdp if year>2020 in 1/10\n"
+        "            (separator(#), sepby(), abbreviate(#), table, divider: accepted, change nothing)"},
     {"l",do_list,1,NULL},
     {"summarize",do_summarize,1,
         "summarize [varlist] [if] [in] [weight] [, detail]      N/mean/sd/min/max; sets r()\n"
@@ -6770,6 +7207,10 @@ Disp TABLE[]={
         "      stats: mean sd var cv min max range sum count median p1-p99 iqr\n"
         "      e.g.  tabstat gdp pop, stats(mean sd p25 p50 p75) by(region)"},
     {"count",do_count,1,"count [if] [in] [fw=]                        count matching observations"},
+    {"ipolate",do_ipolate,1,
+        "ipolate YVAR XVAR [if] [in], generate(NEW) [epolate]\n"
+        "      linear interpolation of YVAR on XVAR into NEW; epolate also extrapolates;\n"
+        "      by GROUP: ipolate ... interpolates within each group"},
     {"describe",do_describe,1,"describe [varlist]                           show variables, types, formats"},
     {"desc",do_describe,1,NULL},{"des",do_describe,1,NULL},{"d",do_describe,1,NULL},
     {"drop",wrap_drop,1,
@@ -6778,17 +7219,18 @@ Disp TABLE[]={
     {"keep",wrap_keep,1,
         "keep varlist | if exp | in range             complement of drop\n"
         "      e.g.  keep country year gdp"},
-    {"rename",do_rename,1,
+    {"rename",do_rename_ts,1,
         "rename oldname newname                       rename a variable\n"
         "      e.g.  rename _C* C*   (wildcard rename: strip leading underscore)"},
-    {"ren",do_rename,1,NULL},
+    {"ren",do_rename_ts,1,NULL},
     {"order",do_order,1,
         "order varlist                                reorder variables (listed ones go first)\n"
         "      e.g.  order country year"},
     {"aorder",do_aorder,1,"aorder [varlist]                             alphabetize variable order"},
     {"label",do_label,1,
         "label variable v \"text\"                      attach a description to a variable\n"
-        "    label define lblname # \"text\" # \"text\"   define a value-label set\n"
+        "    label define lblname # \"text\" # \"text\" [, add|modify|replace]   define a value-label set\n"
+        "          (a set that exists needs one of the three options)\n"
         "    label values varlist lblname             attach value labels to variables"},
     {"format",do_format,1,
         "format varlist %fmt                          set display format\n"
@@ -6817,11 +7259,14 @@ Disp TABLE[]={
         "xtdescribe                                   summarize panel structure\n"
         "      e.g.  xtdescribe   (requires xtset first; shows n, T, balance)"},
     {"xtdes",do_xtdescribe,1,NULL},
+    {"xtsum",do_xtsum,1,
+        "xtsum [VARLIST] [if] [in]                    overall, between and within summary of panel data"},
 #ifndef TEA_DECAF
     {"xtreg",do_xtreg,1,
-        "xtreg y x1 x2 ... [if] [in], fe [vce(robust|cluster v)]   panel FE OLS\n"
+        "xtreg y x1 x2 ... [if] [in], fe|re|be [vce(robust|cluster v)]   panel regression\n"
         "      e.g.  xtreg growth L.growth pop, fe\n"
-        "            (requires xtset; within estimator; reports R-w/b/o, sigma_u/e, rho)"},
+        "            (requires xtset; fe: within, re: random effects, be: between;\n"
+        "             with none of the three it is re, as in Stata)"},
     {"hausman",do_hausman,1,
         "hausman                                       FE vs RE specification test\n"
         "      e.g.  xtreg y x, fe\n"
@@ -6902,18 +7347,25 @@ Disp TABLE[]={
         "      e.g.  save mydata.tea, replace        — native tea binary"},
 #ifndef TEA_DECAF
     {"outreg2",do_outreg2,1,
-        "outreg2 using FILE [, replace|append ctitle() dec() bdec() se label\n"
-        "      symbol() alpha() addstat(\"Name\", expr, ...) addtext() addnote()]\n"
-        "      regression-table exporter (tab-separated; opens in Excel)",1},
+        "outreg2 using FILE [, replace|append ctitle() dec() bdec() adec() se label\n"
+        "      symbol() alpha() keep() drop() nocons noaster nor2 noobs nonotes\n"
+        "      addstat(\"Name\", expr, ...) addtext() addnote()]\n"
+        "      regression-table exporter (tab-separated; opens in Excel);\n"
+        "      an option not in this list is an error",1},
 #endif /* !TEA_DECAF */
     {"which",do_which,0,
         "which CMD  \u2014 report whether CMD is a built-in tea command"},
+    {"type",do_type,0,
+        "type FILE                                    print a text file",1},
     {"ssc",do_ssc,0,
-        "ssc install PKG  \u2014 accepted and skipped (no package system)"},
+        "ssc install PKG [, replace]  \u2014 accepted and skipped (no package system)",1},
+    {"net",do_ssc,0,
+        "net install PKG [, from() replace]  \u2014 accepted and skipped (no package system)",1},
     {"isid",do_isid,1,
         "isid varlist  \u2014 error 459 unless varlist uniquely identifies obs"},
     {"duplicates",do_duplicates,1,
-        "duplicates report|drop [varlist]"},
+        "duplicates report [varlist] | duplicates drop [varlist, force] |\n"
+        "      duplicates tag [varlist], generate(NEW)     NEW = number of other rows with the same values"},
     {"tempfile",do_tempfile,0,
         "tempfile NAME...  \u2014 set local macros to fresh temp-file paths"},
     {"tempname",do_tempname,0,
@@ -6962,7 +7414,7 @@ Disp TABLE[]={
     {"corr",do_correlate,1,
         "corr ...                                     abbreviation of correlate"},
     {"pwcorr",do_pwcorr,1,
-        "pwcorr varlist  \u2014 pairwise correlation matrix"},
+        "pwcorr varlist [if] [in] [, sig obs star(#) print(#)]  \u2014 pairwise correlation matrix"},
     {"file",do_file,0,
         "file open H using F, write [replace|append] | file write H \"...\" _n | file close H",1},
     {"confirm",do_confirm,0,
@@ -7063,7 +7515,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"generate",Q_ROWS},{"gen",Q_ROWS},{"g",Q_ROWS},{"replace",Q_ROWS},
     {"egen",Q_ROWS},{"list",Q_ROWS},{"l",Q_ROWS},{"drop",Q_ROWS},{"keep",Q_ROWS},
     {"recode",Q_ROWS},{"export",Q_ROWS},
-    {"count",Q_ROWS|Q_FW},
+    {"count",Q_ROWS|Q_FW},{"ipolate",Q_ROWS},
     {"summarize",Q_ROWS|Q_W},{"sum",Q_ROWS|Q_W},{"su",Q_ROWS|Q_W},
     {"tabulate",Q_ROWS|Q_W},{"tab",Q_ROWS|Q_W},{"tab1",Q_ROWS|Q_W},
     {"collapse",Q_ROWS|Q_FW|Q_AW|Q_IW},
@@ -7075,7 +7527,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"order",0},{"aorder",0},{"format",0},{"sort",0},{"gsort",0},
     {"encode",0},{"decode",0},{"destring",0},{"tostring",0},{"codebook",0},
     {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
-    {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",0},
+    {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",Q_ROWS},{"xtsum",Q_ROWS},
     {"reshape",0},{"merge",0},
 #ifndef TEA_DECAF
     /* estimation */
@@ -7098,7 +7550,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
  * gave every group the same number. */
 static int by_honoured(const char *cmd){
     static const char *const ok[] = {"generate","gen","g","replace","egen",
-        "summarize","sum","su","drop","keep",NULL};
+        "summarize","sum","su","drop","keep","ipolate",NULL};
     for(int i = 0; ok[i]; i++) if(!strcmp(ok[i], cmd)) return 1;
     return 0;
 }
@@ -7106,7 +7558,7 @@ static int by_honoured(const char *cmd){
 int tea_by_refused(const char *cmd);
 int tea_by_refused(const char *cmd){
     tea_err("by: %s cannot be run group by group\n"
-            "    (by: works with generate, replace, egen, summarize, drop and keep;\n"
+            "    (by: works with generate, replace, egen, ipolate, summarize, drop and keep;\n"
             "     for one group at a time use  if,  as in  %s ... if group == 1)\n", cmd, cmd);
     return 190;
 }
@@ -7153,11 +7605,67 @@ static void post_est_names(Cmd *c){
 #endif
 }
 
+/* e(sample) follows the rows.  The estimates of this workspace that were
+ * fitted on frame f get their row flags moved the way the rows moved;
+ * when the rows were replaced (from == NULL) the flags are dropped, so
+ * e(sample) is 0 everywhere and predict's own checks speak up.
+ * (Until v1.6.78 the flags stayed where they were: after `sort' or
+ * `drop if', e(sample) was true for whatever rows had moved into the
+ * places of the estimation sample.) */
+#ifndef TEA_DECAF
+#include "estimates.h"
+static void est_rows_one(Estimates *e, Frame *f, const size_t *from, size_t n){
+    if(!e || !e->used || strcmp(e->fitted_frame, f->name)) return;
+    if(!from){ free(e->used); e->used = NULL; e->nobs_at_fit = 0; return; }
+    char *nu = calloc(n ? n : 1, 1);
+    for(size_t i = 0; i < n; i++) if(from[i] < e->nobs_at_fit) nu[i] = e->used[from[i]];
+    free(e->used); e->used = nu; e->nobs_at_fit = n;
+}
+static void est_rows_hook(Frame *f, const size_t *from, size_t n){
+    Workspace *w = g_ws;
+    if(!w || !f) return;
+    Estimates *seen[3] = { w->last_est, w->fe_est, w->re_est };
+    est_rows_one(seen[0], f, from, n);
+    if(seen[1] != seen[0]) est_rows_one(seen[1], f, from, n);
+    if(seen[2] != seen[0] && seen[2] != seen[1]) est_rows_one(seen[2], f, from, n);
+    for(StoredEst *s2 = w->stored_est; s2; s2 = s2->next)
+        if(s2->est != seen[0] && s2->est != seen[1] && s2->est != seen[2]) est_rows_one(s2->est, f, from, n);
+}
+#endif
+static void frame_rows_replaced(Frame *f){
+    if(g_frame_rows_hook) g_frame_rows_hook(f, NULL, 0);
+}
+
+/* The commands that walk the panels, or the time series, row after row.
+ * They need the rows in the order xtset put them in; if a sort or a merge
+ * has changed it since, the data are put back in that order first.
+ * (Until v1.6.78 xtreg after `sort x' took every run of rows with the
+ * same panel value for a panel of its own, and printed the result.) */
+static int needs_ts_order(const char *cmd){
+    static const char *const L[] = {"xtreg","xtivreg","xtabond","xtdescribe","xtdes","xtsum",
+        "arima","newey","dfuller","pperron","var","lpirf","vecrank","tsfilter","ucm","sspace","dfactor",NULL};
+    for(int i = 0; L[i]; i++) if(!strcmp(L[i], cmd)) return 1;
+    return 0;
+}
+
 int run_command(Cmd *c){
     g_ws=c->ws;
+#ifndef TEA_DECAF
+    g_frame_rows_hook = est_rows_hook;
+#endif
     for(Disp *d=TABLE;d->name;d++) if(!strcmp(c->cmd,d->name)){
         if(d->needs_data && c->f->nvar==0 && strcmp(c->cmd,"set")){ }
         { int qrc = qual_guard(c); if(qrc) return qrc; }
+        frame_ts_sync(c->f);
+        if(needs_ts_order(c->cmd) && (c->f->ts_panel >= 0 || c->f->ts_time >= 0) && !frame_ts_sorted(c->f)){
+            int keys[2], nk = 0;
+            if(c->f->ts_panel >= 0) keys[nk++] = c->f->ts_panel;
+            if(c->f->ts_time  >= 0) keys[nk++] = c->f->ts_time;
+            frame_physical_sort(c->f, keys, nk, NULL);
+            if(!c->quiet) printf("(data sorted by %s%s%s, the order %s declared)\n",
+                c->f->xt_panel, c->f->xt_panel[0] && c->f->xt_time[0] ? " " : "", c->f->xt_time,
+                c->f->xt_panel[0] ? "xtset" : "tsset");
+        }
         { extern int g_tea_result_gen; g_tea_result_gen++; }
         cmd_opt_track_begin(c);
         const void *est_before = c->ws->last_est;

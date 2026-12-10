@@ -57,6 +57,13 @@ typedef struct Frame {
     int        ts_time;   /* var index of time var, or -1 */
     int        ts_delta;  /* spacing (usually 1) */
     char       ts_fmt[33];/* time display format implied by tsset */
+    /* What xtset/tsset declared, by name.  ts_panel and ts_time are these
+     * two looked up again before every statement (frame_ts_sync), so the
+     * declaration lasts until its variables are dropped, as in Stata; it
+     * used to be lost whenever any variable was dropped or the sort order
+     * changed. */
+    char       xt_panel[33];
+    char       xt_time[33];
     struct Frame *next;
 } Frame;
 
@@ -109,6 +116,9 @@ void       frame_set_nobs(Frame *f, size_t n);       /* grow/init columns */
 
 /* invalidate sort + panel order (called by destructive commands) */
 void       frame_unsort(Frame *f);
+void       frame_ts_declare(Frame *f, int pv, int tv);  /* xtset/tsset: set or (-1,-1) clear */
+void       frame_ts_sync(Frame *f);                     /* names -> ts_panel, ts_time */
+int        frame_ts_sorted(const Frame *f);             /* rows in panel, time order? */
 void       frame_set_sort(Frame *f, const int *idx, int n);
 
 const char *str_get(Variable *v, size_t i);

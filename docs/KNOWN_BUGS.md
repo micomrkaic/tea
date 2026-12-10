@@ -2,21 +2,51 @@
 
 ## Known limitations
 
-Checked against the binary on 2026-12-10 (v1.6.76): each entry below was
+Checked against the binary on 2026-12-10 (v1.6.79): each entry below was
 tried and still holds.  The entries taken out are listed at the end of
 the section with the release that retired them.
 
-### `.dta` round-trip loses `xtset` state
+### A `.dta` file written by tea does not give Stata its `xtset`
 
-`save mydata.dta` then `use mydata.dta` preserves variable types, formats,
-variable labels, and value labels, but does **not** preserve the `xtset`
-panel/time variable assignment.  Stata writes this as a dataset characteristic
-(`_dta[iis]`, `_dta[tis]`); readstat doesn't expose characteristic writing
-in its public API.  After `use`, `xtreg` stops with "panel variable not
-set" (code 459), and so does a bare `xtset`.
+tea reads the `xtset` or `tsset` of a file Stata saved (the
+characteristics `_dta[_TSpanel]` and `_dta[_TStvar]`), and of a file it
+saved itself (v1.6.79).  It writes the declaration as a note, `tea xtset:
+PANEL TIME`, because notes are the only characteristics ReadStat writes;
+Stata shows the note under `notes` and does not treat it as an `xtset`.
 
-**Workaround**: re-run `xtset country year` after `use`.  This is the standard
-Stata-do-file convention anyway, so most users won't notice.
+**Workaround in Stata**: `xtset PANEL TIME` after `use` of a file tea wrote.
+
+### Stored results keep 10 significant digits
+
+`r()` and `e()` results and `_b[]`, `_se[]` are kept as text written with
+10 significant digits, and a macro set from an expression (`local m =
+r(mean)`) gets 10 as well.  Stata keeps the full double (16 digits in a
+macro).  `generate z = (x - r(mean)) / r(sd)` is therefore right to about
+1e-10 in relative terms, not 1e-16.  `test`, `lincom`, `predict` and
+`margins` work from the estimates themselves and are not affected.
+
+### `estout` family, `matrix`, `hausman, sigmamore`, `input`
+
+Not in tea: `eststo`, `estpost`, `estadd`, `esttab` (tea's own `estimates
+store` and `estout` cover stored models, not `estpost tabstat` summary
+tables), the `matrix` commands, `hausman` with stored names and
+`sigmamore`, `estat`, `input`, and the user-written `xtserial`, `xtcd2`,
+`xtscc`.  Each stops with "unrecognized command" or "option not allowed".
+
+### Large string data: about 40 bytes a cell beyond the text
+
+Every string cell is a separate allocation.  `reshape long` on a wide
+World Bank extract (400,000 rows by 64 years, four string identifier
+columns) makes 25.8 million rows and needs more than 7 GB.
+
+**Workaround**: `keep` the two or three identifier columns needed before
+the `reshape`, or `encode` them.
+
+### Coefficient names of interactions keep the order written
+
+`c.x##i.post` gives coefficients named `c.x#1.post`; Stata names them
+`1.post#c.x`, factor first.  `outreg2` writes and matches the names
+Stata's way (v1.6.79); `_b[]`, `test` and the coefficient table use tea's.
 
 ### Time-series operators inside factor terms
 
@@ -53,6 +83,10 @@ relative terms on the three models compared (block d4 of
 likelihood; the difference is where each optimizer stops.
 
 ### No longer limitations
+
+- *`.dta` round-trip loses `xtset` state.*  `use` restores the
+  declaration of a file saved by Stata or by tea (v1.6.79).  See the
+  entry above for the one direction that is left.
 
 - *ARIMA uses conditional likelihood, no seasonal terms.*  Exact maximum
   likelihood through the state-space engine since v1.6.37, with
@@ -177,12 +211,9 @@ Spot-checked save → use preservation:
 - Numeric values: ✓ (down to floating-point precision)
 - String columns: ✓
 
-**Not preserved** in `.dta`: `xtset` panel/time variable assignment.
-Stata writes this as a dataset characteristic (`_dta[iis]`, `_dta[tis]`);
-readstat doesn't expose characteristic writing in its public API, and
-hand-writing the characteristic block in raw .dta format is a v1.1
-project.  Workaround for v1.0: re-run `xtset country year` after `use`,
-which is also the standard Stata-do-file convention.
+`xtset` in `.dta`: read from files saved by Stata and by tea since
+v1.6.79; a file tea writes carries it as a note that Stata does not read
+as an `xtset` (see "Known limitations").
 
 ### Tier 2 — factor variables: i., c., #, ##, ib<n>. (NEW)
 

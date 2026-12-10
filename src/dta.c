@@ -263,6 +263,105 @@ static int rs_err_to_rc(readstat_error_t e)
     }
 }
 
+/* ---- the xtset declaration kept in a .dta file --------------------------
+ * Stata keeps xtset/tsset in the file's characteristics (_dta[_TSpanel],
+ * _dta[_TStvar]; older files: _dta[iis], _dta[tis]).  ReadStat passes on
+ * only the notes, so this reads the characteristics itself, straight from
+ * the published file layout (formats 113-115 and 117-119).  A file tea
+ * wrote carries the declaration as a note, "tea xtset: PANEL TIME", since
+ * notes are the only characteristics ReadStat writes; that is read here
+ * too.  Returns 1 when a declaration was found.  Any surprise in the file
+ * ends the scan without one: the data were already read by ReadStat. */
+static uint64_t dta_uint(const unsigned char *b, int n, int lsf){
+    uint64_t v = 0;
+    for (int i = 0; i < n; i++) v |= (uint64_t)b[lsf ? i : n - 1 - i] << (8 * i);
+    return v;
+}
+static void dta_take_char(const char *vn, const char *cn, const char *val,
+                          char *pn, char *tn, size_t n){
+    if (strcmp(vn, "_dta")) return;
+    if (!strcmp(cn, "_TSpanel") || (!strcmp(cn, "iis") && !pn[0])) snprintf(pn, n, "%s", val);
+    else if (!strcmp(cn, "_TStvar") || (!strcmp(cn, "tis") && !tn[0])) snprintf(tn, n, "%s", val);
+    else if (!strncmp(cn, "note", 4) && !strncmp(val, "tea xtset:", 10)) {
+        char a[130] = "", b2[130] = "";
+        if (sscanf(val + 10, " %129s %129s", a, b2) >= 1) {
+            snprintf(pn, n, "%s", strcmp(a, ".") ? a : "");
+            snprintf(tn, n, "%s", strcmp(b2, ".") ? b2 : "");
+        }
+    }
+}
+static int dta_scan_xtset(const char *path, char *pn, char *tn, size_t n){
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return 0;
+    unsigned char h[256];
+    size_t got = fread(h, 1, sizeof h, fp);
+    pn[0] = tn[0] = 0;
+    if (got >= 109 && h[0] >= 113 && h[0] <= 115 && (h[1] == 1 || h[1] == 2)) {
+        /* old layout: fixed header, descriptors, then expansion fields */
+        int lsf = h[1] == 2;
+        long nvar = (long)dta_uint(h + 4, 2, lsf);
+        long fmtw = h[0] == 113 ? 12 : 49;
+        long off = 109 + nvar + 33 * nvar + 2 * (nvar + 1) + fmtw * nvar + 33 * nvar + 81 * nvar;
+        if (fseek(fp, off, SEEK_SET) == 0) {
+            for (int guard = 0; guard < 100000; guard++) {
+                unsigned char eh[5];
+                if (fread(eh, 1, 5, fp) != 5) break;
+                uint64_t len = dta_uint(eh + 1, 4, lsf);
+                if (eh[0] == 0 && len == 0) break;
+                if (len > (1u << 26)) break;
+                if (eh[0] == 1 && len >= 67) {
+                    char *buf = malloc((size_t)len + 1);
+                    if (!buf || fread(buf, 1, (size_t)len, fp) != len) { free(buf); break; }
+                    buf[len] = 0; buf[32] = 0; buf[65] = 0;
+                    dta_take_char(buf, buf + 33, buf + 66, pn, tn, n);
+                    free(buf);
+                } else if (fseek(fp, (long)len, SEEK_CUR) != 0) break;
+            }
+        }
+    } else if (got >= 120 && !memcmp(h, "<stata_dta><header><release>", 28)) {
+        int rel = atoi((const char *)h + 28);
+        const char *bo = NULL;
+        for (size_t i = 28; i + 20 < got; i++)
+            if (!memcmp(h + i, "<byteorder>", 11)) { bo = (const char *)h + i + 11; break; }
+        int namew = rel == 117 ? 33 : 129;
+        if (bo && rel >= 117 && rel <= 119) {
+            int lsf = !strncmp(bo, "LSF", 3);
+            /* the map: 14 offsets; the 9th is <characteristics> */
+            unsigned char *big = NULL; size_t cap = 4096;
+            big = malloc(cap);
+            long mapoff = -1;
+            if (big && fseek(fp, 0, SEEK_SET) == 0) {
+                size_t g2 = fread(big, 1, cap, fp);
+                for (size_t i = 0; i + 5 + 14 * 8 <= g2; i++)
+                    if (!memcmp(big + i, "<map>", 5)) { mapoff = (long)i + 5; break; }
+                if (mapoff >= 0) {
+                    uint64_t choff = dta_uint(big + mapoff + 8 * 8, 8, lsf);
+                    unsigned char tag[17];
+                    if (fseek(fp, (long)choff, SEEK_SET) == 0 && fread(tag, 1, 17, fp) == 17
+                        && !memcmp(tag, "<characteristics>", 17)) {
+                        for (int guard = 0; guard < 100000; guard++) {
+                            unsigned char ch[8];
+                            if (fread(ch, 1, 4, fp) != 4 || memcmp(ch, "<ch>", 4)) break;
+                            if (fread(ch, 1, 4, fp) != 4) break;
+                            uint64_t len = dta_uint(ch, 4, lsf);
+                            if (len < (uint64_t)(2 * namew) + 1 || len > (1u << 26)) break;
+                            char *buf = malloc((size_t)len + 1);
+                            if (!buf || fread(buf, 1, (size_t)len, fp) != len) { free(buf); break; }
+                            buf[len] = 0; buf[namew - 1] = 0; buf[2 * namew - 1] = 0;
+                            dta_take_char(buf, buf + namew, buf + 2 * namew, pn, tn, n);
+                            free(buf);
+                            if (fread(ch, 1, 5, fp) != 5 || memcmp(ch, "</ch>", 5)) break;
+                        }
+                    }
+                }
+            }
+            free(big);
+        }
+    }
+    fclose(fp);
+    return pn[0] || tn[0];
+}
+
 int dta_read(Frame *f, Workspace *ws, const char *path, const char **err)
 {
     *err = NULL;
@@ -280,6 +379,14 @@ int dta_read(Frame *f, Workspace *ws, const char *path, const char **err)
         *err = "dta_read: empty path";
         return 198;
     }
+
+    { FILE *probe = fopen(path, "rb");
+      if (!probe) {
+          snprintf(g_err_buf, sizeof g_err_buf, "file %s not found", path);
+          *err = g_err_buf;
+          return 601;
+      }
+      fclose(probe); }
 
     ReadCtx ctx = {0};
     ctx.frame = f;
@@ -320,6 +427,16 @@ int dta_read(Frame *f, Workspace *ws, const char *path, const char **err)
     if (!ctx.sized) {
         frame_set_nobs(f, (size_t)ctx.nobs_total);
     }
+
+    /* the xtset or tsset the file was saved with */
+    { char pn[130] = "", tn[130] = "";
+      if (dta_scan_xtset(path, pn, tn, sizeof pn)) {
+          int pv = pn[0] ? var_find(f, pn) : -1, tv = tn[0] ? var_find(f, tn) : -1;
+          if ((!pn[0] || pv >= 0) && (!tn[0] || tv >= 0) && (pv >= 0 || tv >= 0)) {
+              frame_ts_declare(f, pv, tv);
+              if (tv >= 0) snprintf(f->ts_fmt, sizeof f->ts_fmt, "%s", f->vars[tv].format);
+          }
+      } }
 
     return 0;
 }
@@ -526,6 +643,13 @@ int dta_write(const Frame *f, const Workspace *ws, const char *path,
         version != 0 ? (uint8_t)version : (uint8_t)TEA_DTA_DEFAULT_VERSION);
     if (f->data_label[0]) {
         readstat_writer_set_file_label(w, f->data_label);
+    }
+    /* the xtset declaration, as a note (see dta_scan_xtset) */
+    if (f->xt_panel[0] || f->xt_time[0]) {
+        char note[160];
+        snprintf(note, sizeof note, "tea xtset: %s %s",
+                 f->xt_panel[0] ? f->xt_panel : ".", f->xt_time[0] ? f->xt_time : ".");
+        readstat_add_note(w, note);
     }
 
     ColPlan *cols = calloc((size_t)f->nvar, sizeof *cols);

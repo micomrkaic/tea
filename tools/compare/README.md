@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1090 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1290 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -60,6 +60,15 @@ From an empty working folder (the commands write a few files there):
 | g1-g4 | `tabulate`: one and two variables, `chi2` `lrchi2` `V`, weights, `missing`, `generate()` |
 | h1-h8 | `merge` m:1, 1:m, 1:1, `keep()` `keepusing()` `assert()` `update` `replace`, the uniqueness checks; `reshape` wide and long, a string j, what it refuses |
 | i1-i4 | `var`: stored results, coefficients, lag lists, `dfk`, `small` |
+| j1 | `c()` values |
+| k1-k4 | `import delimited` and `import excel`: which columns are text; `display` with a format of the wrong kind |
+| l1-l3 | a missing value as a condition; strings where numbers are needed; long macros and literals |
+| m1-m10 | `ipolate`; `duplicates tag`, long strings in `isid` and `duplicates`; `label define` options; extended macro functions and stored results inside a line; `xtset` through `sort`, `drop`, `rename`; `xtreg` without `fe`/`re`; `e(sample)` after `sort` and `drop`; `xtsum`; `pwcorr`; the `xtset` of a file Stata saved |
+
+Block m10 needs both programs: Stata saves `m10_from_stata.dta` in the
+working folder and tea, run afterwards, reads it.  tea prints that pin
+only when the file is there, so the first run in an empty folder lists it
+under "only in the reference".
 
 Blocks e to i write three small files, `cmp_firms.dta`, `cmp_holes.dta`
 and `cmp_1935.dta`, in the working folder.
@@ -78,9 +87,10 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1093 of the
-1189 that `compare.do` prints, from nine runs in StataNow 19.5 on
-2026-12-09 and 2026-12-10.  `make compare-test` runs `compare.do` in tea
+`stata19.pins` holds the results confirmed in Stata so far: 1189 of the
+1290 or so that `compare.do` prints, from ten runs in StataNow 19.5 on
+2026-12-09 and 2026-12-10.  Block m (v1.6.79, 92 pins in tea) has not been run
+in Stata yet.  `make compare-test` runs `compare.do` in tea
 and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 
@@ -89,14 +99,9 @@ program writes it; `pins.py` says whether the two logs agree on it.
 (They did on 2026-12-10.  The blank tea puts in front of a one-digit
 day is still to be seen in a run made before the 10th of a month.)
 
-Block k (44 pins, v1.6.76) is not there yet: how `import delimited` and
-`import excel` decide that a column is text, and what they leave in it.
-Some of tea's answers there are guesses until Stata has been asked.
-
-Nor is block l (51 pins, v1.6.77): a missing value as a condition
-(`keep if x`, `. & 1`, `!.`, `cond(., a, b)`), the return code of 34
-expressions that mix strings and numbers (109 in tea for the 30 that
-are mismatches), string duplication, and a macro of 900 words.
+Four pins added after run 10 are not there yet: two on a numeric format
+given to a string in `display` (block k4), and two that replace pins
+which used such a format.
 
 The other two pins not there are a known difference: `regress invest value
 capital dvc` with `dvc = value - capital` (f11.dvc.a, f11.dvc.b) omits

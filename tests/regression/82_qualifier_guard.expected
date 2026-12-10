@@ -32,15 +32,15 @@ invest[_n==1] in row 1 = 317.6, row 2 = .
   20
   20
 line 37: by: count cannot be run group by group
-    (by: works with generate, replace, egen, summarize, drop and keep;
+    (by: works with generate, replace, egen, ipolate, summarize, drop and keep;
      for one group at a time use  if,  as in  count ... if group == 1)
 by: count        rc=190
 line 39: by: list cannot be run group by group
-    (by: works with generate, replace, egen, summarize, drop and keep;
+    (by: works with generate, replace, egen, ipolate, summarize, drop and keep;
      for one group at a time use  if,  as in  list ... if group == 1)
 by: list         rc=190
 line 41: by: display cannot be run group by group
-    (by: works with generate, replace, egen, summarize, drop and keep;
+    (by: works with generate, replace, egen, ipolate, summarize, drop and keep;
      for one group at a time use  if,  as in  display ... if group == 1)
 by: display      rc=190
 line 43: egen: group() defines its own groups and may not be combined with by:

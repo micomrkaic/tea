@@ -5,17 +5,31 @@
  * by ~90% of applied papers.  Supported grammar (the empirically common
  * subset):
  *
- *   outreg2 using FILE [, replace|append ctitle(txt) dec(#) bdec(#) se
- *            label symbol(s1, s2, s3) alpha(a1, a2, a3) excel
+ *   outreg2 using FILE [, replace|append ctitle(txt) dec(#) bdec(#) adec(#)
+ *            se label symbol(s1, s2, s3) alpha(a1, a2, a3) excel
+ *            keep(names) drop(names) nocons noaster nor2 noobs nonotes
  *            addstat("Name", expr, ...) addtext(Key, Val, ...)
- *            addnote(txt) ]
+ *            addnote(txt, ...) ]
  *
  * Each call appends one column (the current estimates) to an in-memory
  * table keyed by FILE and rewrites FILE as a tab-separated table (opens
- * cleanly in Excel; the `excel` flag is accepted as a no-op).  `replace`
+ * in Excel; the `excel` flag is accepted and changes nothing).  `replace`
  * resets the table; `append` (or nothing) adds a column.  Stars use the
- * t distribution with the model's residual df against the alpha() levels.
+ * t distribution with the model's residual df (the normal distribution
+ * for the estimators that report z) against the alpha() levels.
+ *
+ * The layout follows a table written by outreg2 itself: a row of column
+ * numbers, the column titles (a comma in ctitle() starts a new line of
+ * the title), VARIABLES [LABELS], the coefficients with the constant
+ * last, then Observations, R-squared, Number of <panel variable>, the
+ * addtext() rows, the addstat() rows, and the notes.
+ *
+ * An option that is not in the list above is an error.  (Until v1.6.78
+ * anything unknown was accepted and ignored, keep() and drop() among
+ * them, so a table asked for with keep() listed every coefficient; and
+ * a table of more than 256 rows lost the rest without a message.)
  */
+#define _POSIX_C_SOURCE 200809L
 #include "dataset.h"
 #include "estimates.h"
 #include "cmd.h"
@@ -39,50 +53,55 @@ static void tea_err(const char *fmt, ...){
     va_end(ap);
 }
 
-#define ORMAXCOL 64
-#define ORMAXROW 256
-#define ORMAXTXT 32
-
 typedef struct {
-    char name[64];               /* coefficient (canonical xname) */
-} ORRow;
-
-typedef struct {
-    char   ctitle[128];
+    char  *ctitle;               /* NULL: the dependent variable */
     char   depvar[33];
     int    K;
     char (*xnames)[33];
     double *b, *se;
-    int    df_r;
+    char  *omit, *show;          /* K flags each */
+    int    df_r, use_z;
     long   N;
-    double r2;
-    int    nstat; char statname[ORMAXTXT][64]; double statval[ORMAXTXT];
-    int    ntext; char textkey[ORMAXTXT][64];  char textval[ORMAXTXT][128];
+    double r2; int has_r2;
+    long   n_groups; char gvar[33];
+    int    nstat; char **statname; double *statval;
+    int    ntext; char **textkey;  char **textval;
 } ORCol;
 
 typedef struct {
-    char  fname[512];
-    int   ncol;  ORCol col[ORMAXCOL];
-    int   nrow;  ORRow row[ORMAXROW];
-    char  note[512];
-    int   dec, bdec, show_se, use_label;
-    char  sym[3][8];
-    double alev[3];
+    char  *fname;
+    int    ncol;  ORCol *col;
+    int    nrow;  char (*row)[33];
+    int    nnote; char **note;
+    int    dec, bdec, adec, use_label;
+    int    noaster, nor2, noobs, nonotes;
+    char   sym[3][16];
+    double alev[3]; char atxt[3][24];
 } ORTable;
 
 static ORTable *g_tabs = NULL;
 static int g_ntabs = 0, g_captabs = 0;
 
+static void or_free_cols(ORTable *t){
+    for(int c = 0; c < t->ncol; c++){
+        ORCol *C = &t->col[c];
+        free(C->ctitle); free(C->xnames); free(C->b); free(C->se); free(C->omit); free(C->show);
+        for(int i = 0; i < C->nstat; i++) free(C->statname[i]);
+        for(int i = 0; i < C->ntext; i++){ free(C->textkey[i]); free(C->textval[i]); }
+        free(C->statname); free(C->statval); free(C->textkey); free(C->textval);
+    }
+    for(int i = 0; i < t->nnote; i++) free(t->note[i]);
+    free(t->col); free(t->row); free(t->note);
+}
+
 static ORTable *or_get(const char *fname, int replace){
     for(int i = 0; i < g_ntabs; i++)
         if(!strcmp(g_tabs[i].fname, fname)){
             if(replace){
-                for(int c = 0; c < g_tabs[i].ncol; c++){
-                    free(g_tabs[i].col[c].xnames);
-                    free(g_tabs[i].col[c].b); free(g_tabs[i].col[c].se);
-                }
+                char *keep = g_tabs[i].fname;
+                or_free_cols(&g_tabs[i]);
                 memset(&g_tabs[i], 0, sizeof(ORTable));
-                snprintf(g_tabs[i].fname, sizeof g_tabs[i].fname, "%s", fname);
+                g_tabs[i].fname = keep;
             }
             return &g_tabs[i];
         }
@@ -92,174 +111,344 @@ static ORTable *or_get(const char *fname, int replace){
     }
     ORTable *t = &g_tabs[g_ntabs++];
     memset(t, 0, sizeof *t);
-    snprintf(t->fname, sizeof t->fname, "%s", fname);
+    t->fname = strdup(fname);
     return t;
 }
 
-static int or_rowidx(ORTable *t, const char *name){
+static void or_addrow(ORTable *t, const char *name){
     for(int i = 0; i < t->nrow; i++)
-        if(!strcmp(t->row[i].name, name)) return i;
-    if(t->nrow >= ORMAXROW) return -1;
-    snprintf(t->row[t->nrow].name, sizeof t->row[0].name, "%s", name);
-    return t->nrow++;
+        if(!strcmp(t->row[i], name)) return;
+    t->row = realloc(t->row, (size_t)(t->nrow + 1) * 33);
+    snprintf(t->row[t->nrow++], 33, "%s", name);
 }
 
-/* pull a (...) option value out of the raw option string; handles nested
- * parens and quoted commas.  Returns 1 and fills out if present. */
-static int or_opt(const char *opts, const char *key, char *out, size_t sz){
+/* the value of a key(...) option, a fresh string, or NULL when absent;
+ * handles nested parentheses */
+static char *or_opt(const char *opts, const char *key){
     size_t kl = strlen(key);
     const char *p = opts;
     while((p = strstr(p, key)) != NULL){
         if((p == opts || !isalnum((unsigned char)p[-1])) && p[kl] == '('){
-            const char *q = p + kl + 1; int depth = 1; size_t w = 0;
-            while(*q && depth){
-                if(*q == '(') depth++;
-                else if(*q == ')'){ if(--depth == 0) break; }
-                if(w < sz-1) out[w++] = *q;
+            const char *q = p + kl + 1, *st = q; int depth = 1, inq = 0;
+            while(*q){
+                if(*q == '"') inq = !inq;
+                else if(!inq && *q == '(') depth++;
+                else if(!inq && *q == ')'){ if(--depth == 0) break; }
                 q++;
             }
-            out[w] = 0;
-            return 1;
+            size_t L = (size_t)(q - st);
+            char *out = malloc(L + 1); memcpy(out, st, L); out[L] = 0;
+            return out;
         }
         p += kl;
     }
-    return 0;
+    return NULL;
 }
 
 static int or_flag(const char *opts, const char *key){
     size_t kl = strlen(key);
-    const char *p = opts;
-    while((p = strstr(p, key)) != NULL){
-        int lb = (p == opts || !isalnum((unsigned char)p[-1]));
-        int rb = !isalnum((unsigned char)p[kl]) && p[kl] != '(';
-        if(lb && rb) return 1;
-        p += kl;
+    const char *p = opts; int depth = 0, inq = 0;
+    for(; *p; p++){
+        if(*p == '"') inq = !inq;
+        else if(!inq && *p == '(') depth++;
+        else if(!inq && *p == ')') depth--;
+        else if(!inq && depth == 0 && !strncmp(p, key, kl)
+                && (p == opts || !(isalnum((unsigned char)p[-1]) || p[-1] == '_'))
+                && !(isalnum((unsigned char)p[kl]) || p[kl] == '_' || p[kl] == '(')) return 1;
     }
     return 0;
 }
 
-/* split "a, b, c" respecting quotes; strips quotes and blanks */
-static int or_split(const char *s, char items[][128], int max){
-    int n = 0; const char *p = s;
-    while(*p && n < max){
-        while(*p==' ')p++;
-        char buf[128]; size_t w = 0; int inq = 0;
+/* split "a, b, c" at the commas outside quotes; strips quotes and blanks.
+ * Returns the count; *out is an array of fresh strings. */
+static int or_split(const char *s, char ***out){
+    int n = 0, cap = 8; char **it = malloc((size_t)cap * sizeof *it);
+    const char *p = s;
+    while(*p){
+        while(*p == ' ') p++;
+        size_t bc = strlen(p) + 1; char *buf = malloc(bc); size_t w = 0; int inq = 0;
         while(*p && (inq || *p != ',')){
-            if(*p=='"'){ inq = !inq; p++; continue; }
-            if(w < sizeof buf - 1) buf[w++] = *p;
-            p++;
+            if(*p == '"'){ inq = !inq; p++; continue; }
+            buf[w++] = *p++;
         }
-        while(w && buf[w-1]==' ') w--;
+        while(w && buf[w-1] == ' ') w--;
         buf[w] = 0;
-        snprintf(items[n++], 128, "%s", buf);
+        if(n == cap){ cap *= 2; it = realloc(it, (size_t)cap * sizeof *it); }
+        it[n++] = buf;
         if(*p == ',') p++;
     }
+    *out = it;
     return n;
 }
+static void or_split_free(char **it, int n){ for(int i = 0; i < n; i++) free(it[i]); free(it); }
 
-static void or_stars(char *dst, size_t sz, double b, double se, int df,
-                     double a1, double a2, double a3,
-                     const char *s1, const char *s2, const char *s3){
-    dst[0] = 0;
-    if(se <= 0 || df <= 0) return;
-    double t = fabs(b / se);
-    double p = 2.0 * gsl_cdf_tdist_Q(t, (double)df);
-    if(p < a1)      snprintf(dst, sz, "%s", s1);
-    else if(p < a2) snprintf(dst, sz, "%s", s2);
-    else if(p < a3) snprintf(dst, sz, "%s", s3);
+/* Every option outreg2 was given must be one tea acts on. */
+static int or_check_options(const char *opts){
+    static const char *const ok[] = {"replace","append","ctitle","dec","bdec","adec","se","label",
+        "symbol","alpha","excel","keep","drop","nocons","noaster","nor2","noobs","nonotes",
+        "addstat","addtext","addnote","noout",NULL};
+    const char *p = opts;
+    while(*p){
+        while(*p == ' ' || *p == ',') p++;
+        if(!*p) break;
+        char nm[48]; size_t w = 0;
+        while(*p && (isalnum((unsigned char)*p) || *p == '_')){ if(w < sizeof nm - 1) nm[w++] = *p; p++; }
+        nm[w] = 0;
+        if(!w){ tea_err("option not understood near: %.30s\n", p); return 198; }
+        int found = 0;
+        for(int i = 0; ok[i]; i++) if(!strcmp(ok[i], nm)) found = 1;
+        if(!found){
+            tea_err("option %s is not one tea's outreg2 has\n"
+                    "    (it has: replace append ctitle() dec() bdec() adec() se label symbol() alpha() excel\n"
+                    "     keep() drop() nocons noaster nor2 noobs nonotes addstat() addtext() addnote())\n", nm);
+            return 198;
+        }
+        if(*p == '('){
+            int depth = 0, inq = 0;
+            for(; *p; p++){
+                if(*p == '"') inq = !inq;
+                else if(!inq && *p == '(') depth++;
+                else if(!inq && *p == ')'){ if(--depth == 0){ p++; break; } }
+            }
+        }
+    }
+    return 0;
 }
 
-static const char *or_label_for(Frame *f, const char *xname, int use_label){
-    if(use_label && f){
-        int vi = var_find(f, xname);
-        if(vi >= 0 && f->vars[vi].vlabel[0]) return f->vars[vi].vlabel;
+static void or_stars(char *dst, size_t sz, double b, double se, int df, int use_z,
+                     const ORTable *t){
+    dst[0] = 0;
+    if(t->noaster || !(se > 0)) return;
+    double tt = fabs(b / se), p;
+    if(use_z) p = 2.0 * gsl_cdf_ugaussian_Q(tt);
+    else { if(df <= 0) return; p = 2.0 * gsl_cdf_tdist_Q(tt, (double)df); }
+    if(p < t->alev[0])      snprintf(dst, sz, "%s", t->sym[0]);
+    else if(p < t->alev[1]) snprintf(dst, sz, "%s", t->sym[1]);
+    else if(p < t->alev[2]) snprintf(dst, sz, "%s", t->sym[2]);
+}
+
+/* An interaction is named with its factor parts first and its continuous
+ * (c.) parts after them, as Stata names it: 1.post#c.x, whichever way the
+ * model was written.  tea's own name keeps the order of the model
+ * (c.x#1.post), so names are put in this order for the table and for
+ * keep() and drop(). */
+static void or_canon(const char *name, char *out, size_t n){
+    if(!strchr(name, '#')){ snprintf(out, n, "%s", name); return; }
+    char buf[256]; snprintf(buf, sizeof buf, "%s", name);
+    char *parts[32]; int np = 0;
+    { char *sv = NULL;
+      for(char *q = strtok_r(buf, "#", &sv); q && np < 32; q = strtok_r(NULL, "#", &sv)) parts[np++] = q; }
+    size_t w = 0; out[0] = 0;
+    for(int pass = 0; pass < 2; pass++)
+        for(int i = 0; i < np; i++){
+            int is_c = !strncmp(parts[i], "c.", 2);
+            if(is_c != pass) continue;
+            int k = snprintf(out + w, w < n ? n - w : 0, "%s%s", w ? "#" : "", parts[i]);
+            if(k > 0) w += (size_t)k;
+            if(w >= n){ out[n-1] = 0; return; }
+        }
+}
+
+/* does a keep()/drop() word name this coefficient?  The name itself, a
+ * name with * or ?, or i.var for every level of var. */
+static int or_glob(const char *pat, const char *s){
+    if(!*pat) return !*s;
+    if(*pat == '*') return or_glob(pat + 1, s) || (*s && or_glob(pat, s + 1));
+    if(*s && (*pat == '?' || *pat == *s)) return or_glob(pat + 1, s + 1);
+    return 0;
+}
+static int or_word_matches(const char *w0, const char *xname){
+    char w[256]; or_canon(w0, w, sizeof w);
+    if(!strcmp(w, xname) || or_glob(w, xname)) return 1;
+    if(!strncmp(w, "i.", 2) && !strchr(xname, '#')){
+        const char *dot = strchr(xname, '.');
+        if(dot && !strcmp(dot + 1, w + 2) && isdigit((unsigned char)xname[0])) return 1;
     }
-    if(!strcmp(xname, "_cons")) return "Constant";
-    return xname;
+    return 0;
+}
+
+/* the LABELS cell: the variable label; "var = level" for a level of a
+ * factor variable; nothing for an interaction */
+static void or_label_for(Frame *f, const char *xname, char *out, size_t n){
+    out[0] = 0;
+    if(!strcmp(xname, "_cons")){ snprintf(out, n, "Constant"); return; }
+    if(strchr(xname, '#')) return;
+    const char *dot = strchr(xname, '.');
+    if(dot && isdigit((unsigned char)xname[0])){
+        snprintf(out, n, "%s = %ld", dot + 1, strtol(xname, NULL, 10));
+        return;
+    }
+    if(f){
+        int vi = var_find(f, xname);
+        if(vi >= 0 && f->vars[vi].vlabel[0]){ snprintf(out, n, "%s", f->vars[vi].vlabel); return; }
+    }
+    snprintf(out, n, "%s", xname);
+}
+
+/* 1234567 -> 1,234,567 */
+static void or_commas(char *out, size_t n, long v){
+    char raw[32]; snprintf(raw, sizeof raw, "%ld", v < 0 ? -v : v);
+    size_t L = strlen(raw), w = 0;
+    if(v < 0 && w < n - 1) out[w++] = '-';
+    for(size_t i = 0; i < L && w < n - 2; i++){
+        out[w++] = raw[i];
+        if((L - 1 - i) % 3 == 0 && i != L - 1) out[w++] = ',';
+    }
+    out[w] = 0;
+}
+
+/* an addstat() number: adec() decimals when given; otherwise a whole
+ * number as it is and anything else to three significant digits */
+static void or_statfmt(char *out, size_t n, double v, int adec){
+    if(adec >= 0){ snprintf(out, n, "%.*f", adec, v); return; }
+    if(v == floor(v) && fabs(v) < 1e15){ snprintf(out, n, "%.0f", v); return; }
+    double a = fabs(v); int d = 3 - 1 - (int)floor(log10(a));
+    if(d < 0) d = 0;
+    if(d > 15) d = 15;
+    snprintf(out, n, "%.*f", d, v);
+}
+
+static void or_blank_row(FILE *o, int cells){
+    for(int i = 1; i < cells; i++) fputc('\t', o);
+    fputc('\n', o);
+}
+static void or_text_row(FILE *o, const char *txt, int cells){
+    fputs(txt, o);
+    or_blank_row(o, cells);
 }
 
 static void or_render(ORTable *t, Frame *f){
     FILE *o = fopen(t->fname, "w");
     if(!o){ tea_err("cannot write %s\n", t->fname); return; }
-    fprintf(o, "%s", t->use_label ? "VARIABLES" : "VARIABLES");
-    for(int c = 0; c < t->ncol; c++)
-        fprintf(o, "\t(%d) %s", c+1,
-                t->col[c].ctitle[0] ? t->col[c].ctitle : t->col[c].depvar);
-    fprintf(o, "\n");
-    char stars[8];
-    for(int r = 0; r < t->nrow; r++){
-        fprintf(o, "%s", or_label_for(f, t->row[r].name, t->use_label));
+    int lead = t->use_label ? 2 : 1;          /* cells before the columns */
+    int cells = lead + t->ncol;
+    /* (1) (2) ... */
+    for(int i = 0; i < lead; i++) fputc('\t', o);
+    for(int c = 0; c < t->ncol; c++) fprintf(o, "%s(%d)", c ? "\t" : "", c + 1);
+    fputc('\n', o);
+    /* the titles: a comma starts a new line; the last line of each sits
+     * on the VARIABLES row */
+    char ***pieces = malloc((size_t)t->ncol * sizeof *pieces);
+    int *np = malloc((size_t)t->ncol * sizeof *np), H = 1;
+    for(int c = 0; c < t->ncol; c++){
+        np[c] = or_split(t->col[c].ctitle ? t->col[c].ctitle : t->col[c].depvar, &pieces[c]);
+        if(np[c] > H) H = np[c];
+    }
+    for(int h = 0; h < H; h++){
+        if(h == H - 1) fputs(t->use_label ? "VARIABLES\tLABELS" : "VARIABLES", o);
+        else for(int i = 1; i < lead; i++) fputc('\t', o);
         for(int c = 0; c < t->ncol; c++){
+            int k = h - (H - np[c]);
+            fprintf(o, "\t%s", k >= 0 && k < np[c] ? pieces[c][k] : "");
+        }
+        fputc('\n', o);
+    }
+    for(int c = 0; c < t->ncol; c++) or_split_free(pieces[c], np[c]);
+    free(pieces); free(np);
+    or_blank_row(o, cells);
+    /* the coefficients, the constant last */
+    char stars[16], lab[128];
+    for(int pass = 0; pass < 2; pass++)
+    for(int r = 0; r < t->nrow; r++){
+        int is_cons = !strcmp(t->row[r], "_cons");
+        if(is_cons != pass) continue;
+        int any = 0;
+        for(int c = 0; c < t->ncol && !any; c++){
             ORCol *C = &t->col[c];
-            int k = -1;
-            for(int j = 0; j < C->K; j++)
-                if(!strcmp(C->xnames[j], t->row[r].name)){ k = j; break; }
-            if(k < 0){ fprintf(o, "\t"); continue; }
-            or_stars(stars, sizeof stars, C->b[k], C->se[k], C->df_r,
-                     t->alev[0], t->alev[1], t->alev[2],
-                     t->sym[0], t->sym[1], t->sym[2]);
+            for(int j = 0; j < C->K; j++) if(C->show[j] && !strcmp(C->xnames[j], t->row[r])){ any = 1; break; }
+        }
+        if(!any) continue;
+        fputs(is_cons ? "Constant" : t->row[r], o);
+        if(t->use_label){ or_label_for(f, t->row[r], lab, sizeof lab); fprintf(o, "\t%s", lab); }
+        for(int c = 0; c < t->ncol; c++){
+            ORCol *C = &t->col[c]; int k = -1;
+            for(int j = 0; j < C->K; j++) if(C->show[j] && !strcmp(C->xnames[j], t->row[r])){ k = j; break; }
+            if(k < 0){ fputc('\t', o); continue; }
+            if(C->omit[k]){ fputs("\t-", o); continue; }
+            or_stars(stars, sizeof stars, C->b[k], C->se[k], C->df_r, C->use_z, t);
             fprintf(o, "\t%.*f%s", t->bdec, C->b[k], stars);
         }
-        fprintf(o, "\n");
-        if(t->show_se){
-            fprintf(o, "%s", "");
-            for(int c = 0; c < t->ncol; c++){
-                ORCol *C = &t->col[c];
-                int k = -1;
-                for(int j = 0; j < C->K; j++)
-                    if(!strcmp(C->xnames[j], t->row[r].name)){ k = j; break; }
-                if(k < 0) fprintf(o, "\t");
-                else fprintf(o, "\t(%.*f)", t->dec, C->se[k]);
+        fputc('\n', o);
+        for(int i = 1; i < lead; i++) fputc('\t', o);
+        for(int c = 0; c < t->ncol; c++){
+            ORCol *C = &t->col[c]; int k = -1;
+            for(int j = 0; j < C->K; j++) if(C->show[j] && !strcmp(C->xnames[j], t->row[r])){ k = j; break; }
+            if(k < 0 || C->omit[k]) fputc('\t', o);
+            else fprintf(o, "\t(%.*f)", t->dec, C->se[k]);
+        }
+        fputc('\n', o);
+    }
+    or_blank_row(o, cells);
+    if(!t->noobs){
+        fputs("Observations", o);
+        for(int i = 1; i < lead; i++) fputc('\t', o);
+        for(int c = 0; c < t->ncol; c++){ char b[40]; or_commas(b, sizeof b, t->col[c].N); fprintf(o, "\t%s", b); }
+        fputc('\n', o);
+    }
+    { int any = 0; for(int c = 0; c < t->ncol; c++) if(t->col[c].has_r2) any = 1;
+      if(any && !t->nor2){
+          fputs("R-squared", o);
+          for(int i = 1; i < lead; i++) fputc('\t', o);
+          for(int c = 0; c < t->ncol; c++){
+              if(t->col[c].has_r2) fprintf(o, "\t%.*f", t->dec, t->col[c].r2); else fputc('\t', o); }
+          fputc('\n', o);
+      } }
+    { const char *gv = NULL; for(int c = 0; c < t->ncol; c++) if(t->col[c].n_groups > 0 && !gv) gv = t->col[c].gvar;
+      if(gv){
+          fprintf(o, "Number of %s", gv[0] ? gv : "groups");
+          for(int i = 1; i < lead; i++) fputc('\t', o);
+          for(int c = 0; c < t->ncol; c++){
+              if(t->col[c].n_groups > 0){ char b[40]; or_commas(b, sizeof b, t->col[c].n_groups); fprintf(o, "\t%s", b); }
+              else fputc('\t', o); }
+          fputc('\n', o);
+      } }
+    /* addtext rows, then addstat rows: the union over the columns, in
+     * the order first seen */
+    for(int kind = 0; kind < 2; kind++){
+        char **seen = NULL; int nseen = 0;
+        for(int c = 0; c < t->ncol; c++){
+            ORCol *C = &t->col[c]; int cnt = kind ? C->nstat : C->ntext;
+            for(int s2 = 0; s2 < cnt; s2++){
+                const char *key = kind ? C->statname[s2] : C->textkey[s2]; int dup = 0;
+                for(int m = 0; m < nseen; m++) if(!strcmp(seen[m], key)) dup = 1;
+                if(!dup){ seen = realloc(seen, (size_t)(nseen + 1) * sizeof *seen); seen[nseen++] = (char*)key; }
             }
-            fprintf(o, "\n");
+        }
+        for(int m = 0; m < nseen; m++){
+            fputs(seen[m], o);
+            for(int i = 1; i < lead; i++) fputc('\t', o);
+            for(int c = 0; c < t->ncol; c++){
+                ORCol *C = &t->col[c]; int cnt = kind ? C->nstat : C->ntext, hit = -1;
+                for(int s2 = 0; s2 < cnt; s2++) if(!strcmp(kind ? C->statname[s2] : C->textkey[s2], seen[m])) hit = s2;
+                if(hit < 0) fputc('\t', o);
+                else if(!kind) fprintf(o, "\t%s", C->textval[hit]);
+                else if(sv_is_miss(C->statval[hit])) fputs("\t.", o);
+                else { char b[64]; or_statfmt(b, sizeof b, C->statval[hit], t->adec); fprintf(o, "\t%s", b); }
+            }
+            fputc('\n', o);
+        }
+        free(seen);
+    }
+    if(!t->nonotes){
+        or_text_row(o, "Standard errors in parentheses", cells);
+        if(!t->noaster){
+            char leg[160];
+            snprintf(leg, sizeof leg, "%s p<%s, %s p<%s, %s p<%s",
+                     t->sym[0], t->atxt[0], t->sym[1], t->atxt[1], t->sym[2], t->atxt[2]);
+            or_text_row(o, leg, cells);
         }
     }
-    fprintf(o, "Observations");
-    for(int c = 0; c < t->ncol; c++) fprintf(o, "\t%ld", t->col[c].N);
-    fprintf(o, "\n");
-    /* addstat rows: union across columns in first-seen order */
-    char seen[ORMAXTXT][64]; int nseen = 0;
-    for(int c = 0; c < t->ncol; c++)
-        for(int s = 0; s < t->col[c].nstat; s++){
-            int dup = 0;
-            for(int m = 0; m < nseen; m++)
-                if(!strcmp(seen[m], t->col[c].statname[s])) dup = 1;
-            if(!dup && nseen < ORMAXTXT)
-                snprintf(seen[nseen++], 64, "%s", t->col[c].statname[s]);
-        }
-    for(int m = 0; m < nseen; m++){
-        fprintf(o, "%s", seen[m]);
-        for(int c = 0; c < t->ncol; c++){
-            double v = SV_MISS; ORCol *C = &t->col[c];
-            for(int s = 0; s < C->nstat; s++)
-                if(!strcmp(C->statname[s], seen[m])) v = C->statval[s];
-            if(sv_is_miss(v)) fprintf(o, "\t");
-            else fprintf(o, "\t%.*f", t->dec, v);
-        }
-        fprintf(o, "\n");
-    }
-    /* addtext rows, same union scheme */
-    nseen = 0;
-    for(int c = 0; c < t->ncol; c++)
-        for(int s = 0; s < t->col[c].ntext; s++){
-            int dup = 0;
-            for(int m = 0; m < nseen; m++)
-                if(!strcmp(seen[m], t->col[c].textkey[s])) dup = 1;
-            if(!dup && nseen < ORMAXTXT)
-                snprintf(seen[nseen++], 64, "%s", t->col[c].textkey[s]);
-        }
-    for(int m = 0; m < nseen; m++){
-        fprintf(o, "%s", seen[m]);
-        for(int c = 0; c < t->ncol; c++){
-            const char *v = ""; ORCol *C = &t->col[c];
-            for(int s = 0; s < C->ntext; s++)
-                if(!strcmp(C->textkey[s], seen[m])) v = C->textval[s];
-            fprintf(o, "\t%s", v);
-        }
-        fprintf(o, "\n");
-    }
-    if(t->note[0]) fprintf(o, "%s\n", t->note);
+    for(int i = 0; i < t->nnote; i++) or_text_row(o, t->note[i], cells);
     fclose(o);
+}
+
+/* take back the column being added (an option of it was wrong) */
+static void or_drop_last(ORTable *t){
+    ORCol *C = &t->col[--t->ncol];
+    free(C->ctitle); free(C->xnames); free(C->b); free(C->se); free(C->omit); free(C->show);
+    for(int i = 0; i < C->nstat; i++) free(C->statname[i]);
+    for(int i = 0; i < C->ntext; i++){ free(C->textkey[i]); free(C->textval[i]); }
+    free(C->statname); free(C->statval); free(C->textkey); free(C->textval);
 }
 
 int do_outreg2(Cmd *c);
@@ -268,7 +457,7 @@ int do_outreg2(Cmd *c){
     if(!E){ tea_err("no estimation results\n"); return 301; }
 
     /* `using FILE` from the varlist part */
-    char fname[512] = "";
+    char fname[1024] = "";
     { const char *u = strstr(c->varlist, "using");
       if(!u){ tea_err("using FILE required\n"); return 198; }
       u += 5; while(*u==' ')u++;
@@ -279,75 +468,150 @@ int do_outreg2(Cmd *c){
     if(!fname[0]){ tea_err("using FILE required\n"); return 198; }
 
     const char *opts = c->options;
+    { int orc = or_check_options(opts); if(orc) return orc; }
+
+    /* keep() and drop(): which coefficients of this column are shown */
+    char *keepv = or_opt(opts, "keep"), *dropv = or_opt(opts, "drop");
+    if(keepv && dropv){ tea_err("keep() and drop() may not be combined\n"); free(keepv); free(dropv); return 198; }
+    char (*xn)[33] = malloc((size_t)(E->K > 0 ? E->K : 1) * 33);
+    for(int k = 0; k < E->K; k++) or_canon(E->xnames[k], xn[k], 33);
+    char *show = malloc((size_t)(E->K > 0 ? E->K : 1));
+    for(int k = 0; k < E->K; k++) show[k] = keepv ? 0 : 1;
+    if(keepv || dropv){
+        char *list = strdup(keepv ? keepv : dropv);
+        char *svw = NULL;
+        for(char *w = strtok_r(list, " \t", &svw); w; w = strtok_r(NULL, " \t", &svw)){
+            int hit = 0;
+            for(int k = 0; k < E->K; k++)
+                if(or_word_matches(w, xn[k])){ show[k] = keepv ? 1 : 0; hit = 1; }
+            if(!hit){
+                /* a variable of the data that is not in this model is
+                 * fine; anything else is a misspelling */
+                const char *base = w; const char *dot = strrchr(w, '.');
+                if(dot && !strchr(w, '#')) base = dot + 1;
+                int known = !strchr(w, '*') && !strchr(w, '?');
+                if(known && strchr(w, '#')){
+                    /* every part of an interaction must be a variable */
+                    char tmp[256]; snprintf(tmp, sizeof tmp, "%s", w);
+                    for(char *q = tmp; q && *q; ){
+                        char *nx = strchr(q, '#'); if(nx) *nx++ = 0;
+                        const char *d2 = strrchr(q, '.'); const char *b2 = d2 ? d2 + 1 : q;
+                        if(var_find_abbrev(c->f, b2) < 0) known = 0;
+                        q = nx;
+                    }
+                } else if(known && var_find_abbrev(c->f, base) < 0) known = 0;
+                if(!known){
+                    tea_err("%s(): %s is neither a coefficient of this model nor a variable\n",
+                            keepv ? "keep" : "drop", w);
+                    free(list); free(keepv); free(dropv); free(show); free(xn); return 111;
+                }
+            }
+        }
+        free(list);
+        if(keepv) for(int k = 0; k < E->K; k++) if(!strcmp(xn[k], "_cons")) show[k] = 1;
+    }
+    free(keepv); free(dropv);
+    if(or_flag(opts, "nocons")) for(int k = 0; k < E->K; k++) if(!strcmp(xn[k], "_cons")) show[k] = 0;
+
     int replace = or_flag(opts, "replace");
     ORTable *t = or_get(fname, replace);
-    if(t->ncol >= ORMAXCOL){ tea_err("too many columns\n"); return 198; }
 
-    /* table-level presentation options (last call wins, matching outreg2) */
-    char v[512];
-    t->dec  = or_opt(opts,"dec",v,sizeof v)  ? atoi(v) : 3;
-    t->bdec = or_opt(opts,"bdec",v,sizeof v) ? atoi(v) : t->dec;
-    t->show_se  = or_flag(opts,"se") ? 1 : t->show_se;
-    t->use_label = or_flag(opts,"label") ? 1 : t->use_label;
-    snprintf(t->sym[0],8,"***"); snprintf(t->sym[1],8,"**"); snprintf(t->sym[2],8,"*");
-    if(or_opt(opts,"symbol",v,sizeof v)){
-        char it[3][128]; int n = or_split(v,it,3);
-        for(int i=0;i<n;i++) snprintf(t->sym[i],8,"%s",it[i]);
+    /* table-level presentation options (the last call wins) */
+    char *v;
+    t->dec = 3;
+    if((v = or_opt(opts, "dec")))  { t->dec = atoi(v); free(v); }
+    t->bdec = t->dec;
+    if((v = or_opt(opts, "bdec"))) { t->bdec = atoi(v); free(v); }
+    t->adec = -1;
+    if((v = or_opt(opts, "adec"))) { t->adec = atoi(v); free(v); }
+    if(or_flag(opts, "label")) t->use_label = 1;
+    t->noaster = or_flag(opts, "noaster"); t->nor2 = or_flag(opts, "nor2");
+    t->noobs = or_flag(opts, "noobs");     t->nonotes = or_flag(opts, "nonotes");
+    snprintf(t->sym[0],16,"***"); snprintf(t->sym[1],16,"**"); snprintf(t->sym[2],16,"*");
+    if((v = or_opt(opts, "symbol"))){
+        char **it; int n = or_split(v, &it);
+        for(int i = 0; i < n && i < 3; i++) snprintf(t->sym[i], 16, "%s", it[i]);
+        or_split_free(it, n); free(v);
     }
     t->alev[0]=0.01; t->alev[1]=0.05; t->alev[2]=0.10;
-    if(or_opt(opts,"alpha",v,sizeof v)){
-        char it[3][128]; int n = or_split(v,it,3);
-        for(int i=0;i<n;i++) t->alev[i]=atof(it[i]);
+    snprintf(t->atxt[0],24,"0.01"); snprintf(t->atxt[1],24,"0.05"); snprintf(t->atxt[2],24,"0.1");
+    if((v = or_opt(opts, "alpha"))){
+        char **it; int n = or_split(v, &it);
+        for(int i = 0; i < n && i < 3; i++){ t->alev[i] = atof(it[i]); snprintf(t->atxt[i], 24, "%s", it[i]); }
+        or_split_free(it, n); free(v);
     }
-    if(or_opt(opts,"addnote",v,sizeof v)){
-        char it[1][128]; or_split(v,it,1);
-        snprintf(t->note,sizeof t->note,"%s",it[0]);
+    if((v = or_opt(opts, "addnote"))){
+        for(int i = 0; i < t->nnote; i++) free(t->note[i]);
+        free(t->note);
+        t->nnote = or_split(v, &t->note);
+        free(v);
     }
 
     /* the new column, from the current estimates */
+    t->col = realloc(t->col, (size_t)(t->ncol + 1) * sizeof(ORCol));
     ORCol *C = &t->col[t->ncol++];
     memset(C, 0, sizeof *C);
-    if(or_opt(opts,"ctitle",v,sizeof v)){
-        char it[1][128]; or_split(v,it,1);
-        snprintf(C->ctitle,sizeof C->ctitle,"%s",it[0]);
+    if((v = or_opt(opts, "ctitle"))){
+        /* the text between the quotes, commas kept: they break the title */
+        size_t L = strlen(v); char *q = v;
+        while(*q == ' ') q++;
+        if(L >= 2 && *q == '"' && v[L-1] == '"'){ v[L-1] = 0; q++; }
+        C->ctitle = strdup(q); free(v);
     }
     snprintf(C->depvar,33,"%s",E->depvar);
-    C->K = E->K; C->df_r = E->df_r; C->N = E->N; C->r2 = E->r2;
-    C->xnames = malloc((size_t)E->K * 33);
-    C->b  = malloc((size_t)E->K * sizeof(double));
-    C->se = malloc((size_t)E->K * sizeof(double));
+    C->K = E->K; C->df_r = E->df_r; C->N = E->N; C->use_z = E->use_z;
+    /* R-squared: the model's own (within, for xtreg fe); none for the
+     * estimators that have none */
+    C->r2 = E->r2; C->has_r2 = isfinite(E->r2) && !sv_is_miss(E->r2) && E->r2 > 0 && !E->use_z;
+    C->n_groups = E->n_groups;
+    if(E->n_groups > 0 && c->f) snprintf(C->gvar, sizeof C->gvar, "%s", c->f->xt_panel);
+    C->xnames = xn;
+    C->b  = malloc((size_t)(E->K > 0 ? E->K : 1) * sizeof(double));
+    C->se = malloc((size_t)(E->K > 0 ? E->K : 1) * sizeof(double));
+    C->omit = calloc((size_t)(E->K > 0 ? E->K : 1), 1);
+    C->show = show;
     for(int k = 0; k < E->K; k++){
-        memcpy(C->xnames[k], E->xnames[k], 33);
         C->b[k]  = E->b[k];
         C->se[k] = sqrt(E->V[k*E->K + k]);
-        or_rowidx(t, E->xnames[k]);      /* register row order */
+        C->omit[k] = E->omitted ? (char)E->omitted[k] : 0;
+        if(show[k]) or_addrow(t, xn[k]);             /* register row order */
     }
 
-    /* addstat("Name", expr, ...) — values are expressions (e() works) */
-    if(or_opt(opts,"addstat",v,sizeof v)){
-        char it[2*ORMAXTXT][128]; int n = or_split(v,it,2*ORMAXTXT);
-        for(int i = 0; i + 1 < n && C->nstat < ORMAXTXT; i += 2){
+    /* addstat("Name", expr, ...): the values are expressions (e() works) */
+    if((v = or_opt(opts, "addstat"))){
+        char **it; int n = or_split(v, &it);
+        if(n % 2){ tea_err("addstat() needs a name and a value for each statistic\n");
+                   or_split_free(it, n); free(v); or_drop_last(t); return 198; }
+        C->statname = malloc((size_t)(n/2 + 1) * sizeof(char*));
+        C->statval  = malloc((size_t)(n/2 + 1) * sizeof(double));
+        for(int i = 0; i + 1 < n; i += 2){
             const char *pe; Node *a = expr_parse(it[i+1], c->f, &pe);
             double val = SV_MISS;
             if(a){ EvalCtx ec={0}; ec.f=c->f; ec.n=1; ec.N=(int)c->f->nobs;
                    EVal r = expr_eval(a,&ec);
                    if(!r.is_str) val = r.num;
                    eval_free(&r); node_free(a); }
-            snprintf(C->statname[C->nstat],64,"%s",it[i]);
+            else { tea_err("addstat(): %s: %s\n", it[i+1], pe ? pe : "not an expression");
+                   or_split_free(it, n); free(v); or_drop_last(t); return 198; }
+            C->statname[C->nstat] = strdup(it[i]);
             C->statval[C->nstat++] = val;
         }
+        or_split_free(it, n); free(v);
     }
-    if(or_opt(opts,"addtext",v,sizeof v)){
-        char it[2*ORMAXTXT][128]; int n = or_split(v,it,2*ORMAXTXT);
-        for(int i = 0; i + 1 < n && C->ntext < ORMAXTXT; i += 2){
-            snprintf(C->textkey[C->ntext],64,"%s",it[i]);
-            snprintf(C->textval[C->ntext],128,"%s",it[i+1]);
+    if((v = or_opt(opts, "addtext"))){
+        char **it; int n = or_split(v, &it);
+        C->textkey = malloc((size_t)(n/2 + 1) * sizeof(char*));
+        C->textval = malloc((size_t)(n/2 + 1) * sizeof(char*));
+        for(int i = 0; i + 1 < n; i += 2){
+            C->textkey[C->ntext] = strdup(it[i]);
+            C->textval[C->ntext] = strdup(it[i+1]);
             C->ntext++;
         }
+        or_split_free(it, n); free(v);
     }
 
     or_render(t, c->f);
-    if(!or_flag(opts,"noout"))
+    if(!or_flag(opts,"noout") && !c->quiet)
         printf("(outreg2: column %d written to %s)\n", t->ncol, fname);
     return 0;
 }

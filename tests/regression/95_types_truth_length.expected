@@ -105,7 +105,7 @@ number of observations set to 1
 line 102: keep: the command is too long (4391 characters after the command word; tea takes 4095)
     rc = 198  variables: 900
 a list of 1,391 characters: variables: 300
-line 110: `: word 3 of a b c': tea has extended macro functions only in the form  local name : ...
-    rc = 198
+c
+    rc = 0
 line 116: if: type mismatch: the condition is a string
 do-file aborted at line 116 (rc=109)

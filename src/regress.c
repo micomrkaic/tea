@@ -1011,7 +1011,8 @@ static int predict_core(Cmd *c)
         /* In-sample rows only: rely on e->used.  If used[] is missing (some
          * legacy estimates), error. */
         if(!e->used){
-            fprintf(stderr,"predict: in-sample bookkeeping missing for previous estimates\n");
+            fprintf(stderr,"predict: the data the model was estimated on are no longer in memory\n"
+                           "    (they were replaced since: use, clear, restore, merge, reshape or collapse)\n");
             tsop_drop_temps(c->f, n_temps); free(xi); return 198;
         }
         /* Stream over in-sample rows in order; since xtset has sorted the
@@ -1548,17 +1549,18 @@ int do_xtreg(Cmd *c)
         return 459;
     }
 
-    /* Estimator selection: fe (default), re (random effects via FGLS),
-     * be (between effects). */
+    /* Estimator selection: fe (within), be (between), re (random
+     * effects, FGLS).  With none of them it is re, as in Stata.  (Until
+     * v1.6.78 it was fe: `xtreg y x' printed the within estimates where
+     * Stata prints the random-effects ones.) */
     bool mode_be = opt_present(c->options,"be");
     bool mode_re = opt_present(c->options,"re");
-    if(mode_be && mode_re){
-        fprintf(stderr,"xtreg: cannot combine ,be and ,re\n");
+    bool mode_fe = opt_present(c->options,"fe");
+    if((int)mode_be + (int)mode_re + (int)mode_fe > 1){
+        fprintf(stderr,"xtreg: choose one of fe, re and be\n");
         return 198;
     }
-    /* fe is the default; querying it makes that contract explicit for
-     * the option-consumption audit (a bare comment doesn't consume). */
-    (void)opt_present(c->options,"fe");
+    if(!mode_be && !mode_fe) mode_re = true;
 
     SeKind se_kind = SE_CLASSICAL;
     char clvar[33]="";
@@ -2158,7 +2160,10 @@ int do_xtreg(Cmd *c)
         /* Wald F for sandwich variants: b' V^{-1} b / dfm */
         double *bs = malloc(Kr * sizeof(double));
         double *Vs = malloc((size_t)Kr * Kr * sizeof(double));
-        int idx_map[64]; int sn=0;
+        /* one entry a regressor (this was int[64] on the stack, written
+         * past its end by a model with more than 64 regressors, country
+         * trends for one) */
+        int *idx_map = malloc((size_t)(D.K > 0 ? D.K : 1) * sizeof(int)); int sn=0;
         for(int j=0; j<D.K; j++) if(!omitted[j]) idx_map[sn++] = j;
         for(int i=0;i<sn;i++){ bs[i]=b[idx_map[i]];
             for(int j=0;j<sn;j++) Vs[(size_t)i*sn+j] = V[(size_t)idx_map[i]*D.K + idx_map[j]]; }
@@ -2167,7 +2172,7 @@ int do_xtreg(Cmd *c)
         for(int i=0;i<sn;i++) for(int j=0;j<sn;j++) q += bs[i]*Vs[(size_t)i*sn+j]*bs[j];
         F = q/sn; df_m = sn;
         F_p = tea_pval_f(F, df_m, df_r);
-        free(bs); free(Vs);
+        free(bs); free(Vs); free(idx_map);
     }
 
     /* F-test that all u_i = 0: this compares the FE within model to a
@@ -2431,7 +2436,7 @@ int do_xtreg(Cmd *c)
         } else if(Kr_re_slope > 0){
             double *bs = malloc(Kr_re_slope * sizeof(double));
             double *Vs = malloc((size_t)Kr_re_slope*Kr_re_slope * sizeof(double));
-            int idx_map[64]; int sn=0;
+            int *idx_map = malloc((size_t)(D.K > 0 ? D.K : 1) * sizeof(int)); int sn=0;
             for(int j=0; j<D.K; j++) if(!omitted_re[j]) idx_map[sn++] = j;
             for(int i=0;i<sn;i++){ bs[i]=b_re[idx_map[i]];
                 for(int j=0;j<sn;j++) Vs[(size_t)i*sn+j] = V_re[(size_t)idx_map[i]*K_re + idx_map[j]]; }
@@ -2440,7 +2445,7 @@ int do_xtreg(Cmd *c)
             for(int i=0;i<sn;i++) for(int j=0;j<sn;j++) q += bs[i]*Vs[(size_t)i*sn+j]*bs[j];
             F_re = q / sn;
             F_p_re = tea_pval_f(F_re, sn, df_r_re);
-            free(bs); free(Vs);
+            free(bs); free(Vs); free(idx_map);
         }
 
         /* xnames includes _cons at index D.K. */
@@ -3356,7 +3361,8 @@ int do_margins(Cmd *c)
         }
         snprintf(dydx_spec, sizeof dydx_spec, "*");
     }
-    if(!e->used){ fprintf(stderr,"margins: in-sample bookkeeping missing\n"); return 198; }
+    if(!e->used){ fprintf(stderr,"margins: the data the model was estimated on are no longer in memory\n"
+                           "    (they were replaced since: use, clear, restore, merge, reshape or collapse)\n"); return 198; }
 
     int K = e->K;
     Frame *f = c->f;

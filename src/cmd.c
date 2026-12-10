@@ -234,12 +234,19 @@ static int cmp_rows(const void *pa,const void *pb){
     }
     return (ra>rb)-(ra<rb);   /* stable */
 }
+/* e(sample) is kept row by row.  When the rows of a frame are put in
+ * another order, or some are deleted, whoever holds such row flags is
+ * told here: new row i was row from[i] (n rows remain); from == NULL
+ * means the rows were replaced altogether.  Set by commands.c. */
+void (*g_frame_rows_hook)(Frame *f, const size_t *from, size_t n) = NULL;
+
 void frame_physical_sort(Frame *f,int *keys,int nkeys,const int *desc){
     size_t N=f->nobs; if(N<2){ frame_set_sort(f,keys,nkeys); return; }
     size_t *idx=malloc(N*sizeof(size_t));
     for(size_t i=0;i<N;i++)idx[i]=i;
     SortCtx sc={f,keys,nkeys,desc}; g_sc=&sc;
     qsort(idx,N,sizeof(size_t),cmp_rows);
+    if(g_frame_rows_hook) g_frame_rows_hook(f,idx,N);
     for(int vi=0;vi<f->nvar;vi++){
         Variable *v=&f->vars[vi];
         if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
@@ -268,6 +275,7 @@ SortMemo *frame_sort_remember(Frame *f,int *keys,int nkeys){
     if(N>=2){
         SortCtx sc={f,keys,nkeys,NULL}; g_sc=&sc;
         qsort(m->perm,N,sizeof(size_t),cmp_rows);
+        if(g_frame_rows_hook) g_frame_rows_hook(f,m->perm,N);
         for(int vi=0;vi<f->nvar;vi++){
             Variable *v=&f->vars[vi];
             if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
@@ -283,6 +291,12 @@ void frame_sort_restore(Frame *f,SortMemo *m){
     if(!m) return;
     size_t N=m->n;
     if(N>=2 && N==f->nobs){
+        if(g_frame_rows_hook){
+            size_t *inv=malloc(N*sizeof(size_t));
+            for(size_t i=0;i<N;i++) inv[m->perm[i]]=i;
+            g_frame_rows_hook(f,inv,N);
+            free(inv);
+        }
         for(int vi=0;vi<f->nvar;vi++){
             Variable *v=&f->vars[vi];
             if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));

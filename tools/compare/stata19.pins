@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Nine runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Ten runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -20,6 +20,10 @@
 #   Run 9, against tea 1.6.75: 1095 results, 1082 agreed, the same 13
 #     apart; block j1 (c() values) 10 of 10, and the same c(current_date)
 #     in both logs.
+#   Run 10, against tea 1.6.77: 1193 results, 1175 agreed.  Blocks k
+#     (how import types its columns) and l (missing as a condition, type
+#     mismatches, long text) were new: l 51 of 51, k 42 of 43, the one
+#     miss being a lone period, which Stata reads as a missing number.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1134,3 +1138,99 @@ PIN j1.os 11
 PIN j1.dirsep 11
 PIN j1.N_k 0
 PIN j1.pi      3.14159265358979
+PIN k1.rc 0
+PIN k1.N 4
+PIN k1.k 14
+PIN k1.str.id 0
+PIN k1.str.code 1
+PIN k1.str.zip 1
+PIN k1.str.big 1
+PIN k1.str.x 1
+PIN k1.str.sci 0
+PIN k1.str.q 0
+PIN k1.str.sp 0
+PIN k1.str.dot 0
+PIN k1.str.na 1
+PIN k1.str.mix 1
+PIN k1.str.late 0
+PIN k1.str.infc 1
+PIN k1.str.nanc 1
+PIN k1.len.code 33
+PIN k1.len.zip 55
+PIN k1.len.big 12
+PIN k1.len.x 41
+PIN k1.len.mix 1
+PIN k1.sci               1304.25
+PIN k1.q                    17
+PIN k1.sp                     9
+PIN k1.dot                     6
+PIN k1.dot1 1
+PIN k1.late                     9
+PIN k1.late1 1
+PIN k2.rc 0
+PIN k2.N 3
+PIN k2.k 4
+PIN k2.v3 1
+PIN k2.v4.str 1
+PIN k2.b3 1
+PIN k3.export.rc 0
+PIN k3.import.rc 0
+PIN k3.str.code 1
+PIN k3.str.n 0
+PIN k3.str.mixed 1
+PIN k3.len.code 3
+PIN k3.n                     4
+PIN k3.nohdr.N 4
+PIN k3.nohdr.A.str 1
+PIN k3.nohdr.B.str 1
+PIN l1.count.if 3
+PIN l1.count.ifnot 1
+PIN l1.count.gt 2
+PIN l1.cond3 1011
+PIN l1.cond4 1019
+PIN l1.and 1011
+PIN l1.or 1011
+PIN l1.not 0100
+PIN l1.blockif 1
+PIN l1.keep.N 3
+PIN l2.dup 0
+PIN l2.minus 109
+PIN l2.plus 109
+PIN l2.div 109
+PIN l2.neg 109
+PIN l2.not 109
+PIN l2.and 109
+PIN l2.gt 109
+PIN l2.eq 109
+PIN l2.keepgt 109
+PIN l2.keepeq 109
+PIN l2.ifstr 109
+PIN l2.strlen 109
+PIN l2.sqrt 109
+PIN l2.upper 109
+PIN l2.substr 109
+PIN l2.real 109
+PIN l2.string 109
+PIN l2.cond1 109
+PIN l2.cond23 109
+PIN l2.max 109
+PIN l2.inlist 109
+PIN l2.inrange 109
+PIN l2.missing 0
+PIN l2.replnum 109
+PIN l2.replstr 109
+PIN l2.genstr 109
+PIN l2.genbyte 109
+PIN l2.subscript 109
+PIN l2.abs 109
+PIN l2.strpos 109
+PIN l2.mdy 109
+PIN l2.ok.strnum 0
+PIN l2.ok.cmpstr 0
+PIN l2.dup.len 6
+PIN l2.dup.expr 660
+PIN l2.x.unchanged 3
+PIN l3.words 900
+PIN l3.len 4391
+PIN l3.pos 4388
+PIN l3.global 4391

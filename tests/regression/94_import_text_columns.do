@@ -5,7 +5,8 @@
 *     written back from the numbers: 001 -> 1, 02138 -> 2138, a 12-digit
 *     identifier -> 1.23457e+11.  No message.
 * (2) What is a number: digits, sign, decimal point, exponent, blanks
-*     around.  Not inf, not nan, not a lone period, not NA.
+*     around, and a period by itself (a missing value).  Not inf, not
+*     nan, not NA.  (All as Stata does: run 10.)
 * (3) Rows with more fields than the header get new variables; rows with
 *     fewer get missing values.  More than 512 columns are read.
 * (4) A text cell of a workbook makes its column a string even when it

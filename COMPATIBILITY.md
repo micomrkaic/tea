@@ -117,6 +117,10 @@ are all official Stata, despite their Unix flavor).
 
 ## Stricter than Stata, on purpose
 
+Compatibility is the rule.  A departure from Stata is decided case by
+case and the number of them is kept small (`ROADMAP.md`, rule 3).  This
+is the whole list; a difference from Stata that is not here is a bug.
+
 - **`c()` values tea does not have are an error** (code 198), both as
   `c(name)` in an expression and as `` `c(name)' `` in a macro.  tea has
   `c(N)`, `c(k)`, `c(pi)`, `c(current_date)`, `c(current_time)`,
@@ -1563,3 +1567,206 @@ it means going through all of them.
 3. The same audit would cover option values copied into small buffers
    (`keepusing()`, `by()`, `absorb()` with a long list).  Not looked at
    yet.
+
+## Tenth comparison with Stata (v1.6.78)
+
+Run 10, StataNow 19.5 SE against tea 1.6.77: 1193 results, 1175 agreed.
+Apart from the 11 ARIMA estimates and the known difference
+`f11.dvc.a`, `f11.dvc.b`, there was one real difference, and four pins
+that only Stata printed.
+
+### What the two new blocks said
+
+Block l, the changes of v1.6.77 that had gone in before Stata was asked:
+51 of 51.
+
+- A missing value as a condition is true: `count if f`, `!f`,
+  `cond(f, 1, 0)`, `cond(f, 1, 0, 9)`, `f & 1`, `f | 0`, a block `if`,
+  `keep if f`, all as tea now has them.
+- The 34 expressions mixing strings and numbers: Stata's return code
+  equals tea's for every one (109 for the 30 mismatches, 0 for the
+  rest), string duplication included.
+- A macro of 900 words, 4,391 characters, as a string literal.
+
+Block k, how `import` types its columns: 42 of 43.
+
+- Confirmed: a text column keeps its cells as they stand (`001`,
+  `02138`, a 12-digit identifier, `1.50`); a quoted `"7"` is a number;
+  blanks beside the digits do not matter; `1e3` is a number; `NA`,
+  `inf` and `nan` make the column text; a row longer than the header
+  makes `v3`, `v4`; a short row gives missing values; a workbook column
+  of text numerals stays text.
+- Wrong: **a period by itself**.  tea 1.6.76-77 made such a column
+  text; in Stata it is a missing value and the column stays numeric.
+  Fixed.
+
+### `display` with a format of the wrong kind
+
+Two pins read `display %21.15g` of what turned out to be a string in
+Stata too.  Stata printed the string; tea stops with code 120 ("is a
+numeric format, and the value is a string").  The two pins now use no
+format, and block k4 asks Stata directly what it does with a numeric
+format on a string and a string format on a number.  Not changed in
+tea: see the decision below.
+
+### State of the comparison
+
+`stata19.pins`: 1189 of the 1195 results `compare.do` prints.  The six
+others: the known difference (2), the two rewritten pins, and two of
+k4.
+
+### Decision that is yours
+
+`display %9.2f "abc"` is an error in tea and, by run 10, not in Stata.
+It is a difference that is not on the list of deliberate ones, so by
+rule 3 it is either a bug or the third entry.  My position: follow
+Stata once k4 has shown what it prints.  Nothing is at stake but a line
+of output, and the list should stay short.
+
+## A paper's do-files, run whole (v1.6.79)
+
+The do-files and raw data of a working paper (four import scripts,
+thirteen analysis scripts, about 1,500 statements) were run through tea
+as they stand, paths aside.  This section lists what stopped them or
+came out wrong, and what tea does now.  Regression test
+`96_replication_gaps`; block m of `tools/compare/compare.do` puts the
+same questions to Stata (92 pins, not yet run there).
+
+### Wrong results that were printed without a message
+
+- **`xtreg` without `fe`, `re` or `be` ran fixed effects.**  In Stata it
+  is random effects.  A table with five such columns came out as five
+  within regressions, the time-invariant dummies shown as omitted.  tea
+  now runs random effects; two of the three options together are an
+  error (198).
+- **`xtreg` after a `sort`.**  The panel commands took every run of rows
+  with the same panel value for a panel: after `sort invest`, `xtreg`
+  on the 10 firms of Grunfeld's data reported 131 panels.  The panel
+  and time-series commands now put the rows back in panel and time
+  order first and say so: `(data sorted by firm year, the order xtset
+  declared)`.
+- **`e(sample)` did not follow the rows.**  After `sort`, or `drop if`,
+  it was true for whatever rows had moved into the places of the
+  estimation sample, and `predict ... if e(sample)` filled those.  The
+  flags now move with the rows; after `use`, `clear`, `restore`,
+  `merge`, `reshape` or `collapse` there is no estimation sample:
+  `e(sample)` is 0, and `predict, u` and `margins` say that the data
+  the model was estimated on are no longer in memory.
+- **`outreg2` ignored `keep()`, `drop()` and every option it did not
+  know**, and dropped the rows of a table after the 256th.  A table
+  asked for with `keep()` listed all coefficients, 346 country trends
+  among them, until it ran out of rows.  `keep()`, `drop()`, `nocons`,
+  `noaster`, `nor2`, `noobs`, `nonotes` and `adec()` are now acted on,
+  any other option is an error (198), and there is no limit on rows,
+  columns or text.
+- **`duplicates` and `isid` compared the first 159 (127) characters of a
+  string.**  Two long strings with the same beginning were one value:
+  `duplicates drop` could drop rows that were not duplicates.  They
+  compare the whole string.
+- **`` `r(mean)' `` and `` `e(cmd)' `` expanded to nothing**, as an
+  undefined macro does.  They expand to the stored result.
+- **`global name : word count ...`** stored the text `: word count ...`.
+  It stores the result; a function tea does not have is an error.
+- **`list` under `%12.0g` or `%12.0fc`** (the formats Stata gives to
+  `long` and `double` variables, and to numbers with commas) printed
+  `2e+03` for 2000 and `1234567c`.  It prints `2000` and `1,234,567`.
+- **`list, noobs`** printed the observation numbers.
+- **`drop` or `keep` of variables** wrote past the end of a 4,096-byte
+  array in a dataset with more variables than that.
+- **`xtreg, fe` or `re` with robust or clustered errors and more than 64
+  regressors** (country-specific trends, for one) wrote past the end of
+  a 64-entry array on the stack while computing the model F.  Found by
+  running the scripts under the address sanitizer; the coefficients and
+  standard errors printed were not affected in the runs compared.
+
+### What stopped a script, and runs now
+
+- `///` at the end of a line inside `{ }`.
+- `rename` with an abbreviated old name, alone or in `rename (a b) (x y)`.
+- `duplicates tag varlist, generate(new)`.  `duplicates drop varlist`
+  now needs `force`, as in Stata, and takes it (it was refused).
+- `label define name ..., replace | modify | add`.  Without one of
+  them, defining a set that exists is an error (110), as in Stata; tea
+  used to merge into it.
+- `ipolate y x, generate(new) [epolate]`, with `by:`.
+- `graph export`.  tea draws SVG.  `graph export f.svg` writes the last
+  graph (or `name(NAME)`); for `f.png` or any other format it writes
+  `f.svg` and prints a note saying so.
+- `` `: variable label x' `` and the other extended macro functions
+  that read something, inside a line and for `local` and `global`:
+  `variable label`, `value label`, `label`, `type`, `format`,
+  `sortedby`, `word count`, `word # of`, `length`, `display`.
+- `list` with `abbreviate()`, `clean`, `noheader`, `separator()`,
+  `sepby()`.
+- `xtset` lost by any `drop` of a variable: the declaration is now kept
+  by name and lasts through `drop`, `sort`, `rename`, `order` and
+  `merge`.  `xtset` alone returns `r(panelvar)` and `r(timevar)`.
+- `xtreg` straight after `use`: the `xtset` of a `.dta` file is read,
+  from Stata's characteristics (formats 113 to 115 and 117 to 119) and
+  from files tea wrote.
+- `xtsum`.
+- `pwcorr` with `if`, `in`, `sig`, `obs`, `star()`, `print()`.
+- `ssc install pkg, replace` and `net install` (skipped, with a line
+  saying so; the options were an error).
+- `type file`.
+- `use` of a file that is not there said "Unable to open file"; it
+  names the file (601).
+
+### `outreg2`: the table
+
+Compared with a table the paper's own Stata run had written.  tea's
+file now has the same rows in the same order: the column numbers, the
+titles (a comma in `ctitle()` starts a new line of the title),
+`VARIABLES` and, with `label`, `LABELS`; the coefficients with the
+constant last; `Observations` with thousands separators, `R-squared`,
+`Number of <panel variable>`; the `addtext()` rows, then the
+`addstat()` rows (a whole number as it is, anything else to three
+significant digits, or `adec()` decimals); "Standard errors in
+parentheses", the legend of the stars, the notes.  Interactions are
+named factor first (`1.post#c.x`), as Stata names them, in the table
+and in `keep()`.
+
+### Known differences that remain
+
+- With `excel`, outreg2 itself writes two files, a `.txt` and an XML
+  `.xls`.  tea writes one tab-separated file under the name given.
+- A `.dta` file tea writes carries its `xtset` as a note; Stata does not
+  read it as an `xtset`.
+- `` `: type x' `` is `double` for every numeric variable.
+- Not in tea, and each stops a script loudly: `eststo`, `estpost`,
+  `estadd`, `esttab`, `matrix`, `estat`, `hausman FE RE, sigmamore`,
+  `input`, and the user-written `xtserial`, `xtcd2`, `xtscc`.
+- Stored results keep 10 significant digits (see `KNOWN_BUGS.md`).
+- `reshape long` of the World Bank extract (25.8 million rows, four
+  string columns) needs more than 7 GB: each string cell is its own
+  allocation.
+
+### Not yet confirmed in Stata
+
+Written from Stata's documented behavior and, for outreg2, from a table
+it wrote; block m will show.  The ones I am least sure of: `ipolate`
+where several rows share an `x` (tea: their mean, for all of them); the
+between standard deviation of `xtsum` on an unbalanced panel (tea:
+deviations of the panel means from the overall mean); which pair
+`pwcorr` returns in `r(rho)` with three variables (tea: the first two);
+the leading blanks of `` `: display %6.2f x' ``; whether `collapse` and
+`reshape` end an `xtset` (tea: they do).
+
+### Decisions that are yours
+
+1. `xtreg` with no estimator named is now random effects, as in Stata.
+   The manual said fixed effects was tea's default.  The other way to
+   end the difference is to make the bare command an error.
+2. The panel commands re-sort the data, for good, when the rows are out
+   of panel order, and print a line.  Stata's `xtreg` runs on unsorted
+   data and leaves the order alone.  Sorting for the command and
+   undoing it afterwards is possible (`e(sample)` now follows the
+   rows).
+3. `graph export f.png` writes `f.svg` and a note.  An error would be
+   stricter.
+4. `outreg2 ..., excel` writes one tab-separated file, not `.txt` plus
+   XML `.xls`.
+5. A `.dta` written by tea could carry Stata's own `xtset`
+   characteristics if tea wrote that part of the file itself, after
+   ReadStat.  I have no Stata file to check the bytes against; with one
+   it is a day's work.

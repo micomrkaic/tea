@@ -384,6 +384,7 @@ int do_xtivreg(Cmd *c)
     for(char *t = strtok(vb, " \t"); t; t = strtok(NULL, " \t")){
         int vi = var_find(c->f, t);
         if(vi < 0){ tea_err("xtivreg: %s not found\n", t); return 111; }
+        if(n_head >= 64){ tea_err("xtivreg: more than 63 exogenous regressors\n"); return 198; }
         vy_exog[n_head++] = vi;
     }
     if(n_head < 1){ tea_err("xtivreg: depvar required\n"); return 198; }
@@ -392,11 +393,13 @@ int do_xtivreg(Cmd *c)
     for(char *t = strtok(inside, " \t"); t; t = strtok(NULL, " \t")){
         int vi = var_find(c->f, t);
         if(vi < 0){ tea_err("xtivreg: %s not found\n", t); return 111; }
+        if(nend >= 16){ tea_err("xtivreg: more than 16 endogenous regressors\n"); return 198; }
         endo[nend++] = vi;
     }
     for(char *t = strtok(eq+1, " \t"); t; t = strtok(NULL, " \t")){
         int vi = var_find(c->f, t);
         if(vi < 0){ tea_err("xtivreg: %s not found\n", t); return 111; }
+        if(nin >= 32){ tea_err("xtivreg: more than 32 instruments\n"); return 198; }
         inst[nin++] = vi;
     }
     if(!nend || nin < nend){ tea_err("xtivreg: need instruments >= endogenous vars\n"); return 198; }

@@ -779,6 +779,16 @@ static int registry_put(const char *nm, const char *svg, int replace){
     return 0;
 }
 
+/* The graph drawn last, for `graph export'. */
+static char *g_current_svg = NULL;
+static void graph_current_free(void){ free(g_current_svg); g_current_svg = NULL; }
+void graph_set_current(const char *svg){
+    static int at_registered = 0;
+    if (!at_registered){ atexit(graph_current_free); at_registered = 1; }
+    char *cp = strdup(svg);
+    free(g_current_svg); g_current_svg = cp;
+}
+
 /* parse name(NAME[, replace]) out of an option string */
 static int parse_name_opt(const char *opts, char *nm, size_t nn, int *replace){
     char arg[128];
@@ -808,6 +818,7 @@ static int graph_emit(Cmd *c, void (*render)(void*, FILE*), void *ctx, size_t np
         int rc = registry_put(nm, body, replace);
         if (rc){ free(body); return rc; }
     }
+    graph_set_current(body);
     char fname[512] = "";
     int explicit_save = opt_find_nth(c->options, "saving", 0, fname, sizeof fname);
     if (explicit_save) unquote(fname);
@@ -900,6 +911,7 @@ static int do_graph_combine(Cmd *c){
         int rc = registry_put(nm, body, replace);
         if (rc){ free(body); return rc; }
     }
+    graph_set_current(body);
     char fname[512]="";
     int explicit_save = opt_find_nth(c->options,"saving",0,fname,sizeof fname);
     if (explicit_save) unquote(fname);
@@ -1201,6 +1213,53 @@ int do_graph(Cmd *c){
         GEntry *e=*pp; *pp=e->next; free(e->svg); free(e);
         return 0;
     }
-    tea_err("graph: unknown subcommand `%s' (tea has: box combine dir drop)\n", sub);
+    if (!strcmp(sub,"export")){
+        /* graph export FILE [, replace name(NAME) as(svg) width() height()]
+         * tea draws SVG and nothing else.  A file name ending in .svg is
+         * written as asked.  Any other format (png, pdf, eps ...) cannot
+         * be made: the graph is written beside the requested name with
+         * .svg in place of the extension, and a note says so. */
+        const char *p = c->varlist + 6; while (*p==' ') p++;
+        char fname[1024]; snprintf(fname, sizeof fname, "%s", p);
+        { char *e = fname + strlen(fname); while (e>fname && e[-1]==' ') *--e = 0; }
+        unquote(fname);
+        if (!fname[0]){ tea_err("graph export: a file name is needed\n"); return 198; }
+        int replace = opt_present(c->options, "replace");
+        char nm[64]="", scratch[64];
+        opt_value(c->options, "name", nm, sizeof nm);
+        opt_value(c->options, "as", scratch, sizeof scratch);
+        opt_value(c->options, "width", scratch, sizeof scratch);
+        opt_value(c->options, "height", scratch, sizeof scratch);
+        const char *svg = g_current_svg;
+        if (nm[0]){
+            char *q = nm; while (*q==' ') q++;
+            GEntry *e = registry_find(q);
+            if (!e){ tea_err("graph export: graph %s not found\n", q); return 111; }
+            svg = e->svg;
+        }
+        if (!svg){ tea_err("graph export: no graph has been drawn yet\n"); return 198; }
+        char out[1100]; snprintf(out, sizeof out, "%s", fname);
+        const char *slash = strrchr(fname, '/');
+        const char *dot = strrchr(fname, '.');
+        if (dot && slash && dot < slash) dot = NULL;
+        int is_svg = dot && (!strcmp(dot, ".svg") || !strcmp(dot, ".SVG"));
+        if (!dot){ tea_err("graph export: %s has no extension; write %s.svg\n", fname, fname); return 198; }
+        if (!is_svg) snprintf(out, sizeof out, "%.*s.svg", (int)(dot - fname), fname);
+        if (!replace){
+            FILE *t = fopen(out, "r");
+            if (t){ fclose(t); tea_err("graph export: file %s already exists (use the replace option)\n", out); return 602; }
+        }
+        FILE *o = fopen(out, "w");
+        if (!o){ tea_err("graph export: cannot write %s\n", out); return 603; }
+        fputs(svg, o); fclose(o);
+        if (!is_svg)
+            printf("(note: tea draws SVG only; %s was asked for, %s was written instead)\n", fname, out);
+        else if (!c->quiet) printf("(file %s written in SVG format)\n", out);
+#ifdef __EMSCRIPTEN__
+        tea_wasm_graph_notify(out);
+#endif
+        return 0;
+    }
+    tea_err("graph: unknown subcommand `%s' (tea has: box combine dir drop export)\n", sub);
     return 199;
 }
