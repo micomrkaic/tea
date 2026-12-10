@@ -868,7 +868,7 @@ Stata’s defaults. Cluster variables may be string (panel IDs) or
 numeric.
 
 With clustered standard errors the t tests, confidence intervals, the
-model F, `test` and `lincom` use (number of clusters − 1) degrees of
+model F, `test` and `lincom` use (number of clusters $-$ 1) degrees of
 freedom, and `e(df_r)` is that number; `e(rmse)` keeps $N-K$.  The same
 holds for `xtreg, fe` with `vce(robust)` (which clusters on the panel)
 or `vce(cluster)`, and for `areg` with `vce(cluster)`.

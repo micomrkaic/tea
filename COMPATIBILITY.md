@@ -1023,7 +1023,7 @@ ARIMA estimates again.  The other four:
 
 | Pin | tea 1.6.69 | Stata | Fix |
 |---|---|---|---|
-| `e8.fe_r.df_r` | 188 | 9 | `xtreg, fe vce(robust)`: tests on clusters − 1 df |
+| `e8.fe_r.df_r` | 188 | 9 | `xtreg, fe vce(robust)`: tests on clusters - 1 df |
 | `e8.fe_r.df_m`, `e8.fe_cl.df_m` | 2 | 1 | `e(df_m)` is one less than the number of slopes there |
 | `e8.re_unbal.theta` | 0.8423 | a matrix | no scalar `e(theta)` for unbalanced panels |
 
@@ -1031,14 +1031,14 @@ ARIMA estimates again.  The other four:
 
 The first row is one instance of something tea had wrong everywhere.
 With clustered standard errors Stata's t tests, confidence intervals,
-model F, `test` and `lincom` use (clusters − 1) degrees of freedom, and
-`e(df_r)` is that number.  tea used N − K.  Its standard errors were
+model F, `test` and `lincom` use (clusters - 1) degrees of freedom, and
+`e(df_r)` is that number.  tea used N - K.  Its standard errors were
 right (they are confirmed pins) but its p-values and intervals were too
 tight: with 10 clusters, `_cons` in `regress invest value capital,
 vce(cluster firm)` has p = 0.066, where tea printed 0.038.
 
 Changed in `regress, vce(cluster)`, `xtreg, fe` with `vce(robust)` or
-`vce(cluster)`, and `areg, vce(cluster)`.  `e(rmse)` keeps N − K.  Under
+`vce(cluster)`, and `areg, vce(cluster)`.  `e(rmse)` keeps N - K.  Under
 a robust variance `xtreg, fe` no longer prints the F test that the panel
 effects are zero, which is a classical test.
 
@@ -1055,7 +1055,7 @@ were confirmed in run 3 and are checked on every build.
 
 ### Decisions that are yours
 
-1. `e(df_m)` after `xtreg, fe vce(robust)` is stored as slopes − 1
+1. `e(df_m)` after `xtreg, fe vce(robust)` is stored as slopes - 1
    because Stata returned 1 for two slopes.  One observation; e9 asks
    for one and three slopes.
 2. `e(theta)` is now missing for unbalanced panels (it was the mean
