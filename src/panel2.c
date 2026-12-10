@@ -196,14 +196,14 @@ int do_areg(Cmd *c)
     }
     for(long i = 0; i < n; i++) X[(size_t)Kx*n + i] = 1.0;
     /* collinear regressors (after the absorption: a variable that does
-     * not vary within the groups is one) are omitted, by the rule regress
-     * uses.  The fit runs on the columns that are left; col[] says which
+     * not vary within the groups is one) are omitted: the later
+     * variable in the list, as Stata's areg does (run 6).  The fit runs on the columns that are left; col[] says which
      * variable each of them is. */
     int Kfull = K;
     int *col = malloc((size_t)K*sizeof(int));
     int *om = calloc((size_t)K, sizeof(int));
     {
-        int n_om = tea_collinear_omit(X, n, K, Kx, -1, y, om);
+        int n_om = tea_collinear_omit(X, n, K, Kx, -1, 0, om);
         int w = 0;
         for(int k = 0; k < K; k++){
             if(om[k]) continue;

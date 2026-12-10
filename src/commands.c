@@ -6853,7 +6853,7 @@ Disp TABLE[]={
         "regress y x1 x2 ... [if] [in] [weight] [, noconstant robust cluster(var)]   OLS\n"
         "      e.g.  regress gdp_growth investment trade if year>=2000, cluster(country)"},
     {"reg",do_regress,1,NULL},
-    {"predict",do_predict,1,"predict newvar [if] [in] [, xb residuals]                               predict from last fit"},
+    {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit"},
     {"test",do_test,1,"test v1 v2 ...                                                           Wald F-test (joint zero)"},
     {"testparm",do_testparm,1,"testparm varlist                                                         Wald test that the listed coefficients (i.x: all levels) are zero"},
     {"lincom",do_lincom,1,"lincom <linear combo of coefs>                                          point estimate + SE of L'b"},

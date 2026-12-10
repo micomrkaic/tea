@@ -72,15 +72,21 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1011 of the
-1029 that `compare.do` prints, from five runs in StataNow 19.5 on
+`stata19.pins` holds the results confirmed in Stata so far: 1029 of the
+1085 that `compare.do` prints, from six runs in StataNow 19.5 on
 2026-12-09.  `make compare-test` runs `compare.do` in tea and checks each
 of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 
-The 18 pins not yet confirmed: block f10 (the rule by which `regress`
-picks the collinear variable to omit, tested with the sign of `y`
-reversed, `y` shifted, weights and clustering) and four pins of f9.
+The 56 pins not yet confirmed are block f11.  It asks one question 45
+times: when two collinear variables have exactly as much variation left
+(`value` and `capital` once their sum is in the model), does tea's
+`regress` omit the one Stata's does?  The answer turns on the last
+digits of a floating-point sum, so it cannot be right 45 times by
+accident, and it cannot be argued from first principles either: only
+the run can tell.  The other pins of f11 are `areg` and `ivregress`
+with collinear regressors, `ivregress, small vce(cluster)`, and
+`predict double`.
 
 After a new run, add the pins that agree (or that Stata settles) to
 `stata19.pins`.  Only the `PIN` lines of a log belong there: a Stata log

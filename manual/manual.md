@@ -808,13 +808,20 @@ term without those factors is in the model too (the constant always is):
 
 When regressors are collinear one of them is omitted, and the constant
 is kept in preference to any of them.  Which one follows Stata, which
-has two habits.  `xtreg`, `logit`, `probit` and `poisson` omit the later
-variable in the list.  `regress` and `areg` omit the variable with the
-smallest covariance with the dependent variable, whatever the order: of
-`x`, `z` and `x + z` the one less related to `y`; of a set of indicators
-that add up to the constant, the group with the lowest mean of `y`.
-Neither rule is documented by Stata; both are what its output shows
-(see `COMPATIBILITY.md`).  `ivregress` refuses collinear regressors.
+has two habits.  `xtreg`, `areg`, `ivregress`, `logit`, `probit` and
+`poisson` omit the later variable in the list (`ivregress` takes the
+endogenous variables first).  `regress` does not look at the order.  It
+takes the variables largest first: at each step the one with the most
+variation left after those already taken, and a variable with nothing
+left is omitted.  Of `x`, `2*x` and `z` it omits `x`.  Of `x`, `z` and
+`x + z` the sum goes in first, and what is then left of `x` equals what
+is left of `z` exactly; which of the two is omitted is decided by the
+last digits of a floating-point sum.  It is the same variable in every
+order of the list, and tea's arithmetic is arranged to give the one
+Stata gives, but there is no reason behind the choice and a do-file
+should not depend on it.  The fit, the residuals and the predictions
+are the same whichever variable goes.  Neither habit is documented by
+Stata; both are what its output shows (see `COMPATIBILITY.md`).
 
 ## Coefficient naming
 
@@ -1086,7 +1093,9 @@ By default no finite-sample correction is applied: the residual variance
 is RSS/$N$, the robust and clustered sandwiches carry no factor, and the
 table reports $z$. With `small` the variance is RSS/$(N-K)$, the robust
 form is scaled by $N/(N-K)$, the clustered form by
-$G/(G-1)\cdot(N-1)/(N-K)$, and the table reports $t$.
+$G/(G-1)\cdot(N-1)/(N-K)$, and the table reports $t$, with $N-K$
+degrees of freedom, or $G-1$ under `vce(cluster)`; `e(df_r)` holds the
+number.
 
 The sandwich form is $V = A \cdot B \cdot A$ where
 $A = (\hat X'\hat X)^{-1}$ (using fitted endogenous columns) and $B$

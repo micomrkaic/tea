@@ -650,50 +650,129 @@ void factor_drop_temps(Frame *f, int n_temps)
     f->nvar -= n_temps;
 }
 
-/* ---- collinearity ------------------------------------------------------
- * Which columns of X (N x K, column-major) to omit so that the rest are
- * linearly independent.
+/* Which of several collinear columns are left out.
  *
- * The columns are taken one at a time; a column that the columns taken
- * before it already span is omitted.  The column `prio` (the constant;
- * -1 for none) is always taken first.  The order of the others is what
- * decides which of several collinear variables goes, and Stata has two:
+ * mode 0, list order: the columns are taken in the order of the list
+ * (the priority column, the constant, first) and one that can be written
+ * in terms of those already taken goes.  So the later variable of a
+ * collinear set is the one left out.  This is what xtreg, areg,
+ * ivregress, logit, probit and poisson do in Stata.
  *
- *   y == NULL   the order of the variable list, so the later of two
- *               collinear variables goes.  xtreg (fe and re) and the
- *               maximum-likelihood estimators.
+ * mode 1, regress: the columns are taken largest first.  The matrix of
+ * cross products is formed in deviations from the priority column (from
+ * the means, when that column is the constant), and at every step the
+ * column with the most left on the diagonal is swept in; a column with
+ * less than 1e-9 of its own sum of squares left is never swept and is
+ * the one left out.  With `value', `capital' and their sum in the model
+ * the sum goes in first, and then what is left of `value' is exactly
+ * minus what is left of `capital': the two diagonals are the same
+ * number in exact arithmetic and differ in the last digits in floating
+ * point, and that difference decides.  Stata's regress leaves out the
+ * same variable whatever the order of the list, which is how one can
+ * tell.  To land on the same side the sums below are plain left-to-right
+ * double sums, with no fused multiply-add: that arithmetic gives
+ * Stata's answer in every case it has been compared on (tools/compare).
  *
- *   y != NULL   by the covariance of the column with the dependent
- *               variable, largest first (after the constant is taken
- *               out of both; the raw cross product without a constant);
- *               ties in the order of the list.  regress.  Of value,
- *               capital and their sum it is capital that goes, in every
- *               order; of three indicators that add up to the constant,
- *               the one whose observations have the lowest mean of y.
- *
- * Neither is documented.  They are what reproduces the 22 outcomes Stata
- * has shown in the comparison (18 for regress, 4 for xtreg and logit;
- * blocks f6 and f9, runs 3 and 5); a rule that
- * looks only at X cannot, because Stata's choice among three symmetric
- * indicators does not depend on their order.
- *
- * `need` is how many columns the caller's rank computation says must go
- * (-1 if unknown).  When fewer were found, the columns with the least
- * left in them — a variable that does not vary within panels, after the
- * within transformation — are omitted too. */
+ * need: the caller's count of columns that must go (from the rank), or
+ * -1.  If fewer are found, those with the least left go as well.
+ * Returns the number of columns flagged in omitted[]. */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+static int collinear_sweep(const double *X, long N, int K, int prio, int need, int *omitted)
+{
+    int m = 0, n_om = 0;
+    int *idx = malloc((size_t)(K > 0 ? K : 1) * sizeof(int));
+    for(int j = 0; j < K; j++) if(j != prio) idx[m++] = j;
+    if(m == 0){ free(idx); return 0; }
+    double *Z = malloc((size_t)N * (size_t)m * sizeof(double));
+    double *A = malloc((size_t)m * (size_t)m * sizeof(double));
+    double *B = malloc((size_t)m * (size_t)m * sizeof(double));
+    double *own = malloc((size_t)m * sizeof(double));
+    double *ratio = malloc((size_t)m * sizeof(double));
+    int *state = calloc((size_t)m, sizeof(int));      /* 1 = swept in */
+    int *seq = malloc((size_t)m * sizeof(int));
+    int nseq = 0;
+    const double *c = prio >= 0 ? X + (size_t)prio * N : NULL;
+    double cc = 0;
+    if(c) for(long i = 0; i < N; i++){ double t = c[i] * c[i]; cc = cc + t; }
+    for(int a = 0; a < m; a++){
+        const double *x = X + (size_t)idx[a] * N;
+        double *z = Z + (size_t)a * N;
+        if(c && cc > 0){
+            double s = 0;
+            for(long i = 0; i < N; i++){ double t = c[i] * x[i]; s = s + t; }
+            double coef = s / cc;
+            for(long i = 0; i < N; i++){ double t = coef * c[i]; z[i] = x[i] - t; }
+        } else memcpy(z, x, (size_t)N * sizeof(double));
+    }
+    for(int a = 0; a < m; a++)
+        for(int b = a; b < m; b++){
+            const double *za = Z + (size_t)a * N, *zb = Z + (size_t)b * N;
+            double s = 0;
+            for(long i = 0; i < N; i++){ double t = za[i] * zb[i]; s = s + t; }
+            A[(size_t)a * m + b] = A[(size_t)b * m + a] = s;
+        }
+    for(int a = 0; a < m; a++){ own[a] = A[(size_t)a * m + a]; ratio[a] = 0; }
+    for(;;){
+        int best = -1; double bs = 0;
+        for(int a = 0; a < m; a++){
+            if(state[a]) continue;
+            double d = A[(size_t)a * m + a];
+            if(!(d > 1e-9 * own[a])) continue;
+            if(best < 0 || d > bs){ best = a; bs = d; }
+        }
+        if(best < 0) break;
+        double p = A[(size_t)best * m + best];
+        ratio[best] = p / own[best];
+        for(int i = 0; i < m; i++)
+            for(int j = 0; j < m; j++){
+                double v;
+                if(i == best && j == best) v = -1.0 / p;
+                else if(i == best || j == best) v = A[(size_t)i * m + j] / p;
+                else {
+                    double t = A[(size_t)i * m + best] * A[(size_t)best * m + j];
+                    t = t / p;
+                    v = A[(size_t)i * m + j] - t;
+                }
+                B[(size_t)i * m + j] = v;
+            }
+        memcpy(A, B, (size_t)m * (size_t)m * sizeof(double));
+        state[best] = 1; seq[nseq++] = best;
+    }
+    for(int a = 0; a < m; a++) if(!state[a]){ omitted[idx[a]] = 1; n_om++; }
+    /* the rank says more must go: of those swept in, the ones that had
+     * the least left when their turn came, the later-swept first */
+    while(need > n_om){
+        int worst = -1;
+        for(int q = nseq - 1; q >= 0; q--){
+            int a = seq[q];
+            if(!state[a]) continue;
+            if(worst < 0 || ratio[a] < ratio[worst]) worst = a;
+        }
+        if(worst < 0) break;
+        state[worst] = 0; omitted[idx[worst]] = 1; n_om++;
+    }
+    free(idx); free(Z); free(A); free(B); free(own); free(ratio); free(state); free(seq);
+    return n_om;
+}
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT DEFAULT
+#endif
+
 int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
-                       const double *y, int *omitted)
+                       int mode, int *omitted)
 {
     for(int j = 0; j < K; j++) omitted[j] = 0;
     if(K <= 0 || N <= 0) return 0;
+    if(prio < 0 || prio >= K) prio = -1;
+    if(mode == 1) return collinear_sweep(X, N, K, prio, need, omitted);
     double *Q = malloc((size_t)N * (size_t)K * sizeof(double));
     double *own = malloc((size_t)K * sizeof(double));
     double *left = malloc((size_t)K * sizeof(double));
-    double *score = calloc((size_t)K, sizeof(double));
     int *order = malloc((size_t)K * sizeof(int));
     int *kept = malloc((size_t)K * sizeof(int));
     int nk = 0, no = 0, n_om = 0;
-    if(prio < 0 || prio >= K) prio = -1;
 
     double maxown = 0;
     for(int j = 0; j < K; j++){
@@ -701,32 +780,8 @@ int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
         for(long i = 0; i < N; i++) s += x[i]*x[i];
         own[j] = s; if(s > maxown) maxown = s;
     }
-    if(y){
-        /* x_j'y with the priority column projected out of both */
-        const double *c = prio >= 0 ? X + (size_t)prio * N : NULL;
-        double cc = 0, cy = 0;
-        if(c) for(long i = 0; i < N; i++){ cc += c[i]*c[i]; cy += c[i]*y[i]; }
-        for(int j = 0; j < K; j++){
-            const double *x = X + (size_t)j * N; double xy = 0, xc = 0;
-            for(long i = 0; i < N; i++){ xy += x[i]*y[i]; if(c) xc += x[i]*c[i]; }
-            score[j] = (c && cc > 0) ? xy - xc*cy/cc : xy;
-        }
-    }
     if(prio >= 0) order[no++] = prio;
     for(int j = 0; j < K; j++) if(j != prio) order[no++] = j;
-    if(y){
-        /* stable sort of everything after the priority column, largest
-         * score first; equal scores (a variable and its copy) keep the
-         * order of the list */
-        int start = prio >= 0 ? 1 : 0;
-        for(int a = start + 1; a < K; a++){
-            int v = order[a], b = a;
-            while(b > start && score[order[b-1]] < score[v]
-                  && !(fabs(score[order[b-1]] - score[v]) <= 1e-12 * (fabs(score[v]) + fabs(score[order[b-1]])))){
-                order[b] = order[b-1]; b--; }
-            order[b] = v;
-        }
-    }
     for(int oi = 0; oi < K; oi++){
         int j = order[oi];
         double *q = Q + (size_t)j * N;
@@ -761,6 +816,6 @@ int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
         if(worst < 0) break;
         omitted[worst] = 1; n_om++;
     }
-    free(Q); free(own); free(left); free(score); free(order); free(kept);
+    free(Q); free(own); free(left); free(order); free(kept);
     return n_om;
 }

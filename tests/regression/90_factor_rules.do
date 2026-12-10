@@ -57,10 +57,12 @@ display "test on a base level: rc = " _rc
 capture noisily testparm i.late
 display "testparm on a variable not in the model: rc = " _rc
 
-* which collinear variable goes.  regress: the one with the smallest
-* covariance with the dependent variable, whatever the order (of value,
-* capital and their sum, capital; of three era indicators, the early
-* years).  xtreg and the ML estimators: the later one in the list.
+* which collinear variable goes.  regress: variables go in largest
+* first (most left on the diagonal of the cross products in deviations
+* from the means), so of value, capital and their sum it is capital in
+* every order, of three era indicators the early years, and the
+* dependent variable has no say.  xtreg, areg, ivregress and the ML
+* estimators: the later one in the list.
 gen vc = value + capital
 quietly regress invest value capital vc
 display "value capital vc: rank = " e(rank) "  _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  _b[value] = " %9.6f _b[value]
@@ -75,14 +77,55 @@ quietly regress invest e1 e2 e3
 display "regress e1 e2 e3: omitted " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
 quietly regress invest e3 e1 e2
 display "regress e3 e1 e2: omitted " (_b[e3]==0) (_b[e1]==0) (_b[e2]==0)
+gen ny = -invest
+quietly regress ny value capital vc
+display "regress -y value capital vc: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+quietly regress ny e3 e2 e1
+display "regress -y e3 e2 e1: omitted " (_b[e3]==0) (_b[e2]==0) (_b[e1]==0)
+quietly regress invest e1 e2 e3 value
+display "regress e1 e2 e3 value: omitted " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0) (_b[value]==0)
+gen sy = invest - 1000
+quietly regress sy value capital vc, noconstant
+display "regress y-1000 value capital vc, noconstant: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+gen v2 = 2*value
+quietly regress invest value capital vc v2
+display "regress value capital vc v2: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0) (_b[v2]==0) "  rank = " e(rank)
+gen vdup = value
+quietly regress invest vdup value capital
+display "regress vdup value capital: omitted " (_b[vdup]==0) (_b[value]==0) (_b[capital]==0)
+quietly regress invest value capital vc [aweight = year]
+display "regress [aweight]: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
 quietly xtreg invest value capital vc, fe
 display "xtreg fe value capital vc: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
 quietly xtreg invest value capital vc, re
 display "xtreg re value capital vc: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
 quietly logit big e3 e2 e1
 display "logit e3 e2 e1: omitted " (_b[e3]==0) (_b[e2]==0) (_b[e1]==0)
+* ivregress leaves one out as well (it stopped with an error before
+* v1.6.72): endogenous variables first, then the list
 capture noisily ivregress 2sls invest capital vc (value = L.value)
-display "ivregress with collinear regressors: rc = " _rc
+display "ivregress with collinear regressors: rc = " _rc "  _b[vc] = " _b[vc] "  _se[vc] = " _se[vc] "  N = " e(N)
+scalar bcap = _b[capital]
+quietly predict double xbiv
+quietly ivregress 2sls invest capital (value = L.value)
+quietly predict double xbiv0
+gen double dxb = abs(xbiv - xbiv0)
+quietly summarize dxb
+display "same fit as without vc: max difference of xb = " %9.2e r(max) "  coefficient " %9.2e abs(bcap - _b[capital])
+quietly ivregress 2sls invest vc capital (value = L.value)
+display "ivregress vc capital (value): omitted " (_b[vc]==0) (_b[capital]==0) (_b[value]==0)
+quietly ivregress 2sls invest capital (value = L.value), small vce(cluster firm)
+display "ivregress, small vce(cluster): e(df_r) = " e(df_r)
+quietly ivregress 2sls invest capital (value = L.value), small
+display "ivregress, small: e(df_r) = " e(df_r)
+* a storage type before the name in predict
+quietly regress invest value capital
+predict double pd1
+predict float pd2, residuals
+capture confirm variable double
+display "predict double made a variable called double: " (_rc == 0)
+quietly summarize pd1
+display "predict double: mean = " %9.4f r(mean)
 quietly areg invest value capital vc, absorb(firm)
 display "areg value capital vc: _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  df_m = " e(df_m)
 gen byte d1 = firm <= 5

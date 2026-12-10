@@ -628,7 +628,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `predict`
 
 ```
-  predict newvar [if] [in] [, xb residuals]                               predict from last fit
+  predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit
 ```
 
 ## `test`

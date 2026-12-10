@@ -32,13 +32,50 @@ capital value vc: _b[capital] = 0  _b[value] = -0.115116
 (200 values changed)
 regress e1 e2 e3: omitted 100
 regress e3 e1 e2: omitted 010
+(200 values changed)
+regress -y value capital vc: omitted 010
+regress -y e3 e2 e1: omitted 001
+regress e1 e2 e3 value: omitted 0100
+(200 values changed)
+regress y-1000 value capital vc, noconstant: omitted 010
+(200 values changed)
+regress value capital vc v2: omitted 1100  rank = 3
+(200 values changed)
+regress vdup value capital: omitted 010
+regress [aweight]: omitted 010
 xtreg fe value capital vc: omitted 001
 xtreg re value capital vc: omitted 001
 logit e3 e2 e1: omitted 001
-ivregress: the regressors are collinear: value can be written in terms of the others.
-           Leave it out (ivregress does not drop variables by itself).
-ivregress with collinear regressors: rc = 198
-areg value capital vc: _b[capital] = 0  _b[vc] =  0.310065  df_m = 2
+note: vc omitted because of collinearity
+
+IV regression, two-stage least squares           Observations    =      190
+                                                 R-squared       =     0.8111
+                                                 Root MSE        =    95.6613
+
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      z p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+     capital |    .225869    .0266661    8.47 0.000      .173604     .278134
+          vc |          0  (omitted)
+       value |    .119159   .00636616   18.72 0.000      .106682     .131637
+       _cons |   -46.3117     10.0334   -4.62 0.000     -65.9768    -26.6465
+------------------------------------------------------------------------------
+Endogenous regressors: value 
+Instruments used:      capital L.value _cons 
+
+First-stage diagnostic (weakest endog regressor):
+    value: F(1, 187) = 1568.03
+ivregress with collinear regressors: rc = 0  _b[vc] = 0  _se[vc] = 0  N = 190
+(200 values changed)
+same fit as without vc: max difference of xb =  0.00e+00  coefficient  0.00e+00
+ivregress vc capital (value): omitted 010
+ivregress, small vce(cluster): e(df_r) = 9
+ivregress, small: e(df_r) = 187
+(option xb assumed; 200 observations)
+(option residuals assumed; 200 observations)
+predict double made a variable called double: 0
+predict double: mean =  145.9582
+areg value capital vc: _b[capital] = 0.3100653413  _b[vc] =  0.000000  df_m = 2
 (200 values changed)
 (200 values changed)
 d1 d2 _cons: _b[d2] = 0  _b[_cons] =   38.1743

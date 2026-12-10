@@ -95,7 +95,7 @@ static int ols_solve_for_init(double *X, double *y, long N, int K,
         const double *last = X + (size_t)(K-1)*N; int cst = last[0] != 0;
         for(long i=1;i<N && cst;i++) if(last[i] != last[0]) cst = 0;
         if(cst) prio = K-1;
-        int n_om = tea_collinear_omit(X, N, K, prio, K - eff_rank, NULL, omitted);
+        int n_om = tea_collinear_omit(X, N, K, prio, K - eff_rank, 0, omitted);
         *rank = K - n_om;
     }
 

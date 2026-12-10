@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Five runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
+# Six runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -10,6 +10,7 @@
 #          a matrix in Stata for unbalanced panels); of the 608 results it
 #          reached, 593 agreed.  12 pins of e8 are new here.
 #   Run 5, against tea 1.6.70: 1012 results, 988 agreed.
+#   Run 6, against tea 1.6.71: 1029 results, 1010 agreed.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -22,9 +23,8 @@
 # there.  The values recorded are Stata's.  These are the 11 pins that
 # pins.py still lists as different when it is given the two raw logs.
 #
-# Not here: block f10 and the pins f9.logit_hi, f9.probit_hi,
-# f9.poisson_dummies and f9.areg (added after run 5).  f9.logit was
-# withdrawn: the model does not converge in Stata.
+# Not here: block f11 (added after run 6).  f9.logit was withdrawn: the
+# model does not converge in Stata.
 #
 # `make compare-test` runs compare.do in tea and checks every pin below
 # (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
@@ -1041,3 +1041,21 @@ PIN f9.logit_dummies 001
 PIN f9.areg.rc 0
 PIN g1.aw.rc 0
 PIN g1.aw.N 3381
+PIN f9.logit_hi 001
+PIN f9.probit_hi 001
+PIN f9.poisson_dummies 001
+PIN f9.areg 001
+PIN f10.neg.sum 010
+PIN f10.neg.dummies 100
+PIN f10.neg.dummies_rev 001
+PIN f10.shift.sum 010
+PIN f10.shift.sum_rev 010
+PIN f10.shift.nocons 010
+PIN f10.dummies_x 010
+PIN f10.aw 010
+PIN f10.cluster 010
+PIN f10.two 1100
+PIN f10.fe_rev 001
+PIN f10.fe_dummies 001
+PIN f10.iv.rc 0
+PIN f10.iv 010

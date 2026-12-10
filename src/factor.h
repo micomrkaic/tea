@@ -121,15 +121,14 @@ void factor_bases_commit(void);    /* this command posts coefficients */
 int  factor_bases_count(void);
 const char *factor_base_name(int i);
 
-/* Which columns of X (N x K, column-major) to omit so the rest are
- * linearly independent.  Columns are taken one at a time and a column
- * the earlier ones span is omitted; `prio` (the constant, or -1) is
- * taken first.  With y == NULL the rest follow in the order of the list
- * (xtreg, the ML estimators); with y they follow by their covariance
- * with y, largest first (regress).  `need` is the number of columns a
- * rank computation says must go, or -1.  Returns the number omitted. */
+/* Which of several collinear columns are left out.  X is N x K, column
+ * major; prio is the constant's column or -1; need is the number the
+ * caller's rank says must go, or -1.  mode 0: the later column of a
+ * collinear set (xtreg, areg, ivregress, logit, probit, poisson);
+ * mode 1: the way regress chooses (see factor.c).  Returns the number
+ * flagged in omitted[]. */
 int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
-                       const double *y, int *omitted);
+                       int mode, int *omitted);
 
 /* Drop the last n_temps columns from f.  Mirrors tsop_drop_temps. */
 void factor_drop_temps(Frame *f, int n_temps);

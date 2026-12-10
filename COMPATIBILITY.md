@@ -1144,3 +1144,110 @@ confirmed are block f10 and four pins of f9 added with it.
    collinear fit behave as in Stata; the price is a rule that depends on
    y and rests on inference.
 2. `ivregress` refuses collinear regressors instead of omitting one.
+
+## Sixth comparison with Stata (v1.6.72)
+
+Run 6, StataNow 19.5 SE against tea 1.6.71: 1029 results, 1010 agreed.
+Of the 19 differences 11 are the ARIMA estimates and 8 were real.  tea
+now reproduces all 8, and `stata19.pins` holds all 1029.
+
+### Which collinear variable goes: the rule of v1.6.71 was wrong too
+
+v1.6.71 had `regress` and `areg` order the variables by their covariance
+with the dependent variable.  Block f10 was written to test that, and it
+failed:
+
+| Model | tea 1.6.71 omitted | Stata omitted |
+|---|---|---|
+| `regress ny value capital vc` (ny = -invest) | `vc` | `capital` |
+| `regress ny e1 e2 e3`, `regress ny e3 e2 e1` | `e3` | `e1` |
+| `regress sy value capital vc, noconstant` (sy = invest - 1000) | `vc` | `capital` |
+| `regress invest e1 e2 e3 value` | `e1` | `e2` |
+| `areg invest value capital vc, absorb(firm)` | `capital` | `vc` |
+| `ivregress 2sls invest capital vc (value = L.value)` | stopped, rc 198 | `vc` |
+
+So the dependent variable has no part in it: `regress` omits the same
+variable with y and with -y.  `areg` and `ivregress` omit the later
+variable, like `xtreg`.
+
+What does reproduce every `regress` outcome Stata has shown (26 of 26):
+
+1. form the cross products of the regressors in deviations from their
+   means (raw cross products with `noconstant`);
+2. sweep the variables in one at a time, each time the one with the most
+   left on the diagonal, the first in the list if two are exactly equal;
+3. a variable with less than 1e-9 of its own sum of squares left is
+   never swept in, and is the one omitted.
+
+That is the rule of v1.6.69 ("most variation left"), which missed seven
+outcomes.  What it missed was not the rule but the arithmetic.  With
+`value`, `capital` and `vc = value + capital`, `vc` goes in first, and
+then what is left of `value` is exactly minus what is left of `capital`:
+the two diagonals are equal in exact arithmetic.  v1.6.69 treated them
+as tied and took the first in the list.  Stata does not: it compares the
+two floating-point numbers as they are, they differ in the last digits,
+and the larger wins.  That is why its choice does not depend on the
+order of the list, and why no rule stated in terms of the data explains
+it.
+
+tea therefore computes these sums the plain way, in double precision,
+left to right, with no fused multiply-add (`collinear_sweep` in
+`src/factor.c`).  The evidence that this is Stata's arithmetic and not
+a coincidence:
+
+- it gives 26 of 26;
+- the same algorithm with the means or the cross products accumulated
+  more accurately (compensated or extended-precision sums) gives 9 to
+  19 of 26, and gets 8 of the existing pins wrong;
+- the builds tried here agree with each other: gcc and clang, -O2 and
+  -O3, with and without FMA instructions allowed, and WebAssembly.
+
+26 outcomes are about six independent coin tosses, so this could still
+be luck.  Block f11 settles it: 44 more `regress` models with exact
+ties, on three datasets, with subsamples, weights and `noconstant`.  26
+of them come out differently under extended-precision sums.  If Stata
+agrees on (nearly) all 44, the arithmetic is right; if it agrees on
+about half, there is nothing to imitate.  f11 also has cases where the
+sums are exact (indicators of equal size, `year`, `firm` and their
+sum), in which the first of the tied variables in the list should go
+in and the answer should follow the order.
+
+### `ivregress` omits a collinear regressor
+
+It stopped with an error (v1.6.71) and before that returned nonsense.
+Now one variable of each collinear set is omitted, with a note, and
+reported with a coefficient of 0, as in Stata.  The endogenous
+variables are taken first, then the exogenous ones as listed; that
+order is an inference from one outcome (`vc` omitted above), and f11
+has two more.  The omitted variable still takes part in the listwise
+deletion (190 observations in the example, as in Stata) and leaves the
+instrument list.
+
+### Found on the way
+
+- `predict double xb` created a variable named `double`, with no
+  message.  A storage type before the name is now read and dropped
+  (every number in tea is a double).
+- `ivregress, small vce(cluster v)` used N - K degrees of freedom for
+  its t statistics.  It now uses clusters - 1, as `regress`, `xtreg`
+  and `areg` do, and `ivregress, small` posts `e(df_r)`.  Stata has not
+  been asked about this one yet; f11 asks.
+
+### State of the comparison
+
+`stata19.pins`: 1029 results.  `compare.do` prints 1085; the 56 not
+confirmed are block f11.
+
+### Decisions that are yours
+
+1. Whether tea should imitate `regress`'s choice at all.  It now rests
+   on reproducing rounding error.  My position: keep it if run 7
+   confirms f11, because then do-files that read `_b[capital]` after a
+   collinear fit behave as in Stata at no cost; if f11 comes back
+   mixed, replace it by the documented rule "largest first, the earlier
+   in the list when two are equal to within 1e-9" and list the
+   difference as a known one.
+2. The outcomes have not been checked on Apple Silicon, where clang
+   contracts multiplications and additions unless told not to.  The
+   routine tells it not to; `make compare-test` on that machine would
+   confirm.
