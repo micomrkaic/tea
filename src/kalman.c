@@ -83,6 +83,7 @@ int ss_filter(const SSModel *M, const double *y, long Tn, SSFilterOut *out){
     int diffuse = pinf_scale > 0;
     double ll = 0; long d = 0, nsteps = 0;
     for(long t=0;t<Tn;t++){
+        double ll_t = 0;          /* this period's share of the log likelihood */
         for(int i=0;i<p;i++){
             double yti = y[(size_t)i*Tn + t];
             if(isnan(yti)) continue;
@@ -110,7 +111,7 @@ int ss_filter(const SSModel *M, const double *y, long Tn, SSFilterOut *out){
                                              - K0r*Mv[c2] - Mv[r2]*K0c;
                         Pi[(size_t)c2*m+r2] -= K0r*Mi[c2];
                     }
-                    ll += -0.5*(log(2*M_PI) + log(Finf));
+                    { double inc = -0.5*(log(2*M_PI) + log(Finf)); ll += inc; ll_t += inc; }
                     d++; nsteps++;
                     double mx=0;
                     for(int q2=0;q2<m*m;q2++) if(fabs(Pi[q2])>mx) mx=fabs(Pi[q2]);
@@ -125,9 +126,10 @@ int ss_filter(const SSModel *M, const double *y, long Tn, SSFilterOut *out){
             for(int r2=0;r2<m;r2++) a[r2] += Mv[r2]/Fst*v;
             for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++)
                 Ps[(size_t)c2*m+r2] -= Mv[r2]*Mv[c2]/Fst;
-            ll += -0.5*(log(2*M_PI) + log(Fst) + v*v/Fst);
+            { double inc = -0.5*(log(2*M_PI) + log(Fst) + v*v/Fst); ll += inc; ll_t += inc; }
             nsteps++;
         }
+        if(out && out->llt) out->llt[t] = ll_t;
         cblas_dgemv(CblasColMajor,CblasNoTrans,m,m,1.0,M->T,m,a,1,0.0,tv,1);
         memcpy(a, tv, (size_t)m*sizeof(double));
         quad_update(Ps, M->T, m, RQR, tmp);

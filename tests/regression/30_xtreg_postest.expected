@@ -18,7 +18,7 @@ Panel variable: p                               Number of panels  =          3
 
 R-squared:                                      Obs per panel:
      Within  = 0.9993                           min               =          4
-     Between = 0.0000                           avg               =        4.0
+     Between = 1.0000                           avg               =        4.0
      Overall = 0.9722                           max               =          4
 
                                                 F(1, 7)           =    9712.27
@@ -31,7 +31,7 @@ corr(u_i, Xb) = 1.0000                          p-value (F)       =     0.0000
         L2.x |          0  (omitted)
        _cons |    20.9491    .0535464  391.23 0.000      20.8225     21.0757
 -------------+----------------------------------------------------------------
-     sigma_u |    9.98329   
+     sigma_u |     9.9833   
      sigma_e |   .0216803   
          rho |    .999995   (share of variance from the panel effects u_i)
 ------------------------------------------------------------------------------

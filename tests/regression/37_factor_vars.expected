@@ -167,7 +167,7 @@ Panel variable: cid                             Number of panels  =          3
 
 R-squared:                                      Obs per panel:
      Within  = 1.0000                           min               =         10
-     Between = 0.0000                           avg               =       10.0
+     Between = 1.0000                           avg               =       10.0
      Overall = 0.9733                           max               =         10
 
                                                 F(9, 17)          =        inf

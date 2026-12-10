@@ -1031,9 +1031,11 @@ Stationarity and invertibility are enforced during optimization
 through the partial-autocorrelation transform.  Conventions that still
 differ from Stata (see COMPATIBILITY.md):
 
-- Standard errors are OIM (observed information); Stata defaults to
-  OPG/BHHH.  Point estimates and log likelihoods are the comparable
-  quantities and match exact-ML references to reported precision.
+- Standard errors are the outer product of gradients by default (since
+  v1.6.67, as in Stata); `vce(oim)` gives the observed information.
+  Coefficients agree with Stata's to about four digits and the log
+  likelihood to ten: the two optimizers stop at slightly different
+  points on a flat maximum.
 
 - Standard errors for constants/exog in ARMAX are asymptotic.
 
@@ -1115,11 +1117,12 @@ question and the "Escape hatches" chapter covers the rest.
 Everything in this chapter runs on one engine (`src/kalman.c`): a
 univariate-sequential Kalman filter with exact diffuse initialization
 (Durbin-Koopman), a matching smoother, and exact maximum likelihood
-throughout.  `arima` uses the same engine.  Standard errors are OIM
-(observed information via the numerical Hessian of the exact
-likelihood, delta method for transformed parameters); Stata defaults
-to OPG for some of these commands, so point estimates and log
-likelihoods are the comparable quantities.  Every estimator here is
+throughout.  `arima` uses the same engine.  For `ucm`, `sspace` and
+`dfactor` standard errors are OIM (observed information via the
+numerical Hessian of the exact likelihood, delta method for transformed
+parameters); Stata defaults to OPG for some of these commands, so point
+estimates and log likelihoods are the comparable quantities.  `arima`
+reports OPG standard errors by default and OIM with `vce(oim)`.  Every estimator here is
 verified against independent references in the regression suite
 (tests 72-75) — statsmodels where its optimizer succeeds, and the
 large-kappa limit of the diffuse likelihood where it does not (see
@@ -1609,7 +1612,7 @@ we may revisit based on testing.
 ## Econometric estimators
 
 - **ARIMA is exact ML** (state-space engine, since v1.6.37); standard
-  errors are OIM where Stata defaults to OPG.
+  errors are OPG by default, OIM with `vce(oim)`.
 
 - **ARIMA MA standard errors** have a 1–5% precision loss from the
   numerical-Hessian computation. Point estimates are unaffected.
@@ -2021,7 +2024,7 @@ A quick reference for Stata users adapting to `tea`.
 
 - `xtreg, be` uses simple OLS on panel means.
 
-- `arima` is exact ML (v1.6.37+); SEs are OIM (Stata: OPG).
+- `arima` is exact ML (v1.6.37+); SEs are OPG, or OIM with `vce(oim)`.
 
 - `i.country#c.L.gdp` doesn’t parse; pre-compute the lag.
 

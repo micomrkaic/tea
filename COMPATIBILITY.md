@@ -190,10 +190,10 @@ Documented graphics deviations from Stata:
   Verified against statsmodels exact ML: identical log-likelihoods to
   4 decimals on AR, MA, ARMA-with-constant, ARIMA(0,1,1), and
   regression-with-ARMA-errors test problems.
-- Standard errors are OIM: the numerical Hessian of the exact
-  likelihood (computed in the transformed parameter space, delta
-  method back).  Stata's arima defaults to OPG/BHHH, so SEs differ in
-  finite samples.  Note also that statsmodels' cov_type='oim' for
+- Standard errors were OIM until v1.6.66: the numerical Hessian of the
+  exact likelihood (computed in the transformed parameter space, delta
+  method back).  Since v1.6.67 the default is OPG, as in Stata, and
+  `vce(oim)` gives the Hessian form; see the v1.6.67 section.  Note also that statsmodels' cov_type='oim' for
   ARMA terms is itself an approximation: the finite-difference Hessian
   of statsmodels' own log-likelihood at its own optimum reproduces
   tea's standard errors (to 5 decimals), not the ones statsmodels
@@ -788,3 +788,60 @@ fifth digit; the others moved standard errors, p-values or a sign.
   theta is taken as 0 and the result is pooled OLS.  With the old
   sigma_u the same data gave theta = 1 and the fe estimates.  Neither is
   an estimate of anything; the case is noted because the golden moved.
+
+## Second comparison with Stata (v1.6.67)
+
+`compare.do` (464 results) was run in tea 1.6.66 and StataNow 19.5.
+444 agreed, 20 did not.
+
+### Confirmed by this run
+
+Everything v1.6.66 changed without a Stata number to check against:
+the clustered factor G/(G-1) for `logit`, `probit` and `poisson`; the
+`ivregress` option `small` in its classical, robust and clustered forms;
+Welch's degrees of freedom; `xtreg, re` with robust standard errors and
+its sigma_u; the MacKinnon p-values with a constant and with a trend, on
+both sides of each surface; the Phillips-Perron p-values; the ARIMA log
+likelihoods.
+
+### Changed in tea
+
+| Result | Was | Now |
+|---|---|---|
+| `xtreg, fe`: sigma_u | sqrt(var(fitted effects) - sigma_e^2/T) | standard deviation of the fitted effects |
+| `xtreg, fe`: rho | from that sigma_u | from the new one |
+| `xtreg, fe`: R-squared between | that of the between regression | squared correlation of ybar_i with xbar_i'b |
+| `xtreg, vce(cluster v)`, `v` not constant within panels | computed | refused, r(498), with a pointer to `areg` |
+| `dfuller`, `pperron` with `noconstant`: p-value | from the no-constant surface | not reported; `r(p)` is missing |
+| `arima` standard errors | observed information | outer product of gradients; `vce(oim)` for the old form |
+
+On the fourth row: Stata's two standard errors for `xtreg, fe
+vce(cluster year)` were identical to those of the fit before it, which
+is what a refused command under `capture` leaves behind.  That is an
+inference from the numbers, not from the log.  The comparison now pins
+the return code so the next run says so directly.
+
+### Not changed: the ARIMA estimates
+
+tea and Stata report the same log likelihood to ten digits for each of
+the three models.  Their coefficients differ by 1 to 20 parts in
+100,000.  An independent exact-likelihood maximization of the
+ARIMA(0,1,1) puts theta at 0.2721501; tea reports 0.2721501, Stata
+0.2721401.  The gap is where Stata's optimizer stops, so tea was left
+alone, and `stata19.pins` records Stata's values for block d4 with a
+tolerance of 1e-3.  With outer-product standard errors tea's now agree
+with Stata's to between one part in a million and one in ten thousand.
+
+### State of the comparison
+
+`stata19.pins` holds 461 of the 462 results `compare.do` prints; the
+last is the return code just mentioned.  `make compare-test` checks all
+461 on every build.
+
+### Open
+
+- The other state-space estimators (`ucm`, `sspace`, `dfactor`) still
+  stop when the likelihood stops changing and still report
+  observed-information standard errors.  They are not in `compare.do`.
+- Unbalanced panels, factor variables, `margins`, `tabulate`, `merge`
+  and `reshape` are not in `compare.do` either.

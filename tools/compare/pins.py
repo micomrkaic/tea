@@ -13,6 +13,10 @@ only the reference printed, and a count of the ones that agree (listed in
 full with --all).  The exit code is 1 if anything differs or is missing
 on one side, else 0.
 
+A reference line may end in `tol=1e-3` to give that pin its own tolerance.
+stata19.pins uses this for the ARIMA estimates, where the two programs'
+optimizers stop a few parts in 100,000 apart.
+
 With --subset the reference may hold fewer pins than tea prints: pins
 only in tea's log are counted but are not a failure.  `make compare-test`
 uses this against tools/compare/stata19.pins, the results confirmed in
@@ -27,9 +31,10 @@ import re
 import sys
 
 PIN = re.compile(r"^PIN\s+(\S+)\s*(.*?)\s*$")
+TOL = re.compile(r"\s+tol=(\S+)$")
 
 
-def read(path):
+def read(path, tols=None):
     pins, order = {}, []
     with open(path, errors="replace") as fh:
         for raw in fh:
@@ -37,6 +42,11 @@ def read(path):
             if not m:
                 continue
             name, text = m.group(1), m.group(2)
+            t = TOL.search(text)
+            if t:
+                text = text[:t.start()]
+                if tols is not None:
+                    tols[name] = float(t.group(1))
             if name not in pins:
                 order.append(name)
             pins[name] = text            # a repeated pin: the last one counts
@@ -81,8 +91,9 @@ def main():
         args = [a for a in args if a != sys.argv[sys.argv.index("--tol") + 1]]
     if len(args) != 2:
         sys.exit(__doc__)
+    own = {}
     tea, tea_order = read(args[0])
-    ref, ref_order = read(args[1])
+    ref, ref_order = read(args[1], own)
     if not tea:
         sys.exit("pins: no PIN lines in %s" % args[0])
     if not ref:
@@ -93,7 +104,7 @@ def main():
         if name not in ref:
             continue
         a, b = number(tea[name]), number(ref[name])
-        (same if agree(a, b, tol) else differ).append((name, a, b))
+        (same if agree(a, b, own.get(name, tol)) else differ).append((name, a, b))
     only_tea = [n for n in tea_order if n not in ref]
     only_ref = [n for n in ref_order if n not in tea]
 
