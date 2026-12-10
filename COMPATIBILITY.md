@@ -938,3 +938,72 @@ order of `reshape wide`'s new variables.
   `margins` then cannot rebuild that column.
 - `i.var#c.L.x`: still no time-series operator inside a factor term.
 - `areg` takes plain variables only (no `i.`, no `L.`).
+
+## Third comparison with Stata (v1.6.69)
+
+Run 3, StataNow 19.5 SE against tea 1.6.68: 939 results, 922 agreed to
+seven digits.  Of the 17 that differed, 11 are the ARIMA estimates
+already explained (block d4, recorded with a tolerance).  The other six
+were three things, and tea was changed on all three.
+
+| Pins | tea 1.6.68 | Stata | What it was |
+|---|---|---|---|
+| `f6.sum.b.value`, `f6.sum.b.capital` | 0.1156, 0.2307 | -0.1151, 0 | which collinear variable is omitted |
+| `e1.fe.df_m` | 2 | 11 | `e(df_m)` after `xtreg, fe` counts the panel effects |
+| `e7.re.thta_min`, `_50`, `_max` | 0.8612 | missing | no `e(thta_*)` for a balanced panel |
+
+### Which collinear variable goes
+
+v1.6.68 omitted the later of two collinear regressors.  That is not
+Stata's rule: in `regress invest value capital vc`, with `vc = value +
+capital`, Stata omits `capital`, not `vc`.  It omits `capital` in the
+order `vc value capital` too, and of two indicators that add up to the
+constant it omits the second.
+
+One rule fits all four observations and is what tea now does: take the
+constant first; then, each time, take the variable with the largest sum
+of squares left once the variables already taken are projected out, the
+earlier one on a tie; omit what is never taken.  (`vc` is the largest
+and goes in first; `value` and `capital` then have exactly the same
+amount left, and `value` is the earlier.)
+
+Four observations do not pin a rule down.  Block f9 of `compare.do` puts
+21 more arrangements to Stata, chosen so that the candidates disagree:
+all the orders of the three variables, a variable and twice itself, a
+variable and a thousandth of itself, exact copies, three indicators of
+unequal size in four orders, `noconstant`, `xtreg` fe and re, `logit`.
+For `capital value vc` this rule says `value` goes; "the variable with
+the least variation goes" says `capital`.
+
+### Found on the way
+
+- `foreach x of local L` and `foreach x of numlist 1/3` ran their body
+  zero times and said nothing.  The manual documents the first form.
+  Both work now, with `of global` and `of newlist`; anything else after
+  `of` is an error.
+- `foreach x in "a b" c` took `"a` and `b"` as two elements.  A quoted
+  string is one element.
+- `areg` with collinear regressors returned coefficients with standard
+  errors in the hundreds of thousands and return code 0.  It now omits
+  by the rule above and says which variable went.
+- New: `local n : word count ...`, `local w : word 2 of ...`.
+
+### State of the comparison
+
+`stata19.pins` holds 939 results, every one of them printed by Stata or
+agreed with it.  `compare.do` prints 979; the 40 not yet confirmed are
+blocks e8 and f9 and `g1.aw.*`.
+
+Settled by run 3, from the list of things I was unsure of: `e(rmse_#)`
+in `var` divides by T - K; the percentile rule gives Stata's
+`e(thta_50)`; `_b[1.firm]` reads 0 for a base level; `reshape wide`
+orders the new variables by j value; a failed `merge, assert()` returns
+9; `xtreg, fe vce(cluster year)` returns 498 in both.
+
+### Decisions that are yours
+
+1. The collinearity rule is the best fit to four observations, not a
+   documented rule.  If f9 comes back different, it changes again.
+2. `e(df_m)` after `xtreg, fe` with `vce(robust)` or `vce(cluster)` is
+   left at the number of slopes; only the classical case was observed.
+   Block e8 asks.

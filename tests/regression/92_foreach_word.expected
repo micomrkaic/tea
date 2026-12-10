@@ -1,0 +1,29 @@
+local: [apple]
+local: [pear]
+local: [blood orange]
+global: [u]
+global: [v]
+numlist: 1
+numlist: 2
+numlist: 3
+numlist: 10
+numlist: 15
+numlist: 20
+numlist: 7
+numlist: 3
+numlist: 2
+numlist: 1
+in: [a b]
+in: [c]
+in: [d e f]
+newlist: p
+newlist: q
+count = 3  second = pear  third = [blood orange]  ninth = []
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+varlist: invest
+varlist: value
+local x: word needs `count' or a word number, as in  : word 2 of `list'
+word without a number: rc = 198
+local x: extended macro function `piece' not supported (tea has: subinstr, word)
+unknown extended function: rc = 198
+foreach: varlist nosuch: variable not found

@@ -57,12 +57,16 @@ display "test on a base level: rc = " _rc
 capture noisily testparm i.late
 display "testparm on a variable not in the model: rc = " _rc
 
-* of two collinear variables the later one goes; the constant stays
+* which collinear variable goes: the constant is taken first, then each
+* time the variable with the most left in it (the earlier one on a tie).
+* Of value, capital and their sum Stata omits capital, in either order.
 gen vc = value + capital
 quietly regress invest value capital vc
-display "value capital vc: rank = " e(rank) "  _b[vc] = " _b[vc] "  _b[value] = " %9.6f _b[value]
+display "value capital vc: rank = " e(rank) "  _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  _b[value] = " %9.6f _b[value]
 quietly regress invest vc value capital
 display "vc value capital: _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc]
+quietly areg invest value capital vc, absorb(firm)
+display "areg value capital vc: _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  df_m = " e(df_m)
 gen byte d1 = firm <= 5
 gen byte d2 = firm > 5
 quietly regress invest d1 d2
@@ -79,7 +83,9 @@ display "lincom after re: z = " %9.4f r(z) "  r(t) = " r(t)
 quietly xtreg invest value capital, fe
 quietly test value capital
 display "after xtreg, fe: F(" r(df) ", " r(df_r) ") = " %9.3f r(F)
-display "fe: corr(u_i, Xb) = " %7.4f e(corr) "  F_f = " %8.3f e(F_f) "  g_avg = " e(g_avg)
+display "fe: corr(u_i, Xb) = " %7.4f e(corr) "  F_f = " %8.3f e(F_f) "  g_avg = " e(g_avg) "  df_m = " e(df_m)
+quietly xtreg invest value capital, re
+display "balanced re: theta = " %6.4f e(theta) "  thta_50 = " e(thta_50)
 quietly logit big i.era capital
 quietly testparm i.era
 display "after logit: chi2(" r(df) ") = " %9.4f r(chi2)
