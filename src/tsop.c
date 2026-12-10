@@ -243,6 +243,69 @@ static int materialize_tsop(Frame *f, char op, int lag, const char *varname,
 
 /* ---- public API ------------------------------------------------------- */
 
+/* ---- the command's sample ----------------------------------------------
+ * Factor variables take their levels from the rows the command will
+ * use.  The dispatcher says what the command's [if] and [in] are; the
+ * expander adds the rows where a variable of the varlist is missing,
+ * and remembers the variables of earlier varlists of the same command
+ * (the dependent variable is expanded before the regressors). */
+static TsopCmd g_cmd;
+
+void tsop_cmd_begin(const char *ifexp, long in_lo, long in_hi, TsopCmd *save)
+{
+    if(save) *save = g_cmd;
+    memset(&g_cmd, 0, sizeof g_cmd);
+    g_cmd.active = 1;
+    g_cmd.ifexp = ifexp;
+    g_cmd.in_lo = in_lo; g_cmd.in_hi = in_hi;
+    factor_bases_reset();
+}
+
+void tsop_cmd_end(const TsopCmd *save)
+{
+    if(save) g_cmd = *save; else memset(&g_cmd, 0, sizeof g_cmd);
+}
+
+static void cmd_require(int col)
+{
+    for(int k = 0; k < g_cmd.nreq; k++) if(g_cmd.req[k] == col) return;
+    if(g_cmd.nreq < TSOP_MAX_REQ) g_cmd.req[g_cmd.nreq++] = col;
+}
+
+/* The rows the command will use, as far as the expander can tell: the
+ * command's [if] and [in], and every variable in `cols` (and in the
+ * varlists expanded earlier in the command) not missing. */
+static char *sample_rows(Frame *f, const int *cols, int ncols)
+{
+    size_t N = f->nobs;
+    char *m = malloc(N ? N : 1);
+    memset(m, 1, N ? N : 1);
+    if(g_cmd.active){
+        Node *ifn = NULL; const char *perr = NULL;
+        if(g_cmd.ifexp && g_cmd.ifexp[0]) ifn = expr_parse(g_cmd.ifexp, f, &perr);
+        EvalCtx ec = {0}; ec.f = f;
+        for(size_t i = 0; i < N; i++){
+            if(g_cmd.in_lo > 0 && (long)i + 1 < g_cmd.in_lo){ m[i] = 0; continue; }
+            if(g_cmd.in_hi > 0 && (long)i + 1 > g_cmd.in_hi){ m[i] = 0; continue; }
+            if(ifn){ ec.i = i; ec.n = (long)i + 1; ec.N = (long)N;
+                     if(!expr_eval_bool(ifn, &ec)) m[i] = 0; }
+        }
+        node_free(ifn);
+        tsidx_free(ec.tsidx); accs_free(&ec.accs);
+        for(int k = 0; k < g_cmd.nreq; k++){
+            int c = g_cmd.req[k];
+            if(c < 0 || c >= f->nvar || f->vars[c].type != VT_NUM) continue;
+            for(size_t i = 0; i < N; i++) if(sv_is_miss(f->vars[c].num[i])) m[i] = 0;
+        }
+    }
+    for(int k = 0; k < ncols; k++){
+        int c = cols[k];
+        if(c < 0 || c >= f->nvar || f->vars[c].type != VT_NUM) continue;
+        for(size_t i = 0; i < N; i++) if(sv_is_miss(f->vars[c].num[i])) m[i] = 0;
+    }
+    return m;
+}
+
 int tsop_expand_varlist(Frame *f, const char *varlist,
                         int **out_indices, int *n_temps, const char **err)
 {
@@ -251,10 +314,11 @@ int tsop_expand_varlist(Frame *f, const char *varlist,
     *n_temps = 0;
 
     int original_nvar = f->nvar;
-    int *indices = NULL; int n = 0, cap = 0;
 
     /* Paren-aware tokenizer (same as in regress's parse_regressors). */
     char buf[2048]; snprintf(buf, sizeof buf, "%s", varlist ? varlist : "");
+    enum { MAXTOK = 512 };
+    char *toks[MAXTOK]; int ntok = 0;
     char *p = buf;
     while(*p){
         while(*p == ' ' || *p == '\t') p++;
@@ -267,73 +331,102 @@ int tsop_expand_varlist(Frame *f, const char *varlist,
             p++;
         }
         if(*p){ *p = 0; p++; }
+        if(ntok == MAXTOK){ *err = "too many terms in the variable list"; return -1; }
+        toks[ntok++] = tok;
+    }
 
-        /* Try TS-op form. */
+    /* Pass 1: everything that is not a factor token becomes columns now;
+     * factor tokens are only read, so that the plan of the model and the
+     * sample are known before any of them is expanded. */
+    int **part = calloc((size_t)(ntok ? ntok : 1), sizeof *part);
+    int *npart = calloc((size_t)(ntok ? ntok : 1), sizeof *npart);
+    char *is_fac = calloc((size_t)(ntok ? ntok : 1), 1);
+    int *cols = NULL; int ncols = 0, ccap = 0;      /* variables read, for the sample */
+    int any_fac = 0, rcfail = 0;
+    #define NOTE_COL(ci) do{ if(ncols == ccap){ ccap = ccap ? ccap*2 : 32; \
+        cols = realloc(cols, (size_t)ccap * sizeof *cols); } cols[ncols++] = (ci); }while(0)
+
+    factor_plan_reset();
+    for(int t = 0; t < ntok && !rcfail; t++){
+        const char *tok = toks[t];
         char op = 0;
         int lags[64]; int nl = 0;
         const char *vars[64]; int nv = 0;
         char vbuf[1024];
         int rc = tsop_parse_token(f, tok, &op, lags, &nl, vars, &nv,
                                   vbuf, sizeof vbuf, err);
-        if(rc < 0){
-            free(indices);
-            tsop_drop_temps(f, f->nvar - original_nvar);
-            return -1;
-        }
+        if(rc < 0){ rcfail = 1; break; }
         if(rc > 0){
             /* Cross product: emit one column per (lag, var). */
-            for(int i = 0; i < nl; i++){
+            part[t] = malloc((size_t)(nl * nv + 1) * sizeof(int));
+            for(int i = 0; i < nl && !rcfail; i++){
                 for(int j = 0; j < nv; j++){
                     int idx = materialize_tsop(f, op, lags[i], vars[j], err);
-                    if(idx < 0){
-                        free(indices);
-                        tsop_drop_temps(f, f->nvar - original_nvar);
-                        return -1;
-                    }
-                    if(n == cap){ cap = cap ? cap*2 : 16;
-                                  indices = realloc(indices, cap*sizeof *indices); }
-                    indices[n++] = idx;
+                    if(idx < 0){ rcfail = 1; break; }
+                    part[t][npart[t]++] = idx;
+                    NOTE_COL(idx);
                 }
             }
             continue;
         }
-
-        /* Factor-variable token (i.var, c.var, ib<n>.var, or any token
-         * containing '#').  Dispatched here so all commands that go
-         * through tsop_expand_varlist get factor support uniformly. */
         if(factor_is_factor_token(tok)){
-            int *fi = NULL; int fn_temps = 0; const char *ferr = NULL;
-            int got = factor_expand_token(f, tok, &fi, &fn_temps, &ferr);
-            if(got < 0){
+            const char *ferr = NULL;
+            int fv[64];
+            int nfv = factor_token_vars(f, tok, fv, 64, &ferr);
+            if(nfv < 0 || factor_plan_token(tok, &ferr) < 0){
                 *err = ferr ? ferr : "factor expansion failed";
-                free(indices);
-                tsop_drop_temps(f, f->nvar - original_nvar);
-                return -1;
+                rcfail = 1; break;
             }
-            for(int k = 0; k < got; k++){
-                if(n == cap){ cap = cap ? cap*2 : 16;
-                              indices = realloc(indices, cap*sizeof *indices); }
-                indices[n++] = fi[k];
-            }
-            free(fi);
+            for(int k = 0; k < nfv; k++) NOTE_COL(fv[k]);
+            is_fac[t] = 1; any_fac = 1;
             continue;
         }
-
         /* Plain token: use varlist_expand. */
         int *raw = NULL;
         int got = varlist_expand(f, tok, &raw);
         if(got < 0){
             *err = "variable not found";
-            free(raw); free(indices);
-            tsop_drop_temps(f, f->nvar - original_nvar);
-            return -1;
+            free(raw); rcfail = 1; break;
         }
+        part[t] = raw; npart[t] = got;
         for(int k = 0; k < got; k++){
-            if(n == cap){ cap = cap ? cap*2 : 16;
-                          indices = realloc(indices, cap*sizeof *indices); }
-            indices[n++] = raw[k];
+            NOTE_COL(raw[k]);
+            factor_plan_plain(f->vars[raw[k]].name);
         }
-        free(raw);
+    }
+
+    /* Pass 2: the factor tokens, with the plan and the sample in hand. */
+    if(!rcfail && any_fac){
+        char *sample = sample_rows(f, cols, ncols);
+        for(int t = 0; t < ntok && !rcfail; t++){
+            if(!is_fac[t]) continue;
+            int *fi = NULL; int fn_temps = 0; const char *ferr = NULL;
+            int got = factor_expand_token(f, toks[t], sample, &fi, &fn_temps, &ferr);
+            if(got < 0){
+                *err = ferr ? ferr : "factor expansion failed";
+                rcfail = 1; break;
+            }
+            part[t] = fi; npart[t] = got;
+        }
+        free(sample);
+    }
+    #undef NOTE_COL
+
+    int *indices = NULL; int n = 0;
+    if(!rcfail){
+        int total = 0;
+        for(int t = 0; t < ntok; t++) total += npart[t];
+        indices = malloc((size_t)(total ? total : 1) * sizeof *indices);
+        for(int t = 0; t < ntok; t++)
+            for(int k = 0; k < npart[t]; k++) indices[n++] = part[t][k];
+        /* later varlists of this command see these variables' missing rows */
+        if(g_cmd.active) for(int k = 0; k < ncols; k++) cmd_require(cols[k]);
+    }
+    for(int t = 0; t < ntok; t++) free(part[t]);
+    free(part); free(npart); free(is_fac); free(cols);
+    if(rcfail){
+        tsop_drop_temps(f, f->nvar - original_nvar);
+        return -1;
     }
 
     *out_indices = indices;

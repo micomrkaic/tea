@@ -852,6 +852,7 @@ int do_arima(Cmd *c)
     e->df_r = (int)(n_d - K);
     e->df_m = K - hc;
     e->has_cons = hc;
+    e->use_z = 1;
     e->rmse = rmse;
     e->sigma2 = sigma2;
     e->se_kind = SE_CLASSICAL;

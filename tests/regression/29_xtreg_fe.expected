@@ -34,7 +34,7 @@ R-squared:                                      Obs per panel:
      Overall = 0.9470                           max               =          4
 
                                                 F(1, 8)           =        inf
-corr(u_i, Xb) = 1.0000                          p-value (F)       =     0.0000
+corr(u_i, Xb) = 0.9461                          p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
            y |   Estimate  Std. error      t p-value   lower 95%   upper 95%
@@ -58,7 +58,7 @@ R-squared:                                      Obs per panel:
      Overall = 0.9470                           max               =          4
 
                                                 F(1, 8)           =        inf
-corr(u_i, Xb) = 1.0000                          p-value (F)       =     0.0000
+corr(u_i, Xb) = 0.9461                          p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
            y |   Estimate  Cluster SE      t p-value   lower 95%   upper 95%
@@ -83,7 +83,7 @@ R-squared:                                      Obs per panel:
      Overall = 0.9470                           max               =          4
 
                                                 F(1, 8)           =        inf
-corr(u_i, Xb) = 1.0000                          p-value (F)       =     0.0000
+corr(u_i, Xb) = 0.9461                          p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
            y |   Estimate  Cluster SE      t p-value   lower 95%   upper 95%

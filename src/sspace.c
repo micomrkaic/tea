@@ -406,7 +406,7 @@ int do_ucm(Cmd *c){
         memcpy(ee->b,bpost,(size_t)nrow*sizeof(double));
         ee->V=malloc((size_t)nrow*nrow*sizeof(double));
         memcpy(ee->V,Vpost,(size_t)nrow*nrow*sizeof(double));
-        ee->N=nobs; ee->df_r=(int)(nobs-nrow); ee->df_m=nrow; ee->has_cons=0;
+        ee->N=nobs; ee->df_r=(int)(nobs-nrow); ee->df_m=nrow; ee->has_cons=0; ee->use_z=1;
         ee->se_kind=SE_CLASSICAL;
         ee->nobs_at_fit=c->f->nobs;
         ee->used=calloc(c->f->nobs,1);

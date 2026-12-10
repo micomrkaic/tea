@@ -22,7 +22,7 @@ R-squared:                                      Obs per panel:
      Overall = 0.9722                           max               =          4
 
                                                 F(1, 7)           =    9712.27
-corr(u_i, Xb) = 1.0000                          p-value (F)       =     0.0000
+corr(u_i, Xb) = 0.9749                          p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
            y |   Estimate  Std. error      t p-value   lower 95%   upper 95%

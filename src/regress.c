@@ -27,6 +27,7 @@
 #include "expr.h"
 #include "cmd.h"
 #include "tsop.h"
+#include "factor.h"
 #include "interp.h"
 #include "estimates.h"
 #include "linalg.h"
@@ -39,6 +40,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <ctype.h>
+#include <fnmatch.h>
 
 /* ---- build the design matrix ------------------------------------------- */
 typedef struct {
@@ -85,6 +87,15 @@ void store_coef_macros(Estimates *e, MacroKV **tbl)
             snprintf(val, sizeof val, "%.10g", se);
         }
         mac_set(tbl, key, val);
+    }
+    /* the base levels of this command's factor variables: _b[1.firm]
+     * and _b[1b.firm] are 0 when firm 1 is the base */
+    factor_bases_commit();
+    for(int i = 0; i < factor_bases_count(); i++){
+        const char *nm = factor_base_name(i);
+        if(est_idx_of(e, nm) >= 0) continue;
+        snprintf(key, sizeof key, "_b[%s]", nm);  mac_set(tbl, key, "0");
+        snprintf(key, sizeof key, "_se[%s]", nm); mac_set(tbl, key, "0");
     }
 }
 
@@ -240,8 +251,22 @@ static void mat_inv_sym(double *A, int n){
 /* ---- OLS solve with collinearity dropping ------------------------------ */
 /* Returns: K-vector beta in b (zeros at omitted indices), N-vector resid,
  * K-flag array omitted[], and effective rank r in *rank.  Uses dgelsd. */
+static int ols_solve_drop_p(double *X, double *y, long N, long K,
+                          double *b, double *resid, int *omitted, int *rank, int prio);
+/* The last column is the constant in every design built here that has
+ * one; ols_solve_drop takes it to be, ols_solve_drop_p is told. */
 static int ols_solve_drop(double *X, double *y, long N, long K,
                           double *b, double *resid, int *omitted, int *rank){
+    int prio = -1;
+    if(K > 0 && N > 0){
+        const double *last = X + (size_t)(K-1)*N; int cst = last[0] != 0;
+        for(long i=1;i<N && cst;i++) if(last[i] != last[0]) cst = 0;
+        if(cst) prio = (int)K-1;
+    }
+    return ols_solve_drop_p(X, y, N, K, b, resid, omitted, rank, prio);
+}
+static int ols_solve_drop_p(double *X, double *y, long N, long K,
+                          double *b, double *resid, int *omitted, int *rank, int prio){
     /* dgelsd solves min ||y-Xb||^2 returning the min-norm solution and rank.
      * We use it to detect rank deficiency, then re-solve dropping collinear
      * columns to match Stata's "omitted" reporting. */
@@ -275,21 +300,15 @@ static int ols_solve_drop(double *X, double *y, long N, long K,
         return 0;
     }
 
-    /* Rank deficient: greedily drop columns by QR with column pivoting.
-     * LAPACKE_dgeqp3 returns pivots; we keep the first eff_rank pivoted
-     * columns and zero out the rest.  Then re-solve on the kept subset. */
-    int *jpvt = calloc(K, sizeof(int));
-    double *Xp = malloc((size_t)N*K*sizeof(double));
-    memcpy(Xp, X, (size_t)N*K*sizeof(double));
-    double *tau = malloc(K*sizeof(double));
-    int info_qp = LAPACKE_dgeqp3(LAPACK_COL_MAJOR, N, K, Xp, N, jpvt, tau);
-    free(Xp); free(tau);
-    if(info_qp){ free(jpvt); return info_qp; }
-    /* jpvt is 1-based: kept columns are jpvt[0..eff_rank-1]-1; dropped are the rest. */
-    int *keep = calloc(K, sizeof(int));
-    for(int k=0;k<eff_rank;k++) keep[jpvt[k]-1] = 1;
-    for(int k=0;k<K;k++) if(!keep[k]) omitted[k] = 1;
-    free(jpvt); free(keep);
+    /* Rank deficient: omit, in the order of the varlist, every column
+     * the columns before it already span (the constant first, so it is
+     * an indicator that goes and not the constant) — Stata's choice of
+     * which collinear variable to drop.  Then re-solve on the rest. */
+    {
+        int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, omitted);
+        eff_rank = (int)K - n_om;
+        *rank = eff_rank;
+    }
 
     /* Build reduced design and solve via dgels. */
     int Kr = eff_rank;
@@ -552,7 +571,8 @@ int do_regress(Cmd *c){
     double *resid = malloc(D.N * sizeof(double));
     int *omitted = calloc(D.K, sizeof(int));
     int rank=0;
-    int rc = ols_solve_drop(Xfit, yfit, D.N, D.K, b, resid, omitted, &rank);
+    int rc = ols_solve_drop_p(Xfit, yfit, D.N, D.K, b, resid, omitted, &rank,
+                              D.has_cons ? D.K - 1 : -1);
     if(rc){ fprintf(stderr,"regress: numerical solve failed (LAPACK info=%d)\n",rc);
         design_free(&D); free(b); free(resid); free(omitted);
         free(Xw_alloc); free(yw_alloc);
@@ -721,6 +741,23 @@ int do_regress(Cmd *c){
     snprintf(bb,sizeof bb,"%.10g",e->F_p); mac_set(&c->ip->rret,"e(p)",bb);
     snprintf(bb,sizeof bb,"%d",e->df_m); mac_set(&c->ip->rret,"e(df_m)",bb);
     snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"e(df_r)",bb);
+    { int rk = 0; for(int j=0;j<e->K;j++) if(!e->omitted[j]) rk++;
+      snprintf(bb,sizeof bb,"%d",rk); mac_set(&c->ip->rret,"e(rank)",bb); }
+    snprintf(bb,sizeof bb,"%.10g",e->mss); mac_set(&c->ip->rret,"e(mss)",bb);
+    snprintf(bb,sizeof bb,"%.10g",e->rss); mac_set(&c->ip->rret,"e(rss)",bb);
+    if(e->se_kind == SE_CLUSTER){
+        snprintf(bb,sizeof bb,"%ld",e->n_clusters); mac_set(&c->ip->rret,"e(N_clust)",bb); }
+    /* Gaussian log likelihoods of the fit and of the constant-only
+     * model: -N/2 (1 + ln 2 pi + ln(RSS/N)) */
+    if(!c->wexp[0] && e->N > 0){
+        double n = (double)e->N;
+        if(e->rss > 0){
+            snprintf(bb,sizeof bb,"%.10g",-0.5*n*(1.0 + log(2.0*M_PI) + log(e->rss/n)));
+            mac_set(&c->ip->rret,"e(ll)",bb); }
+        if(e->tss > 0){
+            snprintf(bb,sizeof bb,"%.10g",-0.5*n*(1.0 + log(2.0*M_PI) + log(e->tss/n)));
+            mac_set(&c->ip->rret,"e(ll_0)",bb); }
+    }
     store_coef_macros(e, &c->ip->rret);
 
     /* clean up D (used was transferred out) */
@@ -1133,6 +1170,82 @@ static int predict_core(Cmd *c)
  *
  * We build R one row at a time as we parse tokens, then form q×K R, q×1 r,
  * compute Rb-r, R V R', invert, and the quadratic form. */
+/* A coefficient name in a test or lincom: letters, digits, _, and the
+ * . # of time-series and factor names (L.x, 2.firm, 1.big#c.value). */
+static int coef_name_scan(const char *p, char *nm, size_t sz)
+{
+    size_t n = 0;
+    if(!(isalnum((unsigned char)*p) || *p == '_')) return 0;
+    while(p[n] && n + 1 < sz){
+        unsigned char ch = (unsigned char)p[n];
+        if(isalnum(ch) || ch == '_' || ch == '#') nm[n] = (char)ch;
+        else if(ch == '.' && (isalnum((unsigned char)p[n+1]) || p[n+1] == '_')) nm[n] = '.';
+        else break;
+        n++;
+    }
+    nm[n] = 0;
+    return (int)n;
+}
+
+static bool is_base_level(const char *nm)
+{
+    for(int i = 0; i < factor_bases_count(); i++)
+        if(!strcmp(factor_base_name(i), nm)) return true;
+    return false;
+}
+
+/* Wald test of the q rows R b = r, with the estimator's own reference
+ * distribution: F(q, df_r), or chi2(q) when its inference is asymptotic. */
+static int wald_report(Cmd *c, Estimates *e, const double *R, const double *r, int q,
+                       char (*labels)[128])
+{
+    int K = e->K;
+    double *Rb = malloc((size_t)q*sizeof(double));
+    for(int i=0;i<q;i++){
+        double s = 0;
+        for(int j=0;j<K;j++) s += R[(size_t)i*K + j] * e->b[j];
+        Rb[i] = s - r[i];
+    }
+    double *RV = malloc((size_t)q*K*sizeof(double));   /* q × K */
+    for(int i=0;i<q;i++) for(int j=0;j<K;j++){
+        double s = 0;
+        for(int kk=0;kk<K;kk++) s += R[(size_t)i*K + kk] * e->V[(size_t)kk*K + j];
+        RV[(size_t)i*K + j] = s;
+    }
+    double *RVRt = calloc((size_t)q*q, sizeof(double));
+    for(int i=0;i<q;i++) for(int j=0;j<q;j++){
+        double s = 0;
+        for(int kk=0;kk<K;kk++) s += RV[(size_t)i*K + kk] * R[(size_t)j*K + kk];
+        RVRt[(size_t)i*q + j] = s;
+    }
+    mat_inv_sym(RVRt, q);
+
+    double W = 0;
+    for(int i=0;i<q;i++) for(int j=0;j<q;j++) W += Rb[i] * RVRt[(size_t)i*q + j] * Rb[j];
+
+    printf("\n");
+    for(int i=0;i<q;i++) printf("  [%d]  %s\n", i+1, labels[i]);
+    printf("\n");
+    char b32[32];
+    if(e->use_z){
+        double pv = tea_pval_chi2(W, q);
+        printf("       chi2(%d) = %.2f,   p-value = %.4f\n\n", q, W, pv);
+        snprintf(b32,sizeof b32,"%.10g",W);  mac_set(&c->ip->rret,"r(chi2)",b32);
+        snprintf(b32,sizeof b32,"%.10g",pv); mac_set(&c->ip->rret,"r(p)",b32);
+        snprintf(b32,sizeof b32,"%d",q);     mac_set(&c->ip->rret,"r(df)",b32);
+    } else {
+        double F = W / q;
+        double pv = tea_pval_f(F, q, e->df_r);
+        printf("       F(%d, %d) = %.2f,   p-value = %.4f\n\n", q, e->df_r, F, pv);
+        snprintf(b32,sizeof b32,"%.10g",F);  mac_set(&c->ip->rret,"r(F)",b32);
+        snprintf(b32,sizeof b32,"%.10g",pv); mac_set(&c->ip->rret,"r(p)",b32);
+        snprintf(b32,sizeof b32,"%d",q);     mac_set(&c->ip->rret,"r(df)",b32);
+        snprintf(b32,sizeof b32,"%d",e->df_r); mac_set(&c->ip->rret,"r(df_r)",b32);
+    }
+    free(Rb); free(RV); free(RVRt);
+    return 0;
+}
+
 int do_test(Cmd *c){
     Estimates *e = c->ws->last_est;
     if(!e){ fprintf(stderr,"test: no estimates available\n"); return 301; }
@@ -1142,25 +1255,22 @@ int do_test(Cmd *c){
     /* Per-row formatted strings for printing. */
     char (*labels)[128] = NULL;
 
-    /* Token parser that understands TS-op-style names ("L.growth"). */
     const char *p = c->varlist;
     while(*p){
         while(*p==' '||*p=='\t') p++;
         if(!*p) break;
         /* read a coefficient name */
-        char nm[64]; int n=0;
-        if(!(isalpha((unsigned char)*p) || *p=='_')){
+        char nm[64];
+        int n = coef_name_scan(p, nm, sizeof nm);
+        if(n == 0){
             fprintf(stderr,"test: parse error near '%s'\n",p);
             free(R); free(r); free(labels); return 198;
         }
-        while(*p && n<63){
-            if(isalnum((unsigned char)*p) || *p=='_'){ nm[n++]=*p++; }
-            else if(*p=='.' && (isalnum((unsigned char)p[1])||p[1]=='_')){ nm[n++]=*p++; }
-            else break;
-        }
-        nm[n]=0;
+        p += n;
         int k = est_idx_of(e, nm);
-        if(k<0){ fprintf(stderr,"test: %s not a coefficient\n",nm);
+        if(k<0){
+            if(is_base_level(nm)) fprintf(stderr,"test: %s is a base level (its coefficient is 0 by construction)\n",nm);
+            else fprintf(stderr,"test: %s not a coefficient\n",nm);
             free(R); free(r); free(labels); return 111; }
         if(e->omitted[k]){ fprintf(stderr,"test: %s is omitted\n",nm);
             free(R); free(r); free(labels); return 198; }
@@ -1175,24 +1285,19 @@ int do_test(Cmd *c){
         if(*p == '='){
             p++;
             while(*p==' '||*p=='\t') p++;
-            if(isalpha((unsigned char)*p) || *p=='_'){
-                /* coefficient name on RHS */
-                char rnm[64]; int rn=0;
-                while(*p && rn<63){
-                    if(isalnum((unsigned char)*p) || *p=='_'){ rnm[rn++]=*p++; }
-                    else if(*p=='.' && (isalnum((unsigned char)p[1])||p[1]=='_')){ rnm[rn++]=*p++; }
-                    else break;
-                }
-                rnm[rn]=0;
-                int kr = est_idx_of(e, rnm);
-                if(kr<0){ fprintf(stderr,"test: %s not a coefficient\n",rnm);
-                    free(R); free(r); free(labels); return 111; }
+            char rnm[64];
+            int rn = coef_name_scan(p, rnm, sizeof rnm);
+            int kr = rn > 0 ? est_idx_of(e, rnm) : -1;
+            if(kr >= 0){
+                p += rn;
                 rhs_kind = 2; rhs_kidx = kr;
                 snprintf(rhs_label, sizeof rhs_label, "%s", rnm);
             } else {
                 char *endp; double v = strtod(p, &endp);
-                if(endp == p){ fprintf(stderr,"test: expected number or coef name after '='\n");
-                    free(R); free(r); free(labels); return 198; }
+                if(endp == p || isalpha((unsigned char)*endp) || *endp == '_'){
+                    if(rn > 0) fprintf(stderr,"test: %s not a coefficient\n",rnm);
+                    else fprintf(stderr,"test: expected number or coef name after '='\n");
+                    free(R); free(r); free(labels); return rn > 0 ? 111 : 198; }
                 p = endp;
                 rhs_val = v; rhs_kind = 1;
                 snprintf(rhs_label, sizeof rhs_label, "%g", v);
@@ -1221,43 +1326,86 @@ int do_test(Cmd *c){
     if(q < 1){ fprintf(stderr,"test: at least one hypothesis required\n");
         free(R); free(r); free(labels); return 198; }
 
-    /* Compute Rb - r (q×1) and R V R' (q×q). */
-    double *Rb = malloc(q*sizeof(double));
-    for(int i=0;i<q;i++){
-        double s = 0;
-        for(int j=0;j<K;j++) s += R[(size_t)i*K + j] * e->b[j];
-        Rb[i] = s - r[i];
+    int rc = wald_report(c, e, R, r, q, labels);
+    free(R); free(r); free(labels);
+    return rc;
+}
+
+/* ---- testparm ------------------------------------------------------------
+ * testparm varlist: are the coefficients on these variables jointly
+ * zero?  The varlist may hold factor terms: i.firm stands for every
+ * level of firm in the model, i.a#i.b for every cell of the interaction,
+ * i.a#c.x for every slope.  Omitted coefficients are left out. */
+static bool testparm_atom_match(const char *pat, const char *atom)
+{
+    /* pat: i.v | ib..v | c.v | v | <n>.v ;  atom: <n>.v | c.v | v */
+    const char *pv = pat; bool want_factor = false;
+    if(!strncmp(pat, "i.", 2)){ pv = pat + 2; want_factor = true; }
+    else if(!strncmp(pat, "ibn.", 4)){ pv = pat + 4; want_factor = true; }
+    else if(pat[0] == 'i' && pat[1] == 'b'){
+        const char *d = strchr(pat, '.'); if(!d) return false;
+        pv = d + 1; want_factor = true;
     }
-    double *RV = malloc((size_t)q*K*sizeof(double));   /* q × K */
-    for(int i=0;i<q;i++) for(int j=0;j<K;j++){
-        double s = 0;
-        for(int kk=0;kk<K;kk++) s += R[(size_t)i*K + kk] * e->V[(size_t)kk*K + j];
-        RV[(size_t)i*K + j] = s;
+    if(want_factor){
+        const char *a = atom;
+        if(!isdigit((unsigned char)*a)) return false;
+        while(isdigit((unsigned char)*a)) a++;
+        return *a == '.' && !strcmp(a + 1, pv);
     }
-    double *RVRt = calloc((size_t)q*q, sizeof(double));
-    for(int i=0;i<q;i++) for(int j=0;j<q;j++){
-        double s = 0;
-        for(int kk=0;kk<K;kk++) s += RV[(size_t)i*K + kk] * R[(size_t)j*K + kk];
-        RVRt[(size_t)i*q + j] = s;
+    return !strcmp(pat, atom);
+}
+
+static bool testparm_match(const char *pat, const char *name)
+{
+    char pb[128], nb[128];
+    snprintf(pb, sizeof pb, "%s", pat); snprintf(nb, sizeof nb, "%s", name);
+    char *ps = NULL, *ns = NULL;
+    char *pa = strtok_r(pb, "#", &ps), *na = strtok_r(nb, "#", &ns);
+    while(pa && na){
+        if(!testparm_atom_match(pa, na)) return false;
+        pa = strtok_r(NULL, "#", &ps); na = strtok_r(NULL, "#", &ns);
     }
-    mat_inv_sym(RVRt, q);
+    return !pa && !na;
+}
 
-    double F = 0;
-    for(int i=0;i<q;i++) for(int j=0;j<q;j++) F += Rb[i] * RVRt[(size_t)i*q + j] * Rb[j];
-    F /= q;
-    double pv = tea_pval_f(F, q, e->df_r);
-
-    printf("\n");
-    for(int i=0;i<q;i++) printf("  [%d]  %s\n", i+1, labels[i]);
-    printf("\n");
-    printf("       F(%d, %d) = %.2f,   p-value = %.4f\n\n", q, e->df_r, F, pv);
-
-    char b32[32]; snprintf(b32,sizeof b32,"%.10g",F); mac_set(&c->ip->rret,"r(F)",b32);
-    snprintf(b32,sizeof b32,"%.10g",pv); mac_set(&c->ip->rret,"r(p)",b32);
-    snprintf(b32,sizeof b32,"%d",q); mac_set(&c->ip->rret,"r(df)",b32);
-
-    free(R); free(r); free(Rb); free(RV); free(RVRt); free(labels);
-    return 0;
+int do_testparm(Cmd *c);
+int do_testparm(Cmd *c){
+    Estimates *e = c->ws->last_est;
+    if(!e){ fprintf(stderr,"testparm: no estimates available\n"); return 301; }
+    int K = e->K;
+    char *pick = calloc((size_t)K, 1);
+    char buf[1024]; snprintf(buf, sizeof buf, "%s", c->varlist);
+    char *sv = NULL; int ntok = 0;
+    for(char *t = strtok_r(buf, " \t", &sv); t; t = strtok_r(NULL, " \t", &sv)){
+        ntok++;
+        if(strstr(t, "##")){
+            fprintf(stderr,"testparm: write the terms of %s out (testparm takes a#b, not a##b)\n", t);
+            free(pick); return 198; }
+        int hit = 0;
+        for(int j = 0; j < K; j++){
+            if(!strcmp(e->xnames[j], "_cons")) continue;
+            if(testparm_match(t, e->xnames[j]) || fnmatch(t, e->xnames[j], 0) == 0){ pick[j] = 1; hit++; }
+        }
+        if(!hit){
+            fprintf(stderr,"testparm: no coefficient of the model matches %s\n", t);
+            free(pick); return 111; }
+    }
+    if(!ntok){ fprintf(stderr,"testparm: a variable list is required\n"); free(pick); return 198; }
+    int q = 0;
+    for(int j = 0; j < K; j++) if(pick[j] && !e->omitted[j]) q++;
+    if(q < 1){ fprintf(stderr,"testparm: every matching coefficient is omitted\n"); free(pick); return 198; }
+    double *R = calloc((size_t)q*K, sizeof(double));
+    double *r = calloc((size_t)q, sizeof(double));
+    char (*labels)[128] = malloc((size_t)q * sizeof *labels);
+    int row = 0;
+    for(int j = 0; j < K; j++) if(pick[j] && !e->omitted[j]){
+        R[(size_t)row*K + j] = 1;
+        snprintf(labels[row], sizeof labels[row], "%s = 0", e->xnames[j]);
+        row++;
+    }
+    int rc = wald_report(c, e, R, r, q, labels);
+    free(R); free(r); free(labels); free(pick);
+    return rc;
 }
 
 /* ---- lincom ------------------------------------------------------------ */
@@ -1310,18 +1458,18 @@ int do_lincom(Cmd *c){
     double var=0; for(int j=0;j<e->K;j++) var += L[j]*VL[j];
     double se = var>0 ? sqrt(var) : 0;
     double t = se>0 ? est/se : 0;
-    double pv = se>0 ? tea_pval_t(t, e->df_r) : 1.0;
-    double tcrit = tea_invt(0.975, e->df_r);
+    double pv = se>0 ? (e->use_z ? 2.0*(1.0 - tea_normal_cdf(fabs(t))) : tea_pval_t(t, e->df_r)) : 1.0;
+    double tcrit = e->use_z ? tea_invnormal(0.975) : tea_invt(0.975, e->df_r);
     /* stored results: r(estimate), r(se), r(t), r(p), r(df) */
     { char bb[40];
       snprintf(bb,sizeof bb,"%.10g",est); mac_set(&c->ip->rret,"r(estimate)",bb);
       snprintf(bb,sizeof bb,"%.10g",se);  mac_set(&c->ip->rret,"r(se)",bb);
-      snprintf(bb,sizeof bb,"%.10g",t);   mac_set(&c->ip->rret,"r(t)",bb);
+      snprintf(bb,sizeof bb,"%.10g",t);   mac_set(&c->ip->rret, e->use_z ? "r(z)" : "r(t)",bb);
       snprintf(bb,sizeof bb,"%.10g",pv);  mac_set(&c->ip->rret,"r(p)",bb);
-      snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"r(df)",bb); }
+      if(!e->use_z){ snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"r(df)",bb); } }
     printf("\n[1]  %s\n\n", c->varlist);
     printf("------------------------------------------------------------------------------\n");
-    printf("%12s |   Estimate  Std. error      t p-value   lower 95%%   upper 95%%\n",e->depvar);
+    printf("%12s |   Estimate  Std. error      %c p-value   lower 95%%   upper 95%%\n",e->depvar, e->use_z ? 'z' : 't');
     printf("-------------+----------------------------------------------------------------\n");
     printf("       [1]   | %10s  %10s %7.2f %5.3f   %10s  %10s\n", gfit(est,9), gfit(se,9), t, pv, gfit(est-tcrit*se,9), gfit(est+tcrit*se,9));
     printf("------------------------------------------------------------------------------\n");
@@ -1672,6 +1820,26 @@ int do_xtreg(Cmd *c)
         snprintf(bb,sizeof bb,"%ld",D.N); mac_set(&c->ip->rret,"e(N)",bb);
         snprintf(bb,sizeof bb,"%ld",G_obs); mac_set(&c->ip->rret,"e(N_g)",bb);
         snprintf(bb,sizeof bb,"%.10g",r2_be); mac_set(&c->ip->rret,"e(r2_b)",bb);
+        snprintf(bb,sizeof bb,"%.10g",r2_be); mac_set(&c->ip->rret,"e(r2)",bb);
+        snprintf(bb,sizeof bb,"%.10g",e->rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
+        snprintf(bb,sizeof bb,"%d",e->df_m); mac_set(&c->ip->rret,"e(df_m)",bb);
+        snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"e(df_r)",bb);
+        if(e->df_m > 0 && e->df_r > 0 && r2_be < 1){
+            double Fb = (r2_be / e->df_m) / ((1.0 - r2_be) / e->df_r);
+            snprintf(bb,sizeof bb,"%.10g",Fb); mac_set(&c->ip->rret,"e(F)",bb);
+        }
+        {
+            long tmn = 0, tmx = 0, tsum = 0, gg = 0;
+            for(long g=0; g<G; g++){ long cnt = grps[g].count; if(cnt <= 0) continue;
+                if(!gg || cnt < tmn) tmn = cnt;
+                if(!gg || cnt > tmx) tmx = cnt;
+                tsum += cnt; gg++; }
+            if(gg){
+                snprintf(bb,sizeof bb,"%ld",tmn); mac_set(&c->ip->rret,"e(g_min)",bb);
+                snprintf(bb,sizeof bb,"%.10g",(double)tsum/gg); mac_set(&c->ip->rret,"e(g_avg)",bb);
+                snprintf(bb,sizeof bb,"%ld",tmx); mac_set(&c->ip->rret,"e(g_max)",bb);
+            }
+        }
         store_coef_macros(e, &c->ip->rret);
 
         free(Xb); free(yb); free(XtX);
@@ -1866,12 +2034,32 @@ int do_xtreg(Cmd *c)
             xbar_b[g] = s; xbsum += s;
         }
         double xb_m_g = xbsum / G;
-        double cuv=0, cuu=0, cvv=0;
-        for(long g=0; g<G; g++){
-            double du=alpha[g]-alpha_m, dv=xbar_b[g]-xb_m_g;
-            cuv+=du*dv; cuu+=du*du; cvv+=dv*dv;
+        /* corr(u_i, Xb): over the observations — each row carries its
+         * panel's effect and its own x_it'b.  (Up to v1.6.67 this was the
+         * correlation of the panel effects with the panel means of Xb,
+         * one point per panel: -0.1698 on the Grunfeld data where the
+         * observation-level figure, the one Stata reports, is -0.1517.) */
+        double cvv=0;                 /* panel-level, for R-squared between */
+        for(long g=0; g<G; g++){ double dv=xbar_b[g]-xb_m_g; cvv+=dv*dv; }
+        (void)alpha_m;
+        {
+            double su=0, sv=0; long nn=0;
+            for(long g=0; g<G; g++)
+                for(long i=grps[g].first; i<=grps[g].last; i++){
+                    double fit=0;
+                    for(int j=0; j<D.K; j++) if(!omitted[j]) fit += D.X[(size_t)j*D.N + i] * b[j];
+                    su += alpha[g]; sv += fit; nn++;
+                }
+            double mu = su/nn, mv = sv/nn, ouv=0, ouu=0, ovv=0;
+            for(long g=0; g<G; g++)
+                for(long i=grps[g].first; i<=grps[g].last; i++){
+                    double fit=0;
+                    for(int j=0; j<D.K; j++) if(!omitted[j]) fit += D.X[(size_t)j*D.N + i] * b[j];
+                    double du=alpha[g]-mu, dv=fit-mv;
+                    ouv+=du*dv; ouu+=du*du; ovv+=dv*dv;
+                }
+            if(ouu>0 && ovv>0) corr_uXb = ouv / sqrt(ouu*ovv);
         }
-        if(cuu>0 && cvv>0) corr_uXb = cuv / sqrt(cuu*cvv);
         /* R-squared between, for the fixed-effects fit: the squared
          * correlation of the panel means of y with xbar_i'b, b being the
          * within coefficients.  (Before v1.6.67 the R-squared of the
@@ -2002,6 +2190,7 @@ int do_xtreg(Cmd *c)
     double F_out = F, F_p_out = F_p;
     double sigma2_out = sigma_e2;
     double theta_min = 0, theta_max = 0, theta_avg = 0;
+    double theta_p5 = 0, theta_p50 = 0, theta_p95 = 0;
     int has_cons_out = 0;
 
     /* ===== Random Effects (Swamy-Arora variant) =====
@@ -2054,6 +2243,22 @@ int do_xtreg(Cmd *c)
             theta_sum += theta[g];
         }
         theta_avg = theta_sum / G;
+        {   /* percentiles of theta over the panels, by the one rule every
+             * percentile in tea follows (see pctile_sorted in commands.c) */
+            double *ts = malloc((size_t)G * sizeof(double));
+            memcpy(ts, theta, (size_t)G * sizeof(double));
+            for(long a=1; a<G; a++){ double x = ts[a]; long b2 = a;
+                while(b2 > 0 && ts[b2-1] > x){ ts[b2] = ts[b2-1]; b2--; } ts[b2] = x; }
+            const double pp[3] = {5, 50, 95}; double *out[3] = {&theta_p5, &theta_p50, &theta_p95};
+            for(int q=0; q<3; q++){
+                double P = (double)G * pp[q] / 100.0;
+                long k = (long)floor(P);
+                if(k >= G) *out[q] = ts[G-1];
+                else if(fabs(P - (double)k) < 1e-9 && k >= 1) *out[q] = 0.5*(ts[k-1] + ts[k]);
+                else *out[q] = ts[k];
+            }
+            free(ts);
+        }
 
         /* Build quasi-demeaned (y*, X*) with an explicit constant column. */
         double *y_re = malloc(D.N * sizeof(double));
@@ -2073,7 +2278,7 @@ int do_xtreg(Cmd *c)
         double *resid_re = malloc(D.N * sizeof(double));
         int *omitted_re = calloc(K_re, sizeof(int));
         int rank_re = 0;
-        int rc_re = ols_solve_drop(X_re, y_re, D.N, K_re, b_re, resid_re, omitted_re, &rank_re);
+        int rc_re = ols_solve_drop_p(X_re, y_re, D.N, K_re, b_re, resid_re, omitted_re, &rank_re, D.K);
         if(rc_re){
             fprintf(stderr,"xtreg, re: numerical solve failed (LAPACK info=%d)\n", rc_re);
             free(theta); free(y_re); free(X_re); free(b_re); free(resid_re); free(omitted_re);
@@ -2276,6 +2481,7 @@ int do_xtreg(Cmd *c)
     e->sigma_u = sigma_u; e->sigma_e = sigma_e; e->rho = rho;
     e->F_u = F_u; e->F_u_p = F_u_p;
     e->corr_u_Xb = mode_re ? 0.0 : corr_uXb;  /* RE assumes corr(u,X)=0 */
+    e->use_z = mode_re ? 1 : 0;
 
     est_free(c->ws->last_est);
     c->ws->last_est = e;
@@ -2334,10 +2540,11 @@ int do_xtreg(Cmd *c)
         const char *selab = se_kind==SE_ROBUST?"Robust SE":
                             se_kind==SE_CLUSTER?"Cluster SE":"Std. error";
         printf("------------------------------------------------------------------------------\n");
-        printf("%12s |   Estimate  %-10s      t p-value   lower 95%%   upper 95%%\n",
-               e->depvar, selab);
+        /* random effects: asymptotic inference, so z and the normal */
+        printf("%12s |   Estimate  %-10s      %c p-value   lower 95%%   upper 95%%\n",
+               e->depvar, selab, mode_re ? 'z' : 't');
         printf("-------------+----------------------------------------------------------------\n");
-        double tcrit = tea_invt(0.975, (double)df_r_out);
+        double tcrit = mode_re ? tea_invnormal(0.975) : tea_invt(0.975, (double)df_r_out);
         for(int i=0; i<K_out; i++){
             if(omitted_out[i]){
                 printf("%12s | %10s  (omitted)\n", xnames_out[i], "0");
@@ -2345,7 +2552,8 @@ int do_xtreg(Cmd *c)
             }
             double se = sqrt(V_out[(size_t)i*K_out + i]);
             double t = se>0 ? b_out[i]/se : 0;
-            double p = se>0 ? tea_pval_t(t, (double)df_r_out) : 1.0;
+            double p = se>0 ? (mode_re ? 2.0*(1.0 - tea_normal_cdf(fabs(t)))
+                                       : tea_pval_t(t, (double)df_r_out)) : 1.0;
             double lo = b_out[i] - tcrit*se;
             double hi = b_out[i] + tcrit*se;
             printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", xnames_out[i], gfit(b_out[i],9), gfit(se,9), t, p, gfit(lo,9), gfit(hi,9));
@@ -2382,8 +2590,40 @@ int do_xtreg(Cmd *c)
     snprintf(bb,sizeof bb,"%.10g",sigma_u); mac_set(&c->ip->rret,"e(sigma_u)",bb);
     snprintf(bb,sizeof bb,"%.10g",sigma_e); mac_set(&c->ip->rret,"e(sigma_e)",bb);
     snprintf(bb,sizeof bb,"%.10g",rho); mac_set(&c->ip->rret,"e(rho)",bb);
+    snprintf(bb,sizeof bb,"%ld",T_min); mac_set(&c->ip->rret,"e(g_min)",bb);
+    snprintf(bb,sizeof bb,"%.10g",T_avg); mac_set(&c->ip->rret,"e(g_avg)",bb);
+    snprintf(bb,sizeof bb,"%ld",T_max); mac_set(&c->ip->rret,"e(g_max)",bb);
+    snprintf(bb,sizeof bb,"%d",df_m_out); mac_set(&c->ip->rret,"e(df_m)",bb);
+    { int rk = 0; for(int j=0;j<K_out;j++) if(!omitted_out[j]) rk++;
+      snprintf(bb,sizeof bb,"%d",rk); mac_set(&c->ip->rret,"e(rank)",bb); }
+    if(se_kind == SE_CLUSTER){
+        snprintf(bb,sizeof bb,"%ld",n_cluster_groups); mac_set(&c->ip->rret,"e(N_clust)",bb); }
     if(mode_re){
+        /* theta: its mean over the panels, and its spread (the five
+         * numbers coincide when the panels are balanced) */
         snprintf(bb,sizeof bb,"%.10g",theta_avg); mac_set(&c->ip->rret,"e(theta)",bb);
+        snprintf(bb,sizeof bb,"%.10g",theta_min); mac_set(&c->ip->rret,"e(thta_min)",bb);
+        snprintf(bb,sizeof bb,"%.10g",theta_p5);  mac_set(&c->ip->rret,"e(thta_5)",bb);
+        snprintf(bb,sizeof bb,"%.10g",theta_p50); mac_set(&c->ip->rret,"e(thta_50)",bb);
+        snprintf(bb,sizeof bb,"%.10g",theta_p95); mac_set(&c->ip->rret,"e(thta_95)",bb);
+        snprintf(bb,sizeof bb,"%.10g",theta_max); mac_set(&c->ip->rret,"e(thta_max)",bb);
+        if(isfinite(F_out)){
+            snprintf(bb,sizeof bb,"%.10g",F_out * df_m_out); mac_set(&c->ip->rret,"e(chi2)",bb); }
+        snprintf(bb,sizeof bb,"%.10g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
+        {   /* harmonic mean of the panel sizes */
+            double hs = 0; for(long g=0; g<G; g++) hs += 1.0 / (double)grps[g].count;
+            snprintf(bb,sizeof bb,"%.10g",(double)G / hs); mac_set(&c->ip->rret,"e(Tbar)",bb);
+        }
+    } else {
+        if(isfinite(F_out)){
+            snprintf(bb,sizeof bb,"%.10g",F_out); mac_set(&c->ip->rret,"e(F)",bb); }
+        snprintf(bb,sizeof bb,"%.10g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
+        snprintf(bb,sizeof bb,"%d",df_r_out); mac_set(&c->ip->rret,"e(df_r)",bb);
+        snprintf(bb,sizeof bb,"%ld",G-1); mac_set(&c->ip->rret,"e(df_a)",bb);
+        snprintf(bb,sizeof bb,"%.10g",corr_uXb); mac_set(&c->ip->rret,"e(corr)",bb);
+        if(se_kind == SE_CLASSICAL){
+            snprintf(bb,sizeof bb,"%.10g",F_u); mac_set(&c->ip->rret,"e(F_f)",bb); }
+        snprintf(bb,sizeof bb,"%.10g",rss_w); mac_set(&c->ip->rret,"e(rss)",bb);
     }
     store_coef_macros(e, &c->ip->rret);
 
@@ -2819,6 +3059,7 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
     e->has_cons = !noconst;
     e->r2 = pseudo_r2; e->r2_a = 0; e->rmse = 0;
     e->F = LR_chi2; e->F_p = LR_p;        /* repurpose F/F_p for LR χ² / p */
+    e->use_z = 1;
     e->sigma2 = 0;
     e->se_kind = se_kind;
     snprintf(e->cluster_var, sizeof e->cluster_var, "%s", clvar);
@@ -2882,6 +3123,8 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
     snprintf(bb,sizeof bb,"%.10g",pseudo_r2); mac_set(&c->ip->rret,"e(r2_p)",bb);
     snprintf(bb,sizeof bb,"%.10g",LR_chi2); mac_set(&c->ip->rret,"e(chi2)",bb);
     snprintf(bb,sizeof bb,"%d",df_m); mac_set(&c->ip->rret,"e(df_m)",bb);
+    snprintf(bb,sizeof bb,"%d",(int)Kr); mac_set(&c->ip->rret,"e(rank)",bb);
+    snprintf(bb,sizeof bb,"%d",(int)Kr); mac_set(&c->ip->rret,"e(k)",bb);
     store_coef_macros(e, &c->ip->rret);
 
     mle_fit_free(&fit);
@@ -2924,222 +3167,385 @@ int do_poisson(Cmd *c) { return do_glm_binary(c, &mle_family_poisson); }
  *   ols:     g(η) = 1;                g'(η) = 0
  */
 
-/* Per-observation marginal multipliers for each family.  At observation i
- * and a fixed coefficient k:
- *   contribution to point estimate: g_val * β_k
- *   contribution to gradient row:   g_deriv * X_ij * β_k  (j ≠ k)
- *                                 + g_val                 (j = k)
- * (averaged across i when computing AME). */
-static void margins_g(const char *cmd, double eta, double *g_val, double *g_deriv)
+/* The mean function of the last estimator and its first two derivatives
+ * in the linear index: E(y) = m(eta).  Returns 0 when margins has no
+ * mean function for the command. */
+static int margins_g(const char *cmd, double eta, double *mean, double *g_val, double *g_deriv)
 {
-    if(!strcmp(cmd, "regress") || !strcmp(cmd, "xtreg")){
-        *g_val = 1.0;
-        *g_deriv = 0.0;
+    if(!strcmp(cmd, "regress") || !strcmp(cmd, "xtreg") || !strcmp(cmd, "areg")
+       || !strcmp(cmd, "ivregress") || !strcmp(cmd, "newey") || !strcmp(cmd, "xtivreg")){
+        *mean = eta; *g_val = 1.0; *g_deriv = 0.0;
     } else if(!strcmp(cmd, "logit")){
         double L;
         if(eta >= 0){ double e = exp(-eta); L = 1.0/(1.0+e); }
         else        { double e = exp(eta);  L = e/(1.0+e);    }
+        *mean    = L;
         *g_val   = L * (1.0 - L);
         *g_deriv = L * (1.0 - L) * (1.0 - 2.0*L);
-    } else { /* probit */
+    } else if(!strcmp(cmd, "probit")){
         double phi = tea_normal_pdf(eta);
+        *mean    = tea_normal_cdf(eta);
         *g_val   = phi;
         *g_deriv = -eta * phi;
-    }
+    } else if(!strcmp(cmd, "poisson")){
+        double m = exp(eta);
+        *mean = m; *g_val = m; *g_deriv = m;
+    } else return 0;
+    return 1;
 }
+
+/* ---- margins -------------------------------------------------------------
+ * margins, dydx(*|varlist) [atmeans post]
+ *
+ * A coefficient's column is a product of parts: the indicator of a level
+ * of a factor (2.era), a continuous variable (c.value, or a plain
+ * regressor), or a column tea cannot take apart (L.x), which is treated
+ * as a continuous variable of its own.
+ *
+ *   continuous x:  the derivative of E(y) with respect to x, through
+ *                  every term x is in (x, c.x#c.x, 2.era#c.x), averaged
+ *                  over the estimation sample;
+ *   factor level:  the change in E(y) when every observation is moved
+ *                  from the factor's base level to that level, averaged
+ *                  over the estimation sample.
+ *
+ * Standard errors by the delta method.  post leaves the effects as
+ * estimation results (_b[x], _se[x], test, lincom).  atmeans evaluates
+ * at the means of the regressors and is for models without factor
+ * variables or interactions. */
+typedef struct { char kind; int var; long level; } MAtom;   /* 'L' level, 'C' continuous, 'O' opaque */
+typedef struct { MAtom a[8]; int n; } MCol;
+
+typedef struct {
+    Frame *f; const Estimates *e; const MCol *cols; double **snap;
+    const double *means;          /* atmeans: mean of every frame variable, else NULL */
+    const double *snapmean;       /* atmeans: mean of every opaque column */
+} MCtx;
+
+/* value of atom at row i; *miss set when its variable is missing.
+ * fv >= 0 overrides factor variable fv with level flev. */
+static double matom_val(const MCtx *m, int j, const MAtom *a, size_t i, int fv, long flev, bool *miss)
+{
+    if(a->kind == 'O'){
+        double v = m->means ? m->snapmean[j] : m->snap[j][i];
+        if(sv_is_miss(v)) *miss = true;
+        return v;
+    }
+    double v = m->means ? m->means[a->var] : m->f->vars[a->var].num[i];
+    if(sv_is_miss(v)){ *miss = true; return 0; }
+    if(a->kind == 'C') return v;
+    if(a->var == fv) return flev == a->level ? 1.0 : 0.0;
+    return (long)v == a->level && v == floor(v) ? 1.0 : 0.0;
+}
+
+static double mcol_val(const MCtx *m, int j, size_t i, int fv, long flev, bool *miss)
+{
+    double v = 1.0;
+    for(int q = 0; q < m->cols[j].n; q++) v *= matom_val(m, j, &m->cols[j].a[q], i, fv, flev, miss);
+    return v;
+}
+
+/* derivative of column j with respect to a continuous target: frame
+ * variable cv (cv >= 0), or the opaque column oc */
+static double mcol_deriv(const MCtx *m, int j, size_t i, int cv, int oc, bool *miss)
+{
+    const MCol *c = &m->cols[j];
+    double d = 0;
+    for(int q = 0; q < c->n; q++){
+        bool hit = (c->a[q].kind == 'C' && cv >= 0 && c->a[q].var == cv)
+                || (c->a[q].kind == 'O' && oc == j);
+        if(!hit) continue;
+        double p = 1.0;
+        for(int r = 0; r < c->n; r++) if(r != q) p *= matom_val(m, j, &c->a[r], i, -1, 0, miss);
+        d += p;
+    }
+    return d;
+}
+
+typedef struct { char kind; int var; int col; long level; long base; char name[40]; } MTarget;
 
 int do_margins(Cmd *c)
 {
     Estimates *e = c->ws->last_est;
     if(!e){ fprintf(stderr,"margins: no estimates available\n"); return 301; }
     bool atmeans = opt_present(c->options, "atmeans");
+    bool post = opt_present(c->options, "post");
+    { double a1, a2, a3;
+      if(!margins_g(e->cmd, 0.0, &a1, &a2, &a3)){
+          fprintf(stderr,"margins: not available after %s\n", e->cmd[0] ? e->cmd : "this command");
+          return 198; } }
 
-    /* Parse dydx() option, or default to "*" which means all non-_cons. */
     char dydx_spec[1024] = "";
     bool has_dydx = opt_value(c->options, "dydx", dydx_spec, sizeof dydx_spec);
     if(!has_dydx){
-        /* If the user provided NO option at all, default is to predict E[y]
-         * over the sample (a single number).  v1: just say what we'd do. */
         if(!c->options[0] && !c->varlist[0]){
             fprintf(stderr,"margins: with no dydx() option, would compute "
                            "predicted E[y] over the sample (not yet implemented).\n"
                            "        For v1, please use `margins, dydx(*)`.\n");
             return 198;
         }
-        if(!has_dydx){ has_dydx = true; snprintf(dydx_spec, sizeof dydx_spec, "*"); }
+        snprintf(dydx_spec, sizeof dydx_spec, "*");
+    }
+    if(!e->used){ fprintf(stderr,"margins: in-sample bookkeeping missing\n"); return 198; }
+
+    int K = e->K;
+    Frame *f = c->f;
+    MCol *cols = calloc((size_t)K, sizeof *cols);
+    double **snap = calloc((size_t)K, sizeof(double*));
+    int rc = 0;
+    #define MARG_FREE() do{ for(int k_=0;k_<K;k_++) free(snap[k_]); free(snap); free(cols); }while(0)
+
+    /* take every coefficient's column apart */
+    bool structured = false;       /* a factor level or an interaction anywhere */
+    for(int j = 0; j < K; j++){
+        const char *nm = e->xnames[j];
+        if(!strcmp(nm, "_cons")){ cols[j].n = 0; continue; }
+        char buf[64]; snprintf(buf, sizeof buf, "%s", nm);
+        bool ok = true; int n = 0;
+        char *sv = NULL;
+        for(char *t = strtok_r(buf, "#", &sv); t && ok; t = strtok_r(NULL, "#", &sv)){
+            if(n >= 8){ ok = false; break; }
+            MAtom a; memset(&a, 0, sizeof a);
+            const char *vn = t;
+            if(isdigit((unsigned char)t[0])){
+                char *dot = NULL; long lv = strtol(t, &dot, 10);
+                if(*dot != '.'){ ok = false; break; }
+                a.kind = 'L'; a.level = lv; vn = dot + 1;
+            } else {
+                a.kind = 'C';
+                if(t[0] == 'c' && t[1] == '.') vn = t + 2;
+            }
+            int vi = var_find(f, vn);
+            if(vi < 0 || f->vars[vi].type != VT_NUM){ ok = false; break; }
+            a.var = vi;
+            cols[j].a[n++] = a;
+        }
+        if(ok && n > 0){
+            cols[j].n = n;
+            if(n > 1 || cols[j].a[0].kind == 'L') structured = true;
+            continue;
+        }
+        /* not something to take apart (L.x, D.x): keep the column as it
+         * is and treat it as a variable of its own */
+        int *one = NULL; int temps = 0; const char *vlerr = NULL;
+        int got = tsop_expand_varlist(f, nm, &one, &temps, &vlerr);
+        if(got != 1 || !one){
+            fprintf(stderr,"margins: %s not in current data\n", nm);
+            tsop_drop_temps(f, temps); free(one); MARG_FREE(); return 111;
+        }
+        snap[j] = malloc((f->nobs ? f->nobs : 1) * sizeof(double));
+        memcpy(snap[j], f->vars[one[0]].num, f->nobs * sizeof(double));
+        tsop_drop_temps(f, temps); free(one);
+        cols[j].n = 1; cols[j].a[0].kind = 'O'; cols[j].a[0].var = -1;
+    }
+    if(atmeans && structured){
+        fprintf(stderr,"margins: atmeans is for models without factor variables or interactions;\n"
+                       "         without it the effects are averaged over the sample\n");
+        MARG_FREE(); return 198;
     }
 
-    /* Resolve the requested dydx coefficients to indices in e->xnames. */
-    bool *want = calloc(e->K, sizeof(bool));
-    if(!strcmp(dydx_spec, "*") || !strcmp(dydx_spec, "_all")){
-        for(int k=0;k<e->K;k++){
-            if(e->omitted[k]) continue;
-            if(!strcmp(e->xnames[k], "_cons")) continue;
-            want[k] = true;
+    size_t Nfull = e->nobs_at_fit;
+    if(Nfull > f->nobs) Nfull = f->nobs;
+    MCtx M = { f, e, cols, snap, NULL, NULL };
+
+    /* rows of the estimation sample with every part observed */
+    char *rowok = calloc(Nfull ? Nfull : 1, 1);
+    long N_used = 0;
+    for(size_t i = 0; i < Nfull; i++){
+        if(!e->used[i]) continue;
+        bool miss = false;
+        for(int j = 0; j < K && !miss; j++) if(!e->omitted[j]) (void)mcol_val(&M, j, i, -1, 0, &miss);
+        if(!miss){ rowok[i] = 1; N_used++; }
+    }
+    if(N_used < 1){ fprintf(stderr,"margins: empty estimation sample\n"); free(rowok); MARG_FREE(); return 198; }
+
+    /* the things an effect can be asked for */
+    MTarget *tg = NULL; int ntg = 0, tcap = 0;
+    #define TG_ADD(t_) do{ if(ntg == tcap){ tcap = tcap ? tcap*2 : 16; tg = realloc(tg, (size_t)tcap * sizeof *tg); } tg[ntg++] = (t_); }while(0)
+    /* continuous variables, in the order the model has them */
+    for(int j = 0; j < K; j++){
+        if(e->omitted[j]) continue;
+        for(int q = 0; q < cols[j].n; q++){
+            const MAtom *a = &cols[j].a[q];
+            if(a->kind == 'L') continue;
+            bool seen = false;
+            for(int t = 0; t < ntg; t++)
+                if(tg[t].kind == 'C' && ((a->kind == 'C' && tg[t].var == a->var && tg[t].col < 0)
+                                      || (a->kind == 'O' && tg[t].col == j))) seen = true;
+            if(seen) continue;
+            MTarget t; memset(&t, 0, sizeof t);
+            t.kind = 'C'; t.var = a->kind == 'C' ? a->var : -1; t.col = a->kind == 'O' ? j : -1;
+            snprintf(t.name, sizeof t.name, "%s", a->kind == 'C' ? f->vars[a->var].name : e->xnames[j]);
+            TG_ADD(t);
         }
+    }
+    /* factor variables: the levels in the sample, less the base */
+    for(int j = 0; j < K; j++){
+        for(int q = 0; q < cols[j].n; q++){
+            const MAtom *a = &cols[j].a[q];
+            if(a->kind != 'L') continue;
+            bool seen = false;
+            for(int t = 0; t < ntg; t++) if(tg[t].kind == 'F' && tg[t].var == a->var) seen = true;
+            if(seen) continue;
+            /* levels observed in the sample */
+            long *lv = NULL; int nl = 0, lcap = 0;
+            for(size_t i = 0; i < Nfull; i++){
+                if(!rowok[i]) continue;
+                long x = (long)f->vars[a->var].num[i];
+                bool have = false;
+                for(int z = 0; z < nl; z++) if(lv[z] == x){ have = true; break; }
+                if(have) continue;
+                if(nl == lcap){ lcap = lcap ? lcap*2 : 16; lv = realloc(lv, (size_t)lcap * sizeof *lv); }
+                lv[nl++] = x;
+            }
+            for(int x = 1; x < nl; x++){ long v = lv[x]; int y = x;
+                while(y > 0 && lv[y-1] > v){ lv[y] = lv[y-1]; y--; } lv[y] = v; }
+            /* the base: the smallest level with no coefficient of its own */
+            long base = nl ? lv[0] : 0; bool found = false;
+            for(int z = 0; z < nl && !found; z++){
+                bool has_main = false;
+                for(int k = 0; k < K; k++)
+                    if(cols[k].n == 1 && cols[k].a[0].kind == 'L' && cols[k].a[0].var == a->var
+                       && cols[k].a[0].level == lv[z] && !e->omitted[k]) has_main = true;
+                if(!has_main){ base = lv[z]; found = true; }
+            }
+            for(int z = 0; z < nl; z++){
+                if(lv[z] == base) continue;
+                MTarget t; memset(&t, 0, sizeof t);
+                t.kind = 'F'; t.var = a->var; t.col = -1; t.level = lv[z]; t.base = base;
+                snprintf(t.name, sizeof t.name, "%ld.%s", lv[z], f->vars[a->var].name);
+                TG_ADD(t);
+            }
+            if(nl < 2){      /* one level in the sample: nothing to compare; remember the variable */
+                MTarget t; memset(&t, 0, sizeof t);
+                t.kind = 'X'; t.var = a->var; t.col = -1;
+                TG_ADD(t);
+            }
+            free(lv);
+        }
+    }
+
+    /* which of them were asked for */
+    bool *want = calloc((size_t)(ntg ? ntg : 1), sizeof(bool));
+    if(!strcmp(dydx_spec, "*") || !strcmp(dydx_spec, "_all")){
+        for(int t = 0; t < ntg; t++) want[t] = tg[t].kind != 'X';
     } else {
         char buf[1024]; snprintf(buf, sizeof buf, "%s", dydx_spec);
         char *sp = NULL;
-        for(char *t = strtok_r(buf, " ,", &sp); t; t = strtok_r(NULL, " ,", &sp)){
-            int k = est_idx_of(e, t);
-            if(k < 0){ fprintf(stderr,"margins: %s not a coefficient\n", t);
-                free(want); return 111; }
-            if(e->omitted[k]){ fprintf(stderr,"margins: %s is omitted\n", t);
-                free(want); return 198; }
-            if(!strcmp(e->xnames[k], "_cons")){
-                fprintf(stderr,"margins: dydx(_cons) doesn't make sense\n");
-                free(want); return 198; }
-            want[k] = true;
+        for(char *t = strtok_r(buf, " ,", &sp); t && !rc; t = strtok_r(NULL, " ,", &sp)){
+            if(!strcmp(t, "_cons")){ fprintf(stderr,"margins: dydx(_cons) doesn't make sense\n"); rc = 198; break; }
+            const char *nm = t; int hit = 0;
+            if(!strncmp(t, "c.", 2) || !strncmp(t, "i.", 2)) nm = t + 2;
+            for(int q = 0; q < ntg; q++){
+                if(tg[q].kind == 'X') continue;
+                bool m1 = !strcmp(tg[q].name, t) || !strcmp(tg[q].name, nm);            /* x, c.x, L.x, 2.era */
+                bool m2 = tg[q].kind == 'F' && !strcmp(f->vars[tg[q].var].name, nm);    /* era, i.era: every level */
+                if(m1 || m2){ want[q] = true; hit++; }
+            }
+            if(!hit){
+                if(strchr(t, '#'))
+                    fprintf(stderr,"margins: %s is an interaction; ask for the effect of a variable in it\n", t);
+                else fprintf(stderr,"margins: %s is not a variable of the model\n", t);
+                rc = 111;
+            }
         }
     }
-    int n_want = 0; for(int k=0;k<e->K;k++) if(want[k]) n_want++;
-    if(n_want < 1){
-        fprintf(stderr,"margins: no continuous variables to compute effects for\n");
-        free(want); return 198;
-    }
+    int n_want = 0; for(int t = 0; t < ntg; t++) if(want[t]) n_want++;
+    if(!rc && n_want < 1){ fprintf(stderr,"margins: no variables to compute effects for\n"); rc = 198; }
+    if(rc){ free(want); free(tg); free(rowok); MARG_FREE(); return rc; }
 
-    /* Resolve regressor names to frame columns (with TS-op snapshotting,
-     * same trick as predict).  We need to read the full X matrix at the
-     * in-sample rows. */
-    int *xi = malloc(e->K * sizeof(int));
-    double **snap = calloc(e->K, sizeof(double*));
-    int n_temps = 0;
-    size_t snap_n = c->f->nobs;
-    for(int j=0; j<e->K; j++){
-        if(!strcmp(e->xnames[j], "_cons")){ xi[j] = -1; continue; }
-        int idx = var_find(c->f, e->xnames[j]);
-        if(idx >= 0){ xi[j] = idx; continue; }
-        int *one = NULL; int these_temps = 0; const char *vlerr = NULL;
-        int got = tsop_expand_varlist(c->f, e->xnames[j], &one, &these_temps, &vlerr);
-        if(got != 1 || !one){
-            fprintf(stderr,"margins: %s not in current data\n", e->xnames[j]);
-            tsop_drop_temps(c->f, n_temps + these_temps);
-            for(int k=0;k<j;k++) free(snap[k]);
-            free(snap); free(xi); free(want); free(one); return 111;
-        }
-        snap[j] = malloc(snap_n * sizeof(double));
-        memcpy(snap[j], c->f->vars[one[0]].num, snap_n * sizeof(double));
-        xi[j] = -2;
-        n_temps += these_temps;
-        free(one);
-    }
-    tsop_drop_temps(c->f, n_temps);
-
-    /* Helper to read X[j,i] uniformly. */
-    #define XJI(j, i) ( xi[j] == -1 ? 1.0 \
-                      : xi[j] == -2 ? snap[j][i] \
-                      : c->f->vars[xi[j]].num[i] )
-
-    /* Determine in-sample row indices.  If e->used is missing, fall back
-     * to "all rows where every X is non-missing". */
-    size_t Nfull = e->nobs_at_fit;
-    if(Nfull > c->f->nobs) Nfull = c->f->nobs;
-    if(!e->used){
-        fprintf(stderr,"margins: in-sample bookkeeping missing\n");
-        for(int k=0;k<e->K;k++) free(snap[k]);
-        free(snap); free(xi); free(want); return 198;
-    }
-    long N_used = 0;
-    for(size_t i=0;i<Nfull;i++) if(e->used[i]) N_used++;
-    if(N_used < 1){
-        fprintf(stderr,"margins: empty estimation sample\n");
-        for(int k=0;k<e->K;k++) free(snap[k]);
-        free(snap); free(xi); free(want); return 198;
-    }
-
-    /* Compute either AME (average over sample) or MEM (at sample means). */
-    /* mvec[k] = point estimate for coef k (only filled where want[k]). */
-    double *mvec = calloc(e->K, sizeof(double));
-    /* G is K × K row-major: G[k][j] = ∂m_k/∂β_j.  Stored densely (zero for
-     * !want[k]) so we can multiply by the full V matrix below. */
-    double *G = calloc((size_t)e->K * e->K, sizeof(double));
-
+    /* atmeans: one evaluation, at the means */
+    double *means = NULL, *snapmean = NULL;
     if(atmeans){
-        /* MEM: compute X-bar over the in-sample rows, evaluate at one
-         * point. */
-        double *xbar = calloc(e->K, sizeof(double));
-        for(int j=0;j<e->K;j++){
-            if(xi[j] == -1){ xbar[j] = 1.0; continue; }
-            double s = 0; long n=0;
-            for(size_t i=0;i<Nfull;i++) if(e->used[i]){
-                double v = XJI(j, i);
-                if(!sv_is_miss(v)){ s += v; n++; }
-            }
-            xbar[j] = n>0 ? s/n : 0;
-        }
-        double eta_bar = 0;
-        for(int j=0;j<e->K;j++) if(!e->omitted[j]) eta_bar += e->b[j] * xbar[j];
-        double g_val, g_deriv; margins_g(e->cmd, eta_bar, &g_val, &g_deriv);
-        for(int k=0;k<e->K;k++){
-            if(!want[k]) continue;
-            mvec[k] = g_val * e->b[k];
-            /* ∂m_k/∂β_j = g'(η̄) · x̄_j · β_k  +  g(η̄) · 1{j=k}  */
-            for(int j=0;j<e->K;j++){
-                if(e->omitted[j]) continue;
-                G[(size_t)k*e->K + j] = g_deriv * xbar[j] * e->b[k];
-                if(j == k) G[(size_t)k*e->K + j] += g_val;
-            }
-        }
-        free(xbar);
-    } else {
-        /* AME: sum ∂E/∂x_k over rows, divide by N. */
-        for(size_t i=0;i<Nfull;i++){
-            if(!e->used[i]) continue;
-            double eta = 0;
-            bool miss = false;
-            for(int j=0;j<e->K;j++){
-                if(e->omitted[j]) continue;
-                double v = XJI(j, i);
-                if(sv_is_miss(v)){ miss = true; break; }
-                eta += e->b[j] * v;
-            }
-            if(miss) continue;
-            double g_val, g_deriv; margins_g(e->cmd, eta, &g_val, &g_deriv);
-            for(int k=0;k<e->K;k++){
-                if(!want[k]) continue;
-                mvec[k] += g_val * e->b[k];
-                for(int j=0;j<e->K;j++){
-                    if(e->omitted[j]) continue;
-                    double xij = XJI(j, i);
-                    if(sv_is_miss(xij)) xij = 0;   /* shouldn't happen given outer guard */
-                    G[(size_t)k*e->K + j] += g_deriv * xij * e->b[k];
-                    if(j == k) G[(size_t)k*e->K + j] += g_val;
-                }
-            }
-        }
-        /* divide by N_used */
-        for(int k=0;k<e->K;k++) if(want[k]) mvec[k] /= N_used;
-        for(int k=0;k<e->K;k++) for(int j=0;j<e->K;j++)
-            G[(size_t)k*e->K + j] /= N_used;
-    }
-
-    /* SE via delta method: V(m_k) = G_k · V(β) · G_k'.
-     * Compute K × K matrix V_m = G · V · G' (only the diagonal matters
-     * for the report). */
-    size_t K = e->K > 0 ? (size_t)e->K : 1;
-    double *se = calloc(K, sizeof(double));
-    /* GV[k, *] = G_k · V */
-    double *GV = calloc(K * K, sizeof(double));
-    for(int k=0;k<e->K;k++) if(want[k]){
-        for(int j=0;j<e->K;j++){
+        means = calloc((size_t)(f->nvar ? f->nvar : 1), sizeof(double));
+        snapmean = calloc((size_t)K, sizeof(double));
+        for(int v = 0; v < f->nvar; v++){
+            if(f->vars[v].type != VT_NUM) continue;
             double s = 0;
-            for(int a=0;a<e->K;a++) s += G[(size_t)k*e->K + a] * e->V[(size_t)a*e->K + j];
-            GV[(size_t)k*e->K + j] = s;
+            for(size_t i = 0; i < Nfull; i++) if(rowok[i]) s += f->vars[v].num[i];
+            means[v] = s / (double)N_used;
         }
-    }
-    for(int k=0;k<e->K;k++) if(want[k]){
-        double s = 0;
-        for(int j=0;j<e->K;j++) s += GV[(size_t)k*e->K + j] * G[(size_t)k*e->K + j];
-        se[k] = s > 0 ? sqrt(s) : 0;
+        for(int j = 0; j < K; j++) if(snap[j]){
+            double s = 0;
+            for(size_t i = 0; i < Nfull; i++) if(rowok[i]) s += snap[j][i];
+            snapmean[j] = s / (double)N_used;
+        }
+        M.means = means; M.snapmean = snapmean;
     }
 
-    /* Print Stata-style margins table. */
+    /* effects and their gradients in the coefficients */
+    double *mvec = calloc((size_t)ntg, sizeof(double));
+    double *G = calloc((size_t)ntg * (size_t)K, sizeof(double));
+    double *x = malloc((size_t)K * sizeof(double)), *d = malloc((size_t)K * sizeof(double));
+    double *xb = malloc((size_t)K * sizeof(double));
+    long n_eval = 0;
+    for(size_t i = 0; i < Nfull; i++){
+        if(!rowok[i]) continue;
+        bool miss = false;
+        double eta = 0;
+        for(int j = 0; j < K; j++){ x[j] = e->omitted[j] ? 0 : mcol_val(&M, j, i, -1, 0, &miss); eta += e->b[j] * x[j]; }
+        double mu, g1, g2; margins_g(e->cmd, eta, &mu, &g1, &g2);
+        for(int t = 0; t < ntg; t++){
+            if(!want[t]) continue;
+            if(tg[t].kind == 'C'){
+                double D = 0;
+                for(int j = 0; j < K; j++){
+                    d[j] = e->omitted[j] ? 0 : mcol_deriv(&M, j, i, tg[t].var, tg[t].col, &miss);
+                    D += e->b[j] * d[j];
+                }
+                mvec[t] += g1 * D;
+                for(int j = 0; j < K; j++) if(!e->omitted[j])
+                    G[(size_t)t*K + j] += g2 * x[j] * D + g1 * d[j];
+            } else {
+                double etaL = 0, etaB = 0;
+                for(int j = 0; j < K; j++){
+                    d[j]  = e->omitted[j] ? 0 : mcol_val(&M, j, i, tg[t].var, tg[t].level, &miss);
+                    xb[j] = e->omitted[j] ? 0 : mcol_val(&M, j, i, tg[t].var, tg[t].base, &miss);
+                    etaL += e->b[j] * d[j]; etaB += e->b[j] * xb[j];
+                }
+                double muL, g1L, g2L, muB, g1B, g2B;
+                margins_g(e->cmd, etaL, &muL, &g1L, &g2L);
+                margins_g(e->cmd, etaB, &muB, &g1B, &g2B);
+                mvec[t] += muL - muB;
+                for(int j = 0; j < K; j++) if(!e->omitted[j])
+                    G[(size_t)t*K + j] += g1L * d[j] - g1B * xb[j];
+            }
+        }
+        n_eval++;
+        if(atmeans) break;
+    }
+    for(int t = 0; t < ntg; t++){
+        mvec[t] /= (double)n_eval;
+        for(int j = 0; j < K; j++) G[(size_t)t*K + j] /= (double)n_eval;
+    }
+    free(x); free(d); free(xb);
+
+    /* delta method: Vm = G V G' over the effects asked for */
+    double *Vm = calloc((size_t)ntg * (size_t)ntg, sizeof(double));
+    double *GV = calloc((size_t)K, sizeof(double));
+    for(int t = 0; t < ntg; t++){
+        if(!want[t]) continue;
+        for(int j = 0; j < K; j++){
+            double s = 0;
+            for(int a = 0; a < K; a++) s += G[(size_t)t*K + a] * e->V[(size_t)a*K + j];
+            GV[j] = s;
+        }
+        for(int u = 0; u < ntg; u++){
+            if(!want[u]) continue;
+            double s = 0;
+            for(int j = 0; j < K; j++) s += GV[j] * G[(size_t)u*K + j];
+            Vm[(size_t)t*ntg + u] = s;
+        }
+    }
+    free(GV);
+
     if(!c->quiet){
+        bool any_f = false;
+        for(int t = 0; t < ntg; t++) if(want[t] && tg[t].kind == 'F') any_f = true;
         printf("\n");
         const char *kind_lbl = atmeans ? "evaluated at the sample means" : "averaged over the sample";
         const char *outcome_lbl =
-            (!strcmp(e->cmd,"logit") || !strcmp(e->cmd,"probit")) ? "Pr(y)" :
-            "E(y)";
+            (!strcmp(e->cmd,"logit") || !strcmp(e->cmd,"probit")) ? "Pr(y)" : "E(y)";
         printf("Marginal effects                                Observations    = %8ld\n", N_used);
         printf("Standard errors: delta method, %s covariance\n", e->se_kind==SE_ROBUST?"robust":
                                    e->se_kind==SE_CLUSTER?"cluster-robust":"observed-information");
@@ -3150,25 +3556,60 @@ int do_margins(Cmd *c)
         printf("             |      dy/dx  Std. error      z p-value   lower 95%%   upper 95%%\n");
         printf("-------------+----------------------------------------------------------------\n");
         double zcrit = tea_invnormal(0.975);
-        for(int k=0;k<e->K;k++){
-            if(!want[k]) continue;
-            double z  = se[k]>0 ? mvec[k]/se[k] : 0;
-            double p  = se[k]>0 ? 2.0*(1.0 - tea_normal_cdf(fabs(z))) : 1.0;
-            double lo = mvec[k] - zcrit*se[k];
-            double hi = mvec[k] + zcrit*se[k];
-            printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", e->xnames[k], gfit(mvec[k],9), gfit(se[k],9), z, p, gfit(lo,9), gfit(hi,9));
+        for(int t = 0; t < ntg; t++){
+            if(!want[t]) continue;
+            double v = Vm[(size_t)t*ntg + t];
+            double se = v > 0 ? sqrt(v) : 0;
+            double z  = se>0 ? mvec[t]/se : 0;
+            double p  = se>0 ? 2.0*(1.0 - tea_normal_cdf(fabs(z))) : 1.0;
+            printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", tg[t].name, gfit(mvec[t],9), gfit(se,9), z, p,
+                   gfit(mvec[t] - zcrit*se,9), gfit(mvec[t] + zcrit*se,9));
         }
         printf("------------------------------------------------------------------------------\n");
+        if(any_f) printf("For a factor level, dy/dx is the change from the base level.\n");
     }
 
-    /* r() macros */
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",N_used); mac_set(&c->ip->rret,"r(N)",bb);
 
-    #undef XJI
-    free(want); free(xi);
-    if(snap){ for(int j=0;j<e->K;j++) free(snap[j]); free(snap); }
-    free(mvec); free(G); free(GV); free(se);
+    if(post){
+        /* the effects become the estimation results */
+        Estimates *pe = est_new();
+        snprintf(pe->cmd, sizeof pe->cmd, "margins");
+        snprintf(pe->depvar, sizeof pe->depvar, "%s", e->depvar);
+        pe->K = n_want;
+        pe->xnames = calloc((size_t)n_want, sizeof *pe->xnames);
+        pe->omitted = calloc((size_t)n_want, sizeof(int));
+        pe->b = calloc((size_t)n_want, sizeof(double));
+        pe->V = calloc((size_t)n_want * (size_t)n_want, sizeof(double));
+        int a = 0;
+        for(int t = 0; t < ntg; t++){
+            if(!want[t]) continue;
+            snprintf(pe->xnames[a], 33, "%s", tg[t].name);
+            pe->b[a] = mvec[t];
+            int b2 = 0;
+            for(int u = 0; u < ntg; u++){
+                if(!want[u]) continue;
+                pe->V[(size_t)a*n_want + b2] = Vm[(size_t)t*ntg + u];
+                b2++;
+            }
+            a++;
+        }
+        pe->N = N_used; pe->use_z = 1; pe->se_kind = e->se_kind;
+        pe->nobs_at_fit = e->nobs_at_fit;
+        if(e->used){ pe->used = malloc(e->nobs_at_fit ? e->nobs_at_fit : 1); memcpy(pe->used, e->used, e->nobs_at_fit); }
+        snprintf(pe->fitted_frame, sizeof pe->fitted_frame, "%s", e->fitted_frame);
+        est_free(c->ws->last_est);
+        c->ws->last_est = pe;
+        snprintf(bb,sizeof bb,"%ld",N_used); mac_set(&c->ip->rret,"e(N)",bb);
+        store_coef_macros(pe, &c->ip->rret);
+    }
+
+    free(Vm); free(mvec); free(G); free(means); free(snapmean);
+    free(want); free(tg); free(rowok);
+    MARG_FREE();
+    #undef MARG_FREE
+    #undef TG_ADD
     return 0;
 }
 
@@ -3655,6 +4096,7 @@ int do_ivregress(Cmd *c)
     e->df_m = K - (!noconst ? 1 : 0);
     e->has_cons = !noconst;
     e->r2 = r2; e->r2_a = 0; e->rmse = rmse;
+    e->use_z = small ? 0 : 1;
     e->F = 0; e->F_p = 0;
     e->sigma2 = sigma2;
     e->se_kind = se_kind;

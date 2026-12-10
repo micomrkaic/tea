@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 460 pins, a few seconds.
+2. `compare.do` in tea: about 940 pins, a few seconds.
 3. `compare.do` in Stata, batch mode.  Stata writes `compare.log` in the
    working folder.  (`stata-mp` or `stata` in place of `stata-se` as
    installed; from the Stata window, `do compare.do` with a log open does
@@ -48,6 +48,15 @@ From an empty working folder (the commands write a few files there):
 | b4 | `xtreg` fe, re, be; `hausman` |
 | c1-c3 | `logit`, `probit`, `poisson`, with robust |
 | d1-d6 | `newey`, `dfuller`, `pperron`, `arima`, time-series operators |
+| e1-e7 | panels with holes: `xtreg` fe, re, be, robust and cluster; `hausman`; `areg`; lags across gaps; `test` and `lincom` after re |
+| f1-f8 | factor variables: levels and base, `ib#.` `ib(last)` `ibn.`, interactions with and without main effects, the sample's levels, which collinear variable is dropped, `test` and `testparm`, `margins` |
+| g1-g4 | `tabulate`: one and two variables, `chi2` `lrchi2` `V`, weights, `missing`, `generate()` |
+| h1-h8 | `merge` m:1, 1:m, 1:1, `keep()` `keepusing()` `assert()` `update` `replace`, the uniqueness checks; `reshape` wide and long, a string j, what it refuses |
+| i1-i4 | `var`: stored results, coefficients, lag lists, `dfk`, `small` |
+
+Blocks e to i (v1.6.68) have not been run in Stata yet.  They write three
+small files, `cmp_firms.dta`, `cmp_holes.dta` and `cmp_1935.dta`, in the
+working folder.
 
 Every block runs under `capture noisily`, so a command one program lacks
 costs that block's pins and nothing else.

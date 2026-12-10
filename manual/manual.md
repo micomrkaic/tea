@@ -533,9 +533,20 @@ After `summarize`, the following `r()` macros are set: `r(N)`,
 
 ## `tabulate`
 
-    tabulate region                                 // one-way frequency table
-    tabulate region year, row column cell           // two-way + percentages
-    tabulate region, summarize(gdp) means           // means of gdp by region
+    tabulate region                                 // one-way: frequency, percent, cumulative
+    tabulate region, missing sort                   // missing as a category; most frequent first
+    tabulate region, generate(reg_)                 // indicators reg_1, reg_2, ...
+    tabulate region urban                           // two-way table of counts
+    tabulate region urban, chi2 lrchi2 V            // tests of independence, Cramer's V
+    tabulate region urban, row column cell nofreq   // percentages
+    tab1 region urban year                          // a one-way table of each
+
+Values are ordered as numbers (1, 2, 10) or as strings, and missing
+values are left out unless `missing` is given.  `tabulate` takes one or
+two variables; a third is an error, not a variable that is quietly
+dropped.  Stored: `r(N)`, `r(r)`, and for two variables `r(c)`,
+`r(chi2)`, `r(p)`, `r(chi2_lr)`, `r(p_lr)`, `r(CramersV)`.  fweights are
+counts; aweights are scaled to add up to the number of observations.
 
 ## `correlate` and `pwcorr`
 
@@ -644,6 +655,23 @@ normally or via an abort — is restored automatically, with a note
 After `merge`, the variable `_merge` encodes the match status: 1 =
 master only, 2 = using only, 3 = matched.
 
+    merge m:1 country using attrs, keep(match master) keepusing(region) nogenerate
+    merge 1:1 country year using revised, update            // fill the master's missing values
+    merge 1:1 country year using revised, update replace    // and take the using value in a conflict
+    merge m:1 country using attrs, assert(match)            // stop unless every row matched
+
+- A `1` in `1:1`, `m:1` or `1:m` is checked: if the keys do not identify
+  the rows on that side, `merge` stops with return code 459 and the data
+  are untouched.
+- `_merge` must not exist already (return code 110): drop it, or use
+  `generate(name)` or `nogenerate`.
+- With `update`, a matched row is 3 when nothing changed, 4 when a
+  missing value of the master was filled from the using data, and 5 when
+  the two disagree on a nonmissing value (the master's value stays
+  unless `replace` is given).
+- `assert()` that fails returns 9 and leaves the merged data, `_merge`
+  included, in memory to be looked at.
+
 `m:m` is deliberately rejected. If you think you need `m:m`, you almost
 certainly want a different operation (`joinby`-style cross product, or
 an explicit deduplication before merging).
@@ -726,12 +754,20 @@ and their interactions inline, without manually generating dummies.
 |:----------|:-------------------------------------------------------|
 | `i.var`   | dummies for each non-base level; base = smallest level |
 | `ib2.var` | same, with base level explicitly set to 2              |
+| `ib(last).var` | base = the largest level; also `ib(first)`, `ib(freq)` |
+| `ibn.var` | no base level: a dummy for every level (use with `noconstant`) |
+| `2.var`   | the dummy for one level                                |
 | `c.var`   | continuous regressor (mostly for use inside `#`)       |
 
 </div>
 
     regress wage exper i.region              // region dummies
     regress wage exper ib2.region            // base = region 2
+
+The levels, and the base level, are those of the estimation sample:
+after `if firm >= 3`, or when a lag has removed the first year of every
+panel, the base is the smallest level that is left.  A base level's
+coefficient reads as zero (`_b[1.region]`, `_b[1b.region]`).
 
 `i.var` requires `var` to be numeric. For string identifiers (e.g. ISO
 country codes), use `encode` first:
@@ -745,7 +781,7 @@ country codes), use `encode` first:
 
 | Token  | Meaning                                              |
 |:-------|:-----------------------------------------------------|
-| `A#B`  | cross product: $(K_A - 1) \times (K_B - 1)$ columns  |
+| `A#B`  | interaction; which cells become columns depends on the rest of the model |
 | `A##B` | main effects + interaction (equivalent to `A B A#B`) |
 
 </div>
@@ -756,7 +792,22 @@ country codes), use `encode` first:
 
 The `c.` prefix tells `tea` to treat the variable as continuous in an
 interaction — without it, a numeric variable would be expanded as a
-factor.
+factor (`a#b` is `i.a#i.b`).
+
+Which cells of an interaction enter the model follows Stata.  A cell in
+which some of the factors sit at their base levels is left out when the
+term without those factors is in the model too (the constant always is):
+
+| Model | Columns of the interaction |
+|:------|:---------------------------|
+| `i.a#i.b` | every cell except the one where both are at base |
+| `i.a i.a#i.b` | for each level of `a`, the non-base levels of `b` |
+| `i.a##i.b` | the cells where neither is at base |
+| `i.a#c.x` | a slope for every level of `a` |
+| `i.a#c.x x`, `i.a##c.x` | a slope for every non-base level of `a` |
+
+When regressors are collinear, the one that comes later in the list is
+omitted, and the constant is kept in preference to any of them.
 
 ## Coefficient naming
 
@@ -766,6 +817,9 @@ Factor expansions produce coefficients with structured names that
     regress wage i.region
     display _b[2.region]                      // coefficient on region 2 dummy
     display _b[3.region#c.exper]              // interaction coefficient
+    test 2.region 3.region                    // joint test of two levels
+    testparm i.region                         // every level of region
+    testparm i.region#c.exper                 // every slope of the interaction
 
 ## Known limitation: factor × TS-op composition
 
@@ -819,6 +873,8 @@ combinations:
     test x1 = x2                                  // single restriction
     test x1 = 0, x2 = 0                           // joint (F-test)
     test x1 x2 x3                                 // all = 0 jointly
+
+    testparm x1 x2 i.region                       // all = 0 jointly; i.region = every level
 
     lincom x1 + x2                                 // linear combination + CI
     lincom 0.5*x1 + 0.5*x2 - x3
@@ -879,7 +935,10 @@ to including a full set of group indicators (verified in the test
 suite to every printed digit, standard errors included), but the
 indicators are never materialized.  Degrees of freedom are the
 dummy-equivalent `N - K - G`, so classical, robust, and clustered
-standard errors all match the dummy regression's.
+standard errors all match the dummy regression's.  `_cons` is reported
+as `xtreg, fe` reports it: the intercept at which the absorbed effects
+average zero over the sample.  Stored: `e(N)`, `e(r2)`, `e(r2_a)`,
+`e(rmse)`, `e(rss)`, `e(tss)`, `e(df_m)`, `e(df_r)`, `e(df_a)`.
 
 ## `xtivreg, fe`: panel instrumental variables
 
@@ -957,6 +1016,17 @@ marginal effects:
     margins, dydx(*)                              // average marginal effects
     margins, dydx(x1)                             // just x1
     margins, dydx(*) atmeans                      // at-the-means MEs
+    margins, dydx(region)                         // every level of a factor
+    margins, dydx(*) post                         // leave the effects in _b[] and _se[]
+
+For a continuous variable the effect is the derivative of the predicted
+mean, taken through every term the variable is in (`c.x#c.x`,
+`2.region#c.x`) and averaged over the estimation sample.  For a level of
+a factor variable it is the change in the predicted mean when every
+observation is moved from the base level to that level.  `atmeans` is
+for models without factor variables or interactions.  `margins` follows
+`regress`, `xtreg`, `areg`, `ivregress`, `logit`, `probit` and
+`poisson`.
 
 Standard errors use the delta method.
 
@@ -1090,11 +1160,21 @@ creates the cyclical component under the new name.
 
 ## VARs, Granger causality, and impulse responses
 
-    var y1 y2 [y3 ...], lags(#)
+    var y1 y2 [y3 ...], lags(numlist) [dfk small]
     vargranger
     irf create, step(#)
     irf table [irf|oirf]
     lpirf y1 y2, step(#) [lags(#)]
+
+`lags()` takes the lags in the model: `lags(2)` is lag 2 alone,
+`lags(1/2)` lags 1 and 2 (the default), `lags(1 3)` lags 1 and 3.
+Standard errors use the ML residual variance (divisor $T$) and the table
+reports $z$; `dfk` divides by $T-K$ instead, and `small` reports $t$.
+Stored: `e(N)`, `e(ll)`, `e(aic)`, `e(hqic)`, `e(sbic)`, `e(fpe)`,
+`e(detsig)`, `e(detsig_ml)`, `e(neqs)`, `e(mlag)`, `e(tmin)`, `e(tmax)`,
+per equation `e(rmse_#)`, `e(r2_#)`, `e(ll_#)`, `e(chi2_#)`, `e(k_#)`,
+`e(obs_#)`, and the coefficients as `_b[y1:L.y2]`, `_b[y1:L2.y1]`,
+`_b[y1:_cons]` with their `_se[]`.
 
 `var` estimates a reduced-form VAR by per-equation OLS;
 `vargranger` reports the Granger exclusion Wald tests; `irf`

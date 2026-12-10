@@ -136,7 +136,12 @@ int do_areg(Cmd *c)
     int *vv = NULL;
     int nv = varlist_expand(c->f, c->varlist, &vv);
     if(nv < 2){ tea_err("areg: depvar + at least one regressor\n"); free(vv); return 198; }
-    int yi = vv[0], K = nv - 1;
+    /* K counts the constant: the model is fitted on the data with the
+     * group means taken out and the overall means put back, plus a
+     * column of ones.  The slopes are those of the regression on group
+     * indicators, and _cons is ybar - xbar'b, the value at which the
+     * absorbed effects average zero over the sample. */
+    int yi = vv[0], Kx = nv - 1, K = nv;
     /* sample: complete cases, honoring if/in (house idiom) */
     size_t Nfull = c->f->nobs;
     char *used = calloc(Nfull, 1);
@@ -160,7 +165,7 @@ int do_areg(Cmd *c)
         used[i] = 1; n++;
     }
     node_free(ifn);
-    if(n < K + 2){ tea_err("areg: insufficient observations\n");
+    if(n < Kx + 2){ tea_err("areg: insufficient observations\n");
         free(used); free(vv); return 2000; }
     double *X = malloc((size_t)n*K*sizeof(double));
     double *y = malloc((size_t)n*sizeof(double));
@@ -170,13 +175,25 @@ int do_areg(Cmd *c)
     for(size_t i = 0; i < Nfull; i++){
         if(!used[i]) continue;
         y[r] = c->f->vars[yi].num[i];
-        for(int k = 0; k < K; k++) X[(size_t)k*n + r] = c->f->vars[vv[k+1]].num[i];
+        for(int k = 0; k < Kx; k++) X[(size_t)k*n + r] = c->f->vars[vv[k+1]].num[i];
         av[r] = c->f->vars[ai].num[i];
         r++;
     }
     int G = p2_groups(av, n, g);
+    double ybar = 0, tss = 0;
+    for(long i = 0; i < n; i++) ybar += y[i];
+    ybar /= (double)n;
+    for(long i = 0; i < n; i++) tss += (y[i]-ybar)*(y[i]-ybar);
     p2_demean(y, n, g, G);
-    for(int k = 0; k < K; k++) p2_demean(X + (size_t)k*n, n, g, G);
+    for(long i = 0; i < n; i++) y[i] += ybar;
+    for(int k = 0; k < Kx; k++){
+        double *xk = X + (size_t)k*n, xbar = 0;
+        for(long i = 0; i < n; i++) xbar += xk[i];
+        xbar /= (double)n;
+        p2_demean(xk, n, g, G);
+        for(long i = 0; i < n; i++) xk[i] += xbar;
+    }
+    for(long i = 0; i < n; i++) X[(size_t)Kx*n + i] = 1.0;
     double *b = malloc((size_t)K*sizeof(double));
     double *XtXinv = malloc((size_t)K*K*sizeof(double));
     if(p2_ols(X, y, n, K, b, XtXinv)){
@@ -184,7 +201,7 @@ int do_areg(Cmd *c)
         free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(used);free(vv);
         return 2000;
     }
-    long dfr = n - K - G;
+    long dfr = n - Kx - G;
     double *u = malloc((size_t)n*sizeof(double));
     double ssr = 0;
     for(long i = 0; i < n; i++){
@@ -261,7 +278,8 @@ int do_areg(Cmd *c)
         for(int i2 = 0; i2 < K*K; i2++) V[i2] = XtXinv[i2]*s2;
     }
     char (*names)[33] = calloc(K, 33);
-    for(int k = 0; k < K; k++) snprintf(names[k], 33, "%s", c->f->vars[vv[k+1]].name);
+    for(int k = 0; k < Kx; k++) snprintf(names[k], 33, "%s", c->f->vars[vv[k+1]].name);
+    snprintf(names[Kx], 33, "_cons");
     if(!c->quiet){
         printf("Linear regression, one absorbed fixed effect   Observations    = %8ld\n", n);
         printf("Absorbed variable: %s                          Categories      = %8d\n", ab, G);
@@ -271,6 +289,27 @@ int do_areg(Cmd *c)
         printf("Note: coefficients identical to including %d group indicators; df = N - K - G.\n", G);
     }
     p2_post(c, "areg", c->f->vars[yi].name, names, b, V, K, n, (int)dfr, used, Nfull);
+    {
+        Estimates *ee = c->ws->last_est;
+        double r2 = tss > 0 ? 1.0 - ssr/tss : 0;
+        ee->has_cons = 1; ee->df_m = Kx;
+        ee->r2 = r2; ee->rss = ssr; ee->tss = tss; ee->mss = tss - ssr;
+        ee->rmse = dfr > 0 ? sqrt(ssr/dfr) : 0;
+        ee->r2_a = dfr > 0 ? 1.0 - (1.0 - r2)*((double)n - 1)/(double)dfr : 0;
+        char bb[40];
+        #define ASET(name, fmt_, val) do{ snprintf(bb, sizeof bb, fmt_, val); mac_set(&c->ip->rret, name, bb); }while(0)
+        ASET("e(N)", "%ld", n);
+        ASET("e(r2)", "%.10g", r2);
+        ASET("e(r2_a)", "%.10g", ee->r2_a);
+        ASET("e(rmse)", "%.10g", ee->rmse);
+        ASET("e(rss)", "%.10g", ssr);
+        ASET("e(tss)", "%.10g", tss);
+        ASET("e(df_m)", "%d", Kx);
+        ASET("e(df_r)", "%ld", dfr);
+        ASET("e(df_a)", "%d", G - 1);
+        ASET("e(k_absorb)", "%d", G);
+        #undef ASET
+    }
     free(names); free(X); free(y); free(av); free(g); free(b);
     free(XtXinv); free(u); free(V); free(used); free(vv);
     return 0;

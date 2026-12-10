@@ -23,11 +23,12 @@ line 24: collapse: pweight is not supported by this command
 collapse pweight rc=101
 (200 values changed)
 invest[_n==1] in row 1 = 317.6, row 2 = .
-            hi |      Count     Percent
----------------+----------------------
-             1 |         20     100.00
----------------+----------------------
-         Total |         20     100.00
+
+          hi |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           1 |         20      100.00      100.00
+-------------+-----------------------------------
+       Total |         20      100.00
   20
   20
 line 37: by: count cannot be run group by group

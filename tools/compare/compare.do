@@ -531,4 +531,660 @@ foreach v in dlp l12 f1 s12 {
     display "PIN d6.`v'.sum " %21.15g r(sum)
 }
 
+* ======================= E. unbalanced panels ==========================
+* Grunfeld with holes: every seventh row gone, firm 3 stops in 1944,
+* firm 8 starts in 1940.  158 rows, 10 panels of 8 to 18 years.
+use grunfeld, clear
+drop if mod(_n, 7) == 0
+drop if firm == 3 & year > 1944
+drop if firm == 8 & year < 1940
+xtset firm year
+display "PIN e1.N " _N
+* E1. fixed effects
+capture noisily quietly xtreg invest value capital, fe
+display "PIN e1.fe.rc " _rc
+foreach v in value capital _cons {
+    capture noisily display "PIN e1.fe.b.`v' " %21.15g _b[`v']
+    capture noisily display "PIN e1.fe.se.`v' " %21.15g _se[`v']
+}
+foreach s in N N_g g_min g_avg g_max sigma_u sigma_e rho r2_w r2_b r2_o F F_f corr df_r df_m {
+    display "PIN e1.fe.`s' " %21.15g e(`s')
+}
+capture noisily quietly test value capital
+display "PIN e1.fe.test.F " %21.15g r(F)
+display "PIN e1.fe.test.df_r " %21.15g r(df_r)
+capture noisily quietly xtreg invest value capital, fe vce(robust)
+foreach v in value capital _cons {
+    capture noisily display "PIN e1.fe_r.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly xtreg invest value capital, fe vce(cluster firm)
+foreach v in value capital _cons {
+    capture noisily display "PIN e1.fe_cl.se.`v' " %21.15g _se[`v']
+}
+* E2. random effects: one theta per panel size
+capture noisily quietly xtreg invest value capital, re
+display "PIN e2.re.rc " _rc
+foreach v in value capital _cons {
+    capture noisily display "PIN e2.re.b.`v' " %21.15g _b[`v']
+    capture noisily display "PIN e2.re.se.`v' " %21.15g _se[`v']
+}
+foreach s in N N_g g_min g_avg g_max sigma_u sigma_e rho r2_w r2_b r2_o chi2 thta_min thta_50 thta_max {
+    display "PIN e2.re.`s' " %21.15g e(`s')
+}
+capture noisily quietly test value capital
+display "PIN e2.re.test.chi2 " %21.15g r(chi2)
+display "PIN e2.re.test.p " %21.15g r(p)
+capture noisily quietly test value = capital
+display "PIN e2.re.test1.chi2 " %21.15g r(chi2)
+capture noisily quietly lincom value + capital
+display "PIN e2.re.lincom.est " %21.15g r(estimate)
+display "PIN e2.re.lincom.se " %21.15g r(se)
+display "PIN e2.re.lincom.p " %21.15g r(p)
+capture noisily quietly xtreg invest value capital, re vce(robust)
+foreach v in value capital _cons {
+    capture noisily display "PIN e2.re_r.se.`v' " %21.15g _se[`v']
+}
+* E3. between
+capture noisily quietly xtreg invest value capital, be
+display "PIN e3.be.rc " _rc
+foreach v in value capital _cons {
+    capture noisily display "PIN e3.be.b.`v' " %21.15g _b[`v']
+    capture noisily display "PIN e3.be.se.`v' " %21.15g _se[`v']
+}
+foreach s in N N_g r2_b rmse F df_m df_r {
+    display "PIN e3.be.`s' " %21.15g e(`s')
+}
+* E4. Hausman
+capture noisily quietly xtreg invest value capital, fe
+capture noisily estimates store ufe
+capture noisily quietly xtreg invest value capital, re
+capture noisily estimates store ure
+capture noisily quietly hausman ufe ure
+display "PIN e4.hausman.rc " _rc
+display "PIN e4.hausman.chi2 " %21.15g r(chi2)
+display "PIN e4.hausman.df " %21.15g r(df)
+display "PIN e4.hausman.p " %21.15g r(p)
+* E5. areg and pooled OLS on the same rows
+capture noisily quietly areg invest value capital, absorb(firm)
+display "PIN e5.areg.rc " _rc
+foreach v in value capital _cons {
+    capture noisily display "PIN e5.areg.b.`v' " %21.15g _b[`v']
+    capture noisily display "PIN e5.areg.se.`v' " %21.15g _se[`v']
+}
+display "PIN e5.areg.r2 " %21.15g e(r2)
+display "PIN e5.areg.N " %21.15g e(N)
+* E6. lags and differences do not reach across a hole
+gen li = L.invest
+gen l2i = L2.invest
+gen di = D.invest
+gen fi = F.invest
+foreach v in li l2i di fi {
+    capture noisily quietly summarize `v'
+    display "PIN e6.`v'.n " r(N)
+    display "PIN e6.`v'.sum " %21.15g r(sum)
+}
+capture noisily quietly regress invest L.invest value
+display "PIN e6.lagreg.N " %21.15g e(N)
+foreach v in value _cons {
+    capture noisily display "PIN e6.lagreg.b.`v' " %21.15g _b[`v']
+}
+capture noisily display "PIN e6.lagreg.b.Linvest " %21.15g _b[L.invest]
+capture noisily quietly xtreg invest L.invest value, fe
+display "PIN e6.lagfe.N " %21.15g e(N)
+display "PIN e6.lagfe.N_g " %21.15g e(N_g)
+display "PIN e6.lagfe.g_min " %21.15g e(g_min)
+capture noisily display "PIN e6.lagfe.b.Linvest " %21.15g _b[L.invest]
+capture noisily display "PIN e6.lagfe.se.value " %21.15g _se[value]
+* E7. the balanced panel: results the earlier blocks did not read
+use grunfeld, clear
+xtset firm year
+capture noisily quietly xtreg invest value capital, fe
+foreach s in corr F_f g_min g_avg g_max df_r F {
+    display "PIN e7.fe.`s' " %21.15g e(`s')
+}
+capture noisily quietly xtreg invest value capital, re
+foreach s in chi2 g_avg thta_min thta_50 thta_max {
+    display "PIN e7.re.`s' " %21.15g e(`s')
+}
+capture noisily quietly test value capital
+display "PIN e7.re.test.chi2 " %21.15g r(chi2)
+capture noisily quietly lincom value - capital
+display "PIN e7.re.lincom.p " %21.15g r(p)
+capture noisily quietly areg invest value capital, absorb(firm)
+capture noisily display "PIN e7.areg.b.cons " %21.15g _b[_cons]
+capture noisily display "PIN e7.areg.se.cons " %21.15g _se[_cons]
+foreach s in r2 r2_a rmse df_r df_m N {
+    display "PIN e7.areg.`s' " %21.15g e(`s')
+}
+capture noisily quietly regress invest value capital
+foreach s in rank mss rss ll ll_0 {
+    display "PIN e7.ols.`s' " %21.15g e(`s')
+}
+
+* ======================= F. factor variables ===========================
+use grunfeld, clear
+gen byte big = value > 1000
+gen byte late = year >= 1945
+gen byte era = 1 + (year >= 1942) + (year >= 1949)
+* F1. i.var: levels, base level, joint tests
+capture noisily quietly regress invest value i.firm
+display "PIN f1.rc " _rc
+foreach l in 2 3 10 {
+    capture noisily display "PIN f1.b.`l' " %21.15g _b[`l'.firm]
+    capture noisily display "PIN f1.se.`l' " %21.15g _se[`l'.firm]
+}
+capture noisily display "PIN f1.b.value " %21.15g _b[value]
+capture noisily display "PIN f1.b.base " %21.15g _b[1b.firm]
+capture noisily display "PIN f1.b.base_plain " %21.15g _b[1.firm]
+foreach s in N df_m df_r rank r2 rss {
+    display "PIN f1.`s' " %21.15g e(`s')
+}
+capture noisily quietly test 2.firm 3.firm
+display "PIN f1.test.rc " _rc
+display "PIN f1.test.F " %21.15g r(F)
+display "PIN f1.test.df " %21.15g r(df)
+capture noisily quietly test 2.firm = 3.firm
+display "PIN f1.test_eq.F " %21.15g r(F)
+capture noisily quietly testparm i.firm
+display "PIN f1.testparm.rc " _rc
+display "PIN f1.testparm.F " %21.15g r(F)
+display "PIN f1.testparm.df " %21.15g r(df)
+display "PIN f1.testparm.p " %21.15g r(p)
+* F2. choosing the base level
+capture noisily quietly regress invest value ib3.firm
+capture noisily display "PIN f2.ib3.b.1 " %21.15g _b[1.firm]
+capture noisily display "PIN f2.ib3.b.cons " %21.15g _b[_cons]
+capture noisily quietly regress invest value ib(last).firm
+display "PIN f2.iblast.rc " _rc
+capture noisily display "PIN f2.iblast.b.1 " %21.15g _b[1.firm]
+capture noisily display "PIN f2.iblast.b.cons " %21.15g _b[_cons]
+capture noisily quietly regress invest ibn.era, noconstant
+display "PIN f2.ibn.rc " _rc
+foreach l in 1 2 3 {
+    capture noisily display "PIN f2.ibn.b.`l' " %21.15g _b[`l'.era]
+}
+display "PIN f2.ibn.df_m " %21.15g e(df_m)
+* F3. the levels are those of the estimation sample
+capture noisily quietly regress invest value i.firm if firm >= 3 & firm <= 5
+display "PIN f3.sub.rc " _rc
+capture noisily display "PIN f3.sub.b.4 " %21.15g _b[4.firm]
+capture noisily display "PIN f3.sub.b.5 " %21.15g _b[5.firm]
+capture noisily display "PIN f3.sub.b.cons " %21.15g _b[_cons]
+display "PIN f3.sub.df_m " %21.15g e(df_m)
+display "PIN f3.sub.rank " %21.15g e(rank)
+xtset firm year
+capture noisily quietly regress D.invest i.year if firm <= 2
+display "PIN f3.lag.rc " _rc
+display "PIN f3.lag.N " %21.15g e(N)
+display "PIN f3.lag.df_m " %21.15g e(df_m)
+capture noisily display "PIN f3.lag.b.1937 " %21.15g _b[1937.year]
+capture noisily display "PIN f3.lag.b.1954 " %21.15g _b[1954.year]
+capture noisily display "PIN f3.lag.b.cons " %21.15g _b[_cons]
+* F4. interactions of two factors
+capture noisily quietly regress invest i.big#i.late
+display "PIN f4.cells.rc " _rc
+display "PIN f4.cells.df_m " %21.15g e(df_m)
+display "PIN f4.cells.rss " %21.15g e(rss)
+capture noisily display "PIN f4.cells.b.01 " %21.15g _b[0.big#1.late]
+capture noisily display "PIN f4.cells.b.10 " %21.15g _b[1.big#0.late]
+capture noisily display "PIN f4.cells.b.11 " %21.15g _b[1.big#1.late]
+capture noisily display "PIN f4.cells.b.cons " %21.15g _b[_cons]
+capture noisily quietly regress invest i.big##i.late
+display "PIN f4.full.df_m " %21.15g e(df_m)
+capture noisily display "PIN f4.full.b.big " %21.15g _b[1.big]
+capture noisily display "PIN f4.full.b.late " %21.15g _b[1.late]
+capture noisily display "PIN f4.full.b.11 " %21.15g _b[1.big#1.late]
+capture noisily display "PIN f4.full.se.11 " %21.15g _se[1.big#1.late]
+capture noisily quietly regress invest i.era i.era#i.big
+display "PIN f4.nested.rc " _rc
+display "PIN f4.nested.df_m " %21.15g e(df_m)
+display "PIN f4.nested.rss " %21.15g e(rss)
+capture noisily display "PIN f4.nested.b.era2 " %21.15g _b[2.era]
+capture noisily display "PIN f4.nested.b.11 " %21.15g _b[1.era#1.big]
+capture noisily display "PIN f4.nested.b.31 " %21.15g _b[3.era#1.big]
+capture noisily quietly regress invest ib2.era##i.big
+display "PIN f4.ib2.df_m " %21.15g e(df_m)
+capture noisily display "PIN f4.ib2.b.31 " %21.15g _b[3.era#1.big]
+capture noisily display "PIN f4.ib2.b.cons " %21.15g _b[_cons]
+capture noisily quietly regress invest era#big
+display "PIN f4.bare.rc " _rc
+display "PIN f4.bare.df_m " %21.15g e(df_m)
+display "PIN f4.bare.rss " %21.15g e(rss)
+* F5. a factor and a continuous variable
+capture noisily quietly regress invest i.big#c.value
+display "PIN f5.slopes.rc " _rc
+display "PIN f5.slopes.df_m " %21.15g e(df_m)
+display "PIN f5.slopes.rss " %21.15g e(rss)
+capture noisily display "PIN f5.slopes.b.0 " %21.15g _b[0.big#c.value]
+capture noisily display "PIN f5.slopes.b.1 " %21.15g _b[1.big#c.value]
+capture noisily display "PIN f5.slopes.b.cons " %21.15g _b[_cons]
+capture noisily quietly regress invest i.big##c.value
+display "PIN f5.full.df_m " %21.15g e(df_m)
+capture noisily display "PIN f5.full.b.value " %21.15g _b[value]
+capture noisily display "PIN f5.full.b.big " %21.15g _b[1.big]
+capture noisily display "PIN f5.full.b.inter " %21.15g _b[1.big#c.value]
+capture noisily display "PIN f5.full.se.inter " %21.15g _se[1.big#c.value]
+capture noisily quietly regress invest i.era i.era#c.value capital
+display "PIN f5.sep.df_m " %21.15g e(df_m)
+display "PIN f5.sep.rss " %21.15g e(rss)
+capture noisily display "PIN f5.sep.b.1 " %21.15g _b[1.era#c.value]
+capture noisily display "PIN f5.sep.b.3 " %21.15g _b[3.era#c.value]
+capture noisily quietly testparm i.era#c.value
+display "PIN f5.sep.testparm.F " %21.15g r(F)
+display "PIN f5.sep.testparm.df " %21.15g r(df)
+capture noisily quietly regress invest c.value##c.value
+display "PIN f5.sq.df_m " %21.15g e(df_m)
+capture noisily display "PIN f5.sq.b.value " %21.15g _b[value]
+capture noisily display "PIN f5.sq.b.sq " %21.15g _b[c.value#c.value]
+capture noisily quietly regress invest c.value#c.capital value capital
+capture noisily display "PIN f5.cc.b " %21.15g _b[c.value#c.capital]
+capture noisily display "PIN f5.cc.se " %21.15g _se[c.value#c.capital]
+capture noisily quietly regress invest i.era##i.big##c.value
+display "PIN f5.three.rc " _rc
+display "PIN f5.three.df_m " %21.15g e(df_m)
+display "PIN f5.three.rss " %21.15g e(rss)
+capture noisily display "PIN f5.three.b " %21.15g _b[3.era#1.big#c.value]
+* F6. which of two collinear variables goes
+gen vc = value + capital
+capture noisily quietly regress invest value capital vc
+display "PIN f6.sum.rc " _rc
+display "PIN f6.sum.df_m " %21.15g e(df_m)
+display "PIN f6.sum.rank " %21.15g e(rank)
+capture noisily display "PIN f6.sum.b.value " %21.15g _b[value]
+capture noisily display "PIN f6.sum.b.capital " %21.15g _b[capital]
+capture noisily quietly regress invest vc value capital
+capture noisily display "PIN f6.sum2.b.vc " %21.15g _b[vc]
+capture noisily display "PIN f6.sum2.b.value " %21.15g _b[value]
+gen byte d1 = firm <= 5
+gen byte d2 = firm > 5
+capture noisily quietly regress invest d1 d2
+display "PIN f6.trap.df_m " %21.15g e(df_m)
+capture noisily display "PIN f6.trap.b.d1 " %21.15g _b[d1]
+capture noisily display "PIN f6.trap.b.cons " %21.15g _b[_cons]
+capture noisily quietly logit big d1 d2 capital
+display "PIN f6.logit.rc " _rc
+capture noisily display "PIN f6.logit.b.d1 " %21.15g _b[d1]
+capture noisily display "PIN f6.logit.b.cons " %21.15g _b[_cons]
+* F7. factor variables in other estimators
+capture noisily quietly logit big i.era capital
+display "PIN f7.logit.rc " _rc
+display "PIN f7.logit.ll " %21.15g e(ll)
+foreach l in 2 3 {
+    capture noisily display "PIN f7.logit.b.`l' " %21.15g _b[`l'.era]
+    capture noisily display "PIN f7.logit.se.`l' " %21.15g _se[`l'.era]
+}
+capture noisily quietly test 2.era 3.era
+display "PIN f7.logit.test.chi2 " %21.15g r(chi2)
+display "PIN f7.logit.test.p " %21.15g r(p)
+display "PIN f7.logit.test.df " %21.15g r(df)
+capture noisily quietly testparm i.era
+display "PIN f7.logit.testparm.chi2 " %21.15g r(chi2)
+capture noisily quietly xtreg invest value i.late, fe
+capture noisily display "PIN f7.fe.b.late " %21.15g _b[1.late]
+capture noisily display "PIN f7.fe.se.late " %21.15g _se[1.late]
+capture noisily quietly xtreg invest value i.era#c.capital, re
+display "PIN f7.re.rc " _rc
+foreach l in 1 2 3 {
+    capture noisily display "PIN f7.re.b.`l' " %21.15g _b[`l'.era#c.capital]
+}
+capture noisily quietly poisson era i.big value
+capture noisily display "PIN f7.poisson.b.big " %21.15g _b[1.big]
+display "PIN f7.poisson.ll " %21.15g e(ll)
+* F8. margins: derivatives through interactions, and for a factor level
+* the change from its base level
+capture noisily quietly logit big i.era##c.capital invest
+capture noisily quietly margins, dydx(*) post
+display "PIN f8.logit.rc " _rc
+foreach v in capital invest {
+    capture noisily display "PIN f8.logit.b.`v' " %21.15g _b[`v']
+    capture noisily display "PIN f8.logit.se.`v' " %21.15g _se[`v']
+}
+foreach l in 2 3 {
+    capture noisily display "PIN f8.logit.b.`l' " %21.15g _b[`l'.era]
+    capture noisily display "PIN f8.logit.se.`l' " %21.15g _se[`l'.era]
+}
+capture noisily quietly regress invest c.value##c.value i.era
+capture noisily quietly margins, dydx(value) post
+display "PIN f8.ols.rc " _rc
+capture noisily display "PIN f8.ols.b.value " %21.15g _b[value]
+capture noisily display "PIN f8.ols.se.value " %21.15g _se[value]
+capture noisily quietly probit big i.era capital
+capture noisily quietly margins, dydx(*) post
+capture noisily display "PIN f8.probit.b.capital " %21.15g _b[capital]
+capture noisily display "PIN f8.probit.se.capital " %21.15g _se[capital]
+capture noisily display "PIN f8.probit.b.3 " %21.15g _b[3.era]
+capture noisily display "PIN f8.probit.se.3 " %21.15g _se[3.era]
+capture noisily quietly poisson era value i.big
+capture noisily quietly margins, dydx(*) post
+capture noisily display "PIN f8.poisson.b.value " %21.15g _b[value]
+capture noisily display "PIN f8.poisson.se.value " %21.15g _se[value]
+capture noisily display "PIN f8.poisson.b.big " %21.15g _b[1.big]
+capture noisily display "PIN f8.poisson.se.big " %21.15g _se[1.big]
+capture noisily quietly logit big capital invest
+capture noisily quietly margins, dydx(*) atmeans post
+capture noisily display "PIN f8.atmeans.b.capital " %21.15g _b[capital]
+capture noisily display "PIN f8.atmeans.se.invest " %21.15g _se[invest]
+
+* ======================= G. tabulate ===================================
+use nmes1988, clear
+* G1. one variable
+capture noisily quietly tabulate health
+display "PIN g1.rc " _rc
+display "PIN g1.N " r(N)
+display "PIN g1.r " r(r)
+capture noisily quietly tabulate health if visits > 3
+display "PIN g1.if.N " r(N)
+capture noisily quietly tabulate chronic
+display "PIN g1.num.N " r(N)
+display "PIN g1.num.r " r(r)
+capture noisily quietly tabulate health [fweight = chronic]
+display "PIN g1.fw.rc " _rc
+display "PIN g1.fw.N " r(N)
+display "PIN g1.fw.r " r(r)
+* G2. two variables, and the tests of independence
+capture noisily quietly tabulate health gender, chi2 lrchi2 V
+display "PIN g2.rc " _rc
+foreach s in N r c chi2 p chi2_lr p_lr CramersV {
+    display "PIN g2.`s' " %21.15g r(`s')
+}
+capture noisily quietly tabulate chronic insurance, chi2
+display "PIN g2.num.rc " _rc
+foreach s in N r c chi2 p {
+    display "PIN g2.num.`s' " %21.15g r(`s')
+}
+capture noisily quietly tabulate gender insurance, chi2 V
+foreach s in N r c chi2 p CramersV {
+    display "PIN g2.two.`s' " %21.15g r(`s')
+}
+capture noisily quietly tabulate health gender if visits > 3 & chronic < 3, chi2
+foreach s in N chi2 p {
+    display "PIN g2.if.`s' " %21.15g r(`s')
+}
+capture noisily quietly tabulate health gender [fweight = chronic], chi2
+display "PIN g2.fw.rc " _rc
+foreach s in N chi2 {
+    display "PIN g2.fw.`s' " %21.15g r(`s')
+}
+capture noisily quietly tabulate health gender, row column cell nofreq
+display "PIN g2.pct.rc " _rc
+display "PIN g2.pct.N " r(N)
+capture noisily tabulate health gender region
+display "PIN g2.three.rc " _rc
+* G3. missing values
+use grunfeld, clear
+gen byte era = 1 + (year >= 1942) + (year >= 1949)
+replace era = . if firm == 10 & year > 1950
+gen byte big = value > 1000
+capture noisily quietly tabulate era
+display "PIN g3.N " r(N)
+display "PIN g3.r " r(r)
+capture noisily quietly tabulate era, missing
+display "PIN g3.miss.N " r(N)
+display "PIN g3.miss.r " r(r)
+capture noisily quietly tabulate era big, chi2
+display "PIN g3.two.N " r(N)
+display "PIN g3.two.chi2 " %21.15g r(chi2)
+capture noisily quietly tabulate era big, missing chi2
+display "PIN g3.two_miss.N " r(N)
+display "PIN g3.two_miss.r " r(r)
+display "PIN g3.two_miss.chi2 " %21.15g r(chi2)
+* G4. indicator variables
+capture noisily quietly tabulate era, generate(e_)
+display "PIN g4.rc " _rc
+foreach v in e_1 e_2 e_3 {
+    capture noisily quietly summarize `v'
+    display "PIN g4.`v'.n " r(N)
+    display "PIN g4.`v'.sum " %21.15g r(sum)
+}
+capture noisily quietly tabulate firm, generate(f_)
+capture noisily quietly summarize f_10
+display "PIN g4.f_10.sum " %21.15g r(sum)
+quietly describe
+display "PIN g4.k " r(k)
+
+* ======================= H. merge and reshape ==========================
+* a firm-level file: firm 4 is not in it, firm 77 is in it alone
+use grunfeld, clear
+collapse (mean) mval = value (count) nyr = invest, by(firm)
+drop if firm == 4
+local n1 = _N + 1
+set obs `n1'
+replace firm = 77 in `n1'
+replace mval = 1 in `n1'
+save cmp_firms, replace
+* H1. m:1
+use grunfeld, clear
+drop if firm == 9
+capture noisily quietly merge m:1 firm using cmp_firms
+display "PIN h1.rc " _rc
+display "PIN h1.N " _N
+forvalues m = 1/3 {
+    quietly count if _merge == `m'
+    display "PIN h1.merge`m' " r(N)
+}
+quietly summarize mval
+display "PIN h1.mval.n " r(N)
+display "PIN h1.mval.sum " %21.15g r(sum)
+quietly summarize invest
+display "PIN h1.invest.n " r(N)
+quietly describe
+display "PIN h1.k " r(k)
+* a second merge finds _merge in the way
+capture noisily quietly merge m:1 firm using cmp_firms
+display "PIN h1.again.rc " _rc
+* H2. keep(), keepusing(), generate(), nogenerate
+use grunfeld, clear
+capture noisily quietly merge m:1 firm using cmp_firms, keep(match) nogenerate
+display "PIN h2.match.rc " _rc
+display "PIN h2.match.N " _N
+quietly describe
+display "PIN h2.match.k " r(k)
+use grunfeld, clear
+capture noisily quietly merge m:1 firm using cmp_firms, keep(master match) keepusing(mval) generate(mm)
+display "PIN h2.kept.N " _N
+quietly describe
+display "PIN h2.kept.k " r(k)
+quietly count if mm == 1
+display "PIN h2.kept.master " r(N)
+use grunfeld, clear
+capture noisily quietly merge m:1 firm using cmp_firms, keep(using)
+display "PIN h2.using.N " _N
+* H3. the keys must identify the rows where 1 is claimed
+use grunfeld, clear
+capture noisily merge 1:1 firm using cmp_firms
+display "PIN h3.notunique.rc " _rc
+display "PIN h3.notunique.N " _N
+use grunfeld, clear
+capture noisily merge 1:m firm using cmp_firms
+display "PIN h3.notunique2.rc " _rc
+use cmp_firms, clear
+capture noisily quietly merge 1:m firm using grunfeld
+display "PIN h3.onem.rc " _rc
+display "PIN h3.onem.N " _N
+forvalues m = 1/3 {
+    quietly count if _merge == `m'
+    display "PIN h3.onem.merge`m' " r(N)
+}
+use grunfeld, clear
+capture noisily quietly merge 1:1 firm year using grunfeld
+display "PIN h3.self.rc " _rc
+quietly count if _merge == 3
+display "PIN h3.self.match " r(N)
+* H4. assert()
+use grunfeld, clear
+capture noisily merge m:1 firm using cmp_firms, assert(match)
+display "PIN h4.assert.rc " _rc
+use grunfeld, clear
+drop if firm == 4
+capture noisily quietly merge m:1 firm using cmp_firms, assert(match using)
+display "PIN h4.assert_ok.rc " _rc
+display "PIN h4.assert_ok.N " _N
+* H5. update and replace
+use grunfeld, clear
+keep if year == 1935
+keep firm invest value
+replace value = . if firm <= 3
+replace invest = 0 if firm == 5
+save cmp_holes, replace
+use grunfeld, clear
+keep if year == 1935
+keep firm invest value capital
+capture noisily quietly merge 1:1 firm using cmp_holes
+display "PIN h5.plain.rc " _rc
+quietly summarize invest
+display "PIN h5.plain.invest " %21.15g r(sum)
+use grunfeld, clear
+keep if year == 1935
+keep firm invest value capital
+save cmp_1935, replace
+use cmp_holes, clear
+capture noisily quietly merge 1:1 firm using cmp_1935, update
+display "PIN h5.update.rc " _rc
+forvalues m = 1/5 {
+    quietly count if _merge == `m'
+    display "PIN h5.update.merge`m' " r(N)
+}
+quietly summarize value
+display "PIN h5.update.value.n " r(N)
+display "PIN h5.update.value.sum " %21.15g r(sum)
+quietly summarize invest
+display "PIN h5.update.invest.sum " %21.15g r(sum)
+use cmp_holes, clear
+capture noisily quietly merge 1:1 firm using cmp_1935, update replace
+display "PIN h5.replace.rc " _rc
+forvalues m = 3/5 {
+    quietly count if _merge == `m'
+    display "PIN h5.replace.merge`m' " r(N)
+}
+quietly summarize invest
+display "PIN h5.replace.invest.sum " %21.15g r(sum)
+* H6. reshape wide, with a hole, and back
+use grunfeld, clear
+keep if year <= 1938
+drop if firm == 3 & year == 1936
+capture noisily quietly reshape wide invest value capital, i(firm) j(year)
+display "PIN h6.wide.rc " _rc
+display "PIN h6.wide.N " _N
+quietly describe
+display "PIN h6.wide.k " r(k)
+quietly summarize invest1936
+display "PIN h6.wide.invest1936.n " r(N)
+display "PIN h6.wide.invest1936.sum " %21.15g r(sum)
+quietly summarize capital1938
+display "PIN h6.wide.capital1938.sum " %21.15g r(sum)
+* the order of the new variables: how many lie from invest1935 to invest1936
+preserve
+capture noisily keep invest1935-invest1936
+quietly describe
+display "PIN h6.wide.span " r(k)
+restore
+capture noisily quietly reshape long invest value capital, i(firm) j(year)
+display "PIN h6.long.rc " _rc
+display "PIN h6.long.N " _N
+quietly count if missing(invest)
+display "PIN h6.long.missing " r(N)
+foreach v in invest value capital year {
+    quietly summarize `v'
+    display "PIN h6.long.`v'.n " r(N)
+    display "PIN h6.long.`v'.sum " %21.15g r(sum)
+}
+display "PIN h6.long.first " firm[1] " " year[1] " " firm[5] " " year[5]
+* H7. what reshape refuses
+use grunfeld, clear
+capture noisily reshape wide invest, i(firm) j(year)
+display "PIN h7.notconstant.rc " _rc
+display "PIN h7.notconstant.N " _N
+use grunfeld, clear
+keep firm year invest
+replace year = 1935 if year == 1936 & firm == 2
+capture noisily reshape wide invest, i(firm) j(year)
+display "PIN h7.notunique.rc " _rc
+use grunfeld, clear
+keep firm year invest
+capture noisily quietly reshape wide invest, i(year) j(firm)
+display "PIN h7.byfirm.rc " _rc
+display "PIN h7.byfirm.N " _N
+quietly describe
+display "PIN h7.byfirm.k " r(k)
+quietly summarize invest10
+display "PIN h7.byfirm.invest10.sum " %21.15g r(sum)
+capture noisily quietly reshape long invest, i(year) j(firm)
+display "PIN h7.back.N " _N
+quietly summarize invest
+display "PIN h7.back.invest.sum " %21.15g r(sum)
+* H8. a string j
+use grunfeld, clear
+keep if year <= 1937
+keep firm year invest
+gen str5 yr = "y" + string(year)
+drop year
+capture noisily quietly reshape wide invest, i(firm) j(yr) string
+display "PIN h8.wide.rc " _rc
+display "PIN h8.wide.N " _N
+capture noisily quietly summarize investy1936
+display "PIN h8.wide.sum " %21.15g r(sum)
+capture noisily quietly reshape long invest, i(firm) j(yr) string
+display "PIN h8.long.rc " _rc
+display "PIN h8.long.N " _N
+capture noisily quietly count if yr == "y1937"
+display "PIN h8.long.y1937 " r(N)
+
+* ======================= I. vector autoregressions =====================
+use grunfeld, clear
+keep if firm == 1
+tsset year
+* I1. three variables, two lags
+capture noisily quietly var invest value capital, lags(1/2)
+display "PIN i1.rc " _rc
+foreach s in N ll aic hqic sbic fpe detsig detsig_ml neqs mlag tmin tmax {
+    display "PIN i1.`s' " %21.15g e(`s')
+}
+foreach s in rmse_1 r2_1 ll_1 chi2_1 k_1 obs_1 rmse_2 r2_2 chi2_3 {
+    display "PIN i1.`s' " %21.15g e(`s')
+}
+capture noisily display "PIN i1.b.inv.L1inv " %21.15g _b[invest:L.invest]
+capture noisily display "PIN i1.se.inv.L1inv " %21.15g _se[invest:L.invest]
+capture noisily display "PIN i1.b.inv.L2val " %21.15g _b[invest:L2.value]
+capture noisily display "PIN i1.se.inv.L2val " %21.15g _se[invest:L2.value]
+capture noisily display "PIN i1.b.val.cons " %21.15g _b[value:_cons]
+capture noisily display "PIN i1.se.val.cons " %21.15g _se[value:_cons]
+capture noisily display "PIN i1.b.cap.L2cap " %21.15g _b[capital:L2.capital]
+capture noisily display "PIN i1.se.cap.L2cap " %21.15g _se[capital:L2.capital]
+* I2. the default lags, one lag, and a lag list with a hole
+capture noisily quietly var invest value
+display "PIN i2.default.N " %21.15g e(N)
+display "PIN i2.default.ll " %21.15g e(ll)
+display "PIN i2.default.mlag " %21.15g e(mlag)
+capture noisily quietly var invest value, lags(1)
+display "PIN i2.one.N " %21.15g e(N)
+display "PIN i2.one.ll " %21.15g e(ll)
+display "PIN i2.one.aic " %21.15g e(aic)
+capture noisily display "PIN i2.one.b " %21.15g _b[invest:L.value]
+capture noisily display "PIN i2.one.se " %21.15g _se[invest:L.value]
+capture noisily quietly var invest value, lags(1 3)
+display "PIN i2.gap.rc " _rc
+display "PIN i2.gap.N " %21.15g e(N)
+display "PIN i2.gap.ll " %21.15g e(ll)
+display "PIN i2.gap.mlag " %21.15g e(mlag)
+capture noisily display "PIN i2.gap.b.L3 " %21.15g _b[invest:L3.invest]
+capture noisily display "PIN i2.gap.b.L1 " %21.15g _b[invest:L.value]
+* I3. small-sample variants
+capture noisily quietly var invest value, lags(1/2) dfk
+display "PIN i3.dfk.rc " _rc
+display "PIN i3.dfk.ll " %21.15g e(ll)
+display "PIN i3.dfk.detsig " %21.15g e(detsig)
+display "PIN i3.dfk.detsig_ml " %21.15g e(detsig_ml)
+capture noisily display "PIN i3.dfk.se " %21.15g _se[invest:L.invest]
+capture noisily quietly var invest value, lags(1/2) small
+display "PIN i3.small.rc " _rc
+capture noisily display "PIN i3.small.b " %21.15g _b[invest:L.invest]
+capture noisily display "PIN i3.small.se " %21.15g _se[invest:L.invest]
+display "PIN i3.small.df_r " %21.15g e(df_r)
+* I4. differences
+capture noisily quietly var D.invest D.value, lags(1)
+display "PIN i4.diff.rc " _rc
+display "PIN i4.diff.N " %21.15g e(N)
+display "PIN i4.diff.ll " %21.15g e(ll)
+display "PIN i4.diff.sbic " %21.15g e(sbic)
+
 display "PIN z.done 1"

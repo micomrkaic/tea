@@ -649,6 +649,7 @@ int do_dfactor(Cmd *c)
         ee->V = malloc((size_t)Krep*Krep*sizeof(double));
         memcpy(ee->V, V, (size_t)Krep*Krep*sizeof(double));
         ee->N = nobs_scalar;
+        ee->use_z = 1;
         ee->df_r = (int)(nobs_scalar - Krep);
         ee->df_m = Krep;
         ee->has_cons = d.hc;

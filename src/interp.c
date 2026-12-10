@@ -505,6 +505,19 @@ char *macro_expand(Interp *ip,const char *line){
                 if(brace && *p=='}') p++;
                 const char *v=mac_get(ip->globals,nm); PUT(v?v:"");
             }
+        } else if(!in_dquote && p[0]=='c' && p[1]=='('
+                  && (!strncmp(p,"c(N)",4) || !strncmp(p,"c(k)",4) || !strncmp(p,"c(pi)",5))
+                  && (p==line || !(isalnum((unsigned char)p[-1])||p[-1]=='_'||p[-1]=='.'))){
+            /* c(N), c(k): observations and variables in memory; c(pi) */
+            char nb[32];
+            if(p[2]=='p'){ snprintf(nb,sizeof nb,"%.17g",3.14159265358979323846); p+=5; }
+            else {
+                Frame *cf = (ip && ip->ws) ? ip->ws->cur : NULL;
+                if(p[2]=='N') snprintf(nb,sizeof nb,"%zu", cf ? cf->nobs : (size_t)0);
+                else          snprintf(nb,sizeof nb,"%d",  cf ? cf->nvar : 0);
+                p+=4;
+            }
+            PUT(nb);
         } else if(!in_dquote && (p[0]=='r'||p[0]=='e')&&p[1]=='('&&strchr(p,')')
                   && (p==line || !(isalnum((unsigned char)p[-1])||p[-1]=='_'||p[-1]=='.'))){
             /* r(name) / e(name): a stored result.  It must be a word of
@@ -557,6 +570,16 @@ char *macro_expand(Interp *ip,const char *line){
                     free(ix);
                 }
                 const char *v = mac_get(ip->rret, key);
+                if(!v){
+                    /* _b[c.x] is _b[x]: a continuous variable on its own
+                     * is named without the c. */
+                    const char *kb = strchr(key, '[');
+                    if(kb && kb[1] == 'c' && kb[2] == '.' && !strchr(kb, '#')){
+                        char k2[160];
+                        snprintf(k2, sizeof k2, "%.*s%s", (int)(kb - key + 1), key, kb + 3);
+                        v = mac_get(ip->rret, k2);
+                    }
+                }
                 if(v){ PUT(v); p = rb + 1; }
                 else  { PUT("."); p = rb + 1; }   /* missing if absent */
             } else { char c2[2]={*p,0}; PUT(c2); p++; }

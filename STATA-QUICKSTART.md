@@ -39,7 +39,7 @@ R-squared:                                      Obs per panel:
      Overall = 0.0085                           max               =         46
 
                                                 F(1, 5647)        =      59.62
-corr(u_i, Xb) = -0.2222                         p-value (F)       =     0.0000
+corr(u_i, Xb) = -0.1329                         p-value (F)       =     0.0000
 
 ------------------------------------------------------------------------------
    ngdp_rpch |   Estimate  Std. error      t p-value   lower 95%   upper 95%

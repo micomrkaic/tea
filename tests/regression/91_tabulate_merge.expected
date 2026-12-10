@@ -1,0 +1,217 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(4 values changed)
+(200 values changed)
+
+        firm |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           1 |          2       10.00       10.00
+           2 |          2       10.00       20.00
+           3 |          2       10.00       30.00
+           4 |          2       10.00       40.00
+           5 |          2       10.00       50.00
+           6 |          2       10.00       60.00
+           7 |          2       10.00       70.00
+           8 |          2       10.00       80.00
+           9 |          2       10.00       90.00
+          10 |          2       10.00      100.00
+-------------+-----------------------------------
+       Total |         20      100.00
+r(N) = 20  r(r) = 10
+
+         era |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+       early |         70       35.71       35.71
+         war |         70       35.71       71.43
+        late |         56       28.57      100.00
+-------------+-----------------------------------
+       Total |        196      100.00
+
+         era |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           1 |         70       35.00       35.00
+           2 |         70       35.00       70.00
+           3 |         56       28.00       98.00
+           . |          4        2.00      100.00
+-------------+-----------------------------------
+       Total |        200      100.00
+r(N) = 200  r(r) = 4
+
+         era |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+       early |         70       35.71       35.71
+         war |         70       35.71       71.43
+        late |         56       28.57      100.00
+-------------+-----------------------------------
+       Total |        196      100.00
+
+           | big
+       era |         0         1 |     Total
+-----------+---------------------+-----------
+     early |        49        21 |        70
+       war |        49        21 |        70
+      late |        35        21 |        56
+-----------+---------------------+-----------
+     Total |       133        63 |       196
+r(N) = 196  r(r) = 3  r(c) = 2
+
+           | big
+       era |         0         1 |     Total
+-----------+---------------------+-----------
+     early |        49        21 |        70
+       war |        49        21 |        70
+      late |        35        21 |        56
+-----------+---------------------+-----------
+     Total |       133        63 |       196
+
+                   Pearson chi2(2) =     1.0316   Pr = 0.597
+          Likelihood-ratio chi2(2) =     1.0160   Pr = 0.602
+                Cramer's V        =     0.0725
+chi2 =   1.0316  p = 0.5970  lr =   1.0160  V = 0.0725
+
+Each cell: row percentage, column percentage, cell percentage
+
+           | era
+       big |     early       war      late |     Total
+-----------+-------------------------------+-----------
+         0 |     36.84     36.84     26.32 |    100.00
+           |     70.00     70.00     62.50 |     67.86
+           |     25.00     25.00     17.86 |     67.86
+-----------+-------------------------------+-----------
+         1 |     33.33     33.33     33.33 |    100.00
+           |     30.00     30.00     37.50 |     32.14
+           |     10.71     10.71     10.71 |     32.14
+-----------+-------------------------------+-----------
+     Total |     35.71     35.71     28.57 |    100.00
+           |    100.00    100.00    100.00 |    100.00
+           |     35.71     35.71     28.57 |    100.00
+
+           | big
+       era |         0         1 |     Total
+-----------+---------------------+-----------
+     early |       343        42 |       385
+       war |       343        42 |       385
+      late |       234        56 |       290
+-----------+---------------------+-----------
+     Total |       920       140 |      1060
+
+                   Pearson chi2(2) =    12.9708   Pr = 0.002
+weighted N = 1060
+
+           | big
+       era |         1 |     Total
+-----------+-----------+-----------
+     early |        14 |        14
+       war |        14 |        14
+      late |        12 |        12
+-----------+-----------+-----------
+     Total |        40 |        40
+e_2: n = 196  sum = 70
+line 30: tabulate: one or two variables (got 3); for a table of each variable use tab1
+three variables: rc = 103
+line 32: tabulate: chi2, lrchi2, V, row, column, cell and nofreq need two variables
+chi2 with one variable: rc = 198
+line 34: tabulate: e_1 already defined
+generate() onto existing names: rc = 110
+
+-> tabulation of big
+
+         big |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           0 |        137       68.50       68.50
+           1 |         63       31.50      100.00
+-------------+-----------------------------------
+       Total |        200      100.00
+
+-> tabulation of era
+
+         era |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+       early |         70       35.71       35.71
+         war |         70       35.71       71.43
+        late |         56       28.57      100.00
+-------------+-----------------------------------
+       Total |        196      100.00
+describe: r(N) = 200  r(k) = 10  c(N) = 200  c(k) = 10
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(collapsed to 10 observations)
+(observations now 9)
+number of observations set to 10
+(1 value changed)
+(1 value changed)
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 180)
+
+    Merge result                 Observations
+    -----------------------------------------
+    Unmatched                              22
+        master only (_merge==1)            20
+        using only  (_merge==2)             2
+    In both     (_merge==3)               160
+    -----------------------------------------
+
+      _merge |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           1 |         20       10.99       10.99
+           2 |          2        1.10       12.09
+           3 |        160       87.91      100.00
+-------------+-----------------------------------
+       Total |        182      100.00
+line 54: merge: variable _merge already defined (drop it, or use generate() or nogenerate)
+second merge: rc = 110
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+line 58: merge: the key variable does not uniquely identify observations in the master data
+1:1 on a key that repeats: rc = 459  _N = 200
+line 61: merge: assert() failed: found observations with _merge==1
+assert(match): rc = 9
+rows only in master: 20
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+keep(match using): _N = 181
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+line 69: merge: keep() and assert() take master, using, match, match_update, match_conflict or 1 to 5
+bad keep(): rc = 198
+line 71: merge: keepusing(): variable not found in the using data
+bad keepusing(): rc = 111
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+
+    Merge result                 Observations
+    -----------------------------------------
+    Unmatched                               0
+        master only (_merge==1)             0
+        using only  (_merge==2)             0
+    In both                                10
+        not updated      (_merge==3)        6
+        missing updated  (_merge==4)        3
+        nonmissing conflict (_merge==5)     1
+    -----------------------------------------
+
+      _merge |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           3 |          6       60.00       60.00
+           4 |          3       30.00       90.00
+           5 |          1       10.00      100.00
+-------------+-----------------------------------
+       Total |         10      100.00
+update keeps the master's value in a conflict: sum(invest) =    687.78
+update replace takes the using value: sum(invest) =    727.46
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(reshaped wide; now 10 vars, 10 obs)
+
+Dataset in memory
+  observations: 10
+  variables:    10
+-------------------------------------------------------------
+variable         type     format     label
+firm             double   %9.0g      Firm number (1-10)
+invest1935       double   %9.0g      
+value1935        double   %9.0g      
+capital1935      double   %9.0g      
+invest1936       double   %9.0g      
+value1936        double   %9.0g      
+capital1936      double   %9.0g      
+invest1937       double   %9.0g      
+value1937        double   %9.0g      
+capital1937      double   %9.0g      
+-------------------------------------------------------------
+(reshaped long; now 5 vars, 30 obs)
+back to long: _N = 30  first rows 1 1935, 2 1935
