@@ -222,14 +222,18 @@ static int display_format(const char *fmt, const EVal *v, char *out, size_t n,
     if(prec > 30) prec = 30;
     char type = *p;
     if(type == 's' && p[1] == 0){
-        if(!v->is_str){ snprintf(msg, msgn, "%s is a string format, and the value is a number", fmt); return 120; }
+        /* a string format on a number: Stata sets the format aside and
+         * prints the number as display would without one (run 11 of the
+         * comparison; tea made it an error, 120, in v1.6.77 and v1.6.78) */
+        if(!v->is_str){ value_text(v, out, n); return 0; }
         int left = strchr(flags, '-') != NULL;
         if(width < 0) snprintf(out, n, "%s", v->str ? v->str : "");
         else if(left) snprintf(out, n, "%-*s", width, v->str ? v->str : "");
         else snprintf(out, n, "%*s", width, v->str ? v->str : "");
         return 0;
     }
-    if(v->is_str){ snprintf(msg, msgn, "%s is a numeric format, and the value is a string", fmt); return 120; }
+    /* a numeric format on a string: the string as it is, as in Stata */
+    if(v->is_str){ snprintf(out, n, "%s", v->str ? v->str : ""); return 0; }
     if(type == 't'){ tea_fmt_num(fmt, v->num, out, n); return 0; }
     if(sv_is_miss(v->num)){
         char mt[4]; value_text(v, mt, sizeof mt);
@@ -251,6 +255,11 @@ static int display_format(const char *fmt, const EVal *v, char *out, size_t n,
     char pf[24], body[320];
     snprintf(pf, sizeof pf, "%%%s.%d%c", strchr(flags,'+') ? "+" : "", prec, lt);
     snprintf(body, sizeof body, pf, v->num);
+    if(lt == 'g'){
+        /* under %g Stata writes .5 and -.5, not 0.5 and -0.5 */
+        char *z = body; if(*z == '-' || *z == '+') z++;
+        if(z[0] == '0' && z[1] == '.') memmove(z, z + 1, strlen(z));
+    }
     if(commas && lt == 'f'){
         /* thousands separators in the integer part */
         char t[420]; int w = 0;
@@ -1868,6 +1877,7 @@ struct TeaSession {
     bool    pending;     /* block balanced; held in case `else` follows */
     int     cdepth;      /* block-comment nesting depth */
     char    cjoin[16384];/* pre-comment fragment awaiting the closing */
+    int     star_cont;   /* a * comment line ended in ///: the next line belongs to it */
     char    bcont[16384];/* inside a block: a line that ended in ///, waiting
                           * for the line that continues it */
     Lines   L;
@@ -1900,6 +1910,13 @@ static int session_run_block_rc(TeaSession *s){
     s->L.v=NULL; s->L.n=0;
     s->in_block=false; s->inblk=0;
     return rc;
+}
+
+/* does the line carry a /// (a blank before it, or at the very start)? */
+static int line_has_cont(const char *raw){
+    for(int k = 0; raw[k]; k++)
+        if(raw[k]=='/' && raw[k+1]=='/' && raw[k+2]=='/' && (k==0 || raw[k-1]==' ' || raw[k-1]=='\t')) return 1;
+    return 0;
 }
 
 int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
@@ -1940,6 +1957,17 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
 
     if(need_more) *need_more = false;
 
+    /* A comment line (first character *) that has /// on it runs on into
+     * the next line, as any line does: the next line is comment too.
+     * Stata reads it so (run 11 of the comparison: a comment with /// in
+     * it took the `foreach' line after it); until v1.6.79 tea ended the
+     * comment at the end of its line. */
+    if(s->star_cont){
+        s->star_cont = line_has_cont(raw);
+        if(need_more) *need_more = (s->in_block || s->pending || s->acc[0] != 0);
+        return 0;
+    }
+
     /* block-accumulation mode: lines are taken verbatim (no // stripping,
      * no continuation), exactly as the old nested read loop did */
     /* a balanced block is HELD one line: if the next line begins with
@@ -1965,7 +1993,9 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
 
     if(s->in_block){
         const char *cs=raw; while(*cs==' ')cs++;
-        if(*cs=='*' && !s->bcont[0]){ if(need_more)*need_more=true; return 0; }
+        if(*cs=='*' && !s->bcont[0]){
+            s->star_cont = line_has_cont(raw);
+            if(need_more)*need_more=true; return 0; }
         /* A line ending in /// continues on the next one, inside a block as
          * outside.  Until v1.6.78 the lines of a block were taken as they
          * stood, so
@@ -2028,8 +2058,13 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
         clean[ci++]=raw[k];
     }
     clean[ci]=0;
-    { const char *cs=clean; while(*cs==' ')cs++;
-      if(*cs=='*'){ if(need_more)*need_more=(s->acc[0]!=0); return 0; } }
+    /* a line that starts with * is a comment, unless it continues the
+     * line before (`gen y = a ///' then `* b' is a product; that second
+     * line used to be dropped as a comment) */
+    { const char *cs=clean; while(*cs==' '||*cs=='\t')cs++;
+      if(*cs=='*' && !s->acc[0]){
+          s->star_cont = saw_cont;
+          if(need_more)*need_more=false; return 0; } }
     if(saw_cont){
         if(s->acc[0]) strncat(s->acc,clean,sizeof s->acc-strlen(s->acc)-1);
         else snprintf(s->acc,sizeof s->acc,"%s",clean);

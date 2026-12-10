@@ -1607,9 +1607,9 @@ capture confirm string variable A
 display "PIN k3.nohdr.A.str " (_rc == 0)
 capture confirm string variable B
 display "PIN k3.nohdr.B.str " (_rc == 0)
-* K4. a format of the wrong kind in display.  Run 10 showed Stata printing
-* a string under %21.15g; tea stops (code 120) for a numeric format on a
-* string and for a string format on a number.
+* K4. a format of the wrong kind in display.  Run 11: Stata sets the
+* format aside and prints the value (tea did the same from v1.6.80; it
+* stopped with code 120 in v1.6.77 to v1.6.79).
 capture display %9.2f "abc"
 display "PIN k4.numfmt.string.rc " _rc
 capture display %9s 5
@@ -1904,10 +1904,12 @@ display "PIN m8.xtsum.max_b " %21.15g r(max_b)
 display "PIN m8.xtsum.min_w " %21.15g r(min_w)
 display "PIN m8.xtsum.max_w " %21.15g r(max_w)
 quietly pwcorr invest value if year > 1940
-display "PIN m8.pwcorr.two " %21.15g r(rho) " " r(N)
+display "PIN m8.pwcorr.two.rho " %21.15g r(rho)
+display "PIN m8.pwcorr.two.N " r(N)
 quietly pwcorr invest value capital if year > 1940, sig
-display "PIN m8.pwcorr.three " %21.15g r(rho) " " r(N)
-* M9. /// inside a block; rename with an abbreviated name
+display "PIN m8.pwcorr.three.rho " %21.15g r(rho)
+display "PIN m8.pwcorr.three.N " r(N)
+* M9. a continued line inside a block; rename with an abbreviated name
 foreach v in invest value {
     quietly summarize `v' ///
         if year > 1940
@@ -1935,5 +1937,73 @@ if `istea' {
         display "PIN m10.xtset.read `r(panelvar)' `r(timevar)'"
     }
 }
+
+
+* ---------------------------------------------------------------------------
+* N. After run 11 and the paper's table (v1.6.80)
+* ---------------------------------------------------------------------------
+* N1. comments and the continuation mark.  A star comment with the mark
+* on it takes the next line; so the local below stays 0.
+local n1s 0
+* a comment that runs on ///
+local n1s 1
+display "PIN n1.star.cont `n1s'"
+local n1m 0
+* the mark in the middle /// of a comment
+local n1m 1
+display "PIN n1.star.mid `n1m'"
+* does a double-slash comment run on the same way?
+local n1d 0
+// a comment that runs on ///
+local n1d 1
+display "PIN n1.slash.cont `n1d'"
+* a continued line that begins with a star is a product
+use grunfeld, clear
+capture gen n1y = 2 ///
+    * 3
+display "PIN n1.star.product.rc " _rc
+capture noisily display "PIN n1.star.product " n1y[1]
+* N2. a regressor that does not vary within panels
+quietly xtset firm year
+gen byte big = firm <= 3
+quietly xtreg invest value capital, fe
+display "PIN n2.fe.plain.se " %21.15g _se[value]
+display "PIN n2.fe.plain.sigma_e " %21.15g e(sigma_e)
+display "PIN n2.fe.plain.df_r " e(df_r)
+display "PIN n2.fe.plain.F " %21.15g e(F)
+quietly xtreg invest value capital big, fe
+display "PIN n2.fe.big.se " %21.15g _se[value]
+display "PIN n2.fe.big.sigma_e " %21.15g e(sigma_e)
+display "PIN n2.fe.big.df_r " e(df_r)
+display "PIN n2.fe.big.F " %21.15g e(F)
+display "PIN n2.fe.big.df_m " e(df_m)
+quietly xtreg invest value capital big, fe vce(cluster firm)
+display "PIN n2.fe.big.cl.se " %21.15g _se[value]
+* random effects on a panel with holes, the same regressor in it
+quietly drop if firm == 3 & year > 1940
+quietly drop if firm == 7 & year < 1950
+quietly drop if firm == 9 & year != 1944
+quietly xtreg invest value capital big, re
+display "PIN n2.re.b.value " %21.15g _b[value]
+display "PIN n2.re.b.capital " %21.15g _b[capital]
+display "PIN n2.re.b.big " %21.15g _b[big]
+display "PIN n2.re.b.cons " %21.15g _b[_cons]
+display "PIN n2.re.se.value " %21.15g _se[value]
+display "PIN n2.re.se.big " %21.15g _se[big]
+display "PIN n2.re.sigma_u " %21.15g e(sigma_u)
+display "PIN n2.re.sigma_e " %21.15g e(sigma_e)
+display "PIN n2.re.rho " %21.15g e(rho)
+display "PIN n2.re.N " e(N) " " e(N_g)
+quietly xtreg invest value capital, re
+display "PIN n2.re.plain.b.value " %21.15g _b[value]
+display "PIN n2.re.plain.sigma_u " %21.15g e(sigma_u)
+display "PIN n2.re.plain.sigma_e " %21.15g e(sigma_e)
+* N3. numbers below one under a g format
+display "PIN n3.g.half [" %9.0g .5 "]"
+display "PIN n3.g.neg [" %9.0g -.5 "]"
+display "PIN n3.g.wide [" %21.15g .931021530849239 "]"
+display "PIN n3.f.half [" %9.2f .5 "]"
+display "PIN n3.e.half [" %10.3e .5 "]"
+display "PIN n3.strfmt.frac [" %9s 5.25 "]"
 
 display "PIN z.done 1"

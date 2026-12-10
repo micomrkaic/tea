@@ -136,6 +136,18 @@ def main():
     own = {}
     tea, tea_order = read(args[0])
     ref, ref_order = read(args[1], own)
+    # compare.do ends with `PIN z.done 1'.  A log without it stopped early:
+    # every pin after the stop is missing, which the lists below show only
+    # as "only in" the other log.
+    if "z.done" not in tea:
+        print("WARNING: %s did not reach the end of compare.do (no `PIN z.done'): "
+              "tea stopped part way.  Look at the end of that log." % args[0])
+        print()
+    if "z.done" not in ref and not subset:
+        print("WARNING: %s did not reach the end of compare.do (no `PIN z.done'): "
+              "the reference run stopped part way, at an error.  Look at the end of that log; "
+              "the pins after that point are missing from it." % args[1])
+        print()
     warn = stale(args[0])
     if warn:
         print(warn)

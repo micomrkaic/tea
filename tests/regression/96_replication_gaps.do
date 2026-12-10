@@ -1,6 +1,6 @@
 * 96_replication_gaps
 * What running a paper's do-files through tea turned up (v1.6.79).
-*  (1) /// inside a { } block continues the line
+*  (1) a line continuation inside a { } block
 *  (2) rename takes abbreviated old names
 *  (3) duplicates tag; duplicates and isid compare long strings whole
 *  (4) label define ..., replace | modify | add; rc 110 without one

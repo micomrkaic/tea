@@ -2,7 +2,7 @@
 
 ## Known limitations
 
-Checked against the binary on 2026-12-10 (v1.6.79): each entry below was
+Checked against the binary on 2026-12-10 (v1.6.80): each entry below was
 tried and still holds.  The entries taken out are listed at the end of
 the section with the release that retired them.
 
@@ -13,6 +13,9 @@ characteristics `_dta[_TSpanel]` and `_dta[_TStvar]`), and of a file it
 saved itself (v1.6.79).  It writes the declaration as a note, `tea xtset:
 PANEL TIME`, because notes are the only characteristics ReadStat writes;
 Stata shows the note under `notes` and does not treat it as an `xtset`.
+The reading of Stata's characteristics is tested on files built from the
+published layout; block m10 of `tools/compare/compare.do` tests it on a
+file Stata saves, and has not run there yet.
 
 **Workaround in Stata**: `xtset PANEL TIME` after `use` of a file tea wrote.
 

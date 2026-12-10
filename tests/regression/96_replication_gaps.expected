@@ -209,20 +209,20 @@ xtreg: choose one of fe, re and be
 Variable         |      Mean   Std. dev.       Min        Max |    Observations
 -----------------+--------------------------------------------+----------------
 invest   overall |  157.0742   231.8674       0.93     1486.7 |     N =     171
-         between |             200.1452     3.0845     608.02 |     n =      10
+         between |              199.611     3.0845     608.02 |     n =      10
          within  |             113.6533  -193.2458   1035.754 | T-bar =    17.1
                  |                                            |
 value    overall |  1098.299   1371.391      58.12     6241.7 |     N =     171
-         between |             1342.697     70.921   4333.845 |     n =      10
+         between |             1342.696     70.921   4333.845 |     n =      10
          within  |             353.0859  -443.3461   3006.154 | T-bar =    17.1
 
-1342.696631 353.085939 17.1 10
+1342.696018 353.085939 17.1 10
 (data sorted by firm year, the order xtset declared)
 
 Variable         |      Mean   Std. dev.       Min        Max |    Observations
 -----------------+--------------------------------------------+----------------
 invest   overall |  166.4706   244.0599       0.93     1486.7 |     N =     144
-         between |              211.861   3.232941   649.4353 |     n =      10
+         between |             211.1865   3.232941   649.4353 |     n =      10
          within  |             116.3841  -225.2647   1003.735 | T-bar =    14.4
 
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))

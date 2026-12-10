@@ -249,6 +249,48 @@ static void or_canon(const char *name, char *out, size_t n){
         }
 }
 
+/* 0b.ae#c.x -> 0.ae#c.x: a name without the b (base) and o (omitted)
+ * marks Stata puts after a level, so that either spelling matches */
+static void or_strip_marks(const char *name, char *out, size_t n){
+    size_t w = 0; int at_start = 1;
+    for(const char *p = name; *p && w + 1 < n; ){
+        if(at_start && isdigit((unsigned char)*p)){
+            while(isdigit((unsigned char)*p) && w + 1 < n) out[w++] = *p++;
+            const char *q = p; while(*q == 'b' || *q == 'o' || *q == 'n') q++;
+            if(*q == '.') p = q;
+            at_start = 0; continue;
+        }
+        at_start = (*p == '#');
+        out[w++] = *p++;
+    }
+    out[w] = 0;
+}
+
+/* In an interaction whose factor part appears at every level (ae#c.x
+ * with no c.x of its own), Stata marks the lowest level as the base:
+ * 0b.ae#c.x.  Done here for the names of one model: xn[k] gets the b
+ * when another coefficient differs from it only by a higher level of
+ * the same factor part. */
+static void or_mark_base(char (*xn)[33], int K){
+    for(int k = 0; k < K; k++){
+        if(!strchr(xn[k], '#') || !isdigit((unsigned char)xn[k][0])) continue;
+        const char *dot = strchr(xn[k], '.');
+        if(!dot) continue;
+        long lev = strtol(xn[k], NULL, 10); int lowest = 1, others = 0;
+        for(int j = 0; j < K; j++){
+            if(j == k || !isdigit((unsigned char)xn[j][0])) continue;
+            const char *d2 = strchr(xn[j], '.');
+            if(!d2 || strcmp(d2, dot)) continue;      /* same but for the level */
+            others++;
+            if(strtol(xn[j], NULL, 10) < lev) lowest = 0;
+        }
+        if(lowest && others){
+            char tmp[80]; snprintf(tmp, sizeof tmp, "%ldb%s", lev, dot);
+            snprintf(xn[k], 33, "%s", tmp);
+        }
+    }
+}
+
 /* does a keep()/drop() word name this coefficient?  The name itself, a
  * name with * or ?, or i.var for every level of var. */
 static int or_glob(const char *pat, const char *s){
@@ -257,8 +299,10 @@ static int or_glob(const char *pat, const char *s){
     if(*s && (*pat == '?' || *pat == *s)) return or_glob(pat + 1, s + 1);
     return 0;
 }
-static int or_word_matches(const char *w0, const char *xname){
-    char w[256]; or_canon(w0, w, sizeof w);
+static int or_word_matches(const char *w0, const char *xname0){
+    char w1[256], w[256], xname[64];
+    or_canon(w0, w1, sizeof w1); or_strip_marks(w1, w, sizeof w);
+    or_strip_marks(xname0, xname, sizeof xname);
     if(!strcmp(w, xname) || or_glob(w, xname)) return 1;
     if(!strncmp(w, "i.", 2) && !strchr(xname, '#')){
         const char *dot = strchr(xname, '.');
@@ -475,6 +519,7 @@ int do_outreg2(Cmd *c){
     if(keepv && dropv){ tea_err("keep() and drop() may not be combined\n"); free(keepv); free(dropv); return 198; }
     char (*xn)[33] = malloc((size_t)(E->K > 0 ? E->K : 1) * 33);
     for(int k = 0; k < E->K; k++) or_canon(E->xnames[k], xn[k], 33);
+    or_mark_base(xn, E->K);
     char *show = malloc((size_t)(E->K > 0 ? E->K : 1));
     for(int k = 0; k < E->K; k++) show[k] = keepv ? 0 : 1;
     if(keepv || dropv){

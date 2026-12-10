@@ -1690,8 +1690,8 @@ int do_xtreg(Cmd *c)
         tsop_drop_temps(c->f, n_temps); return 198;
     }
     long K_slopes = D.K;
-    long df_r = D.N - G - K_slopes;
-    if(df_r <= 0){
+    long df_r = D.N - G - K_slopes;     /* set again below, once the omitted regressors are known */
+    if(D.N - G <= 0){
         fprintf(stderr,"xtreg: too few obs (%ld) for %ld panels and %ld regressors\n",
                 D.N, G, K_slopes);
         for(long g=0; g<G; g++) free(grps[g].xbar);
@@ -1915,6 +1915,23 @@ int do_xtreg(Cmd *c)
         tsop_drop_temps(c->f, n_temps); return 198;
     }
     int Kr = 0; for(int j=0; j<D.K; j++) if(!omitted[j]) Kr++;
+    /* The residual degrees of freedom count the regressors that are in
+     * the within regression, not the ones it omitted.  (Until v1.6.79
+     * every regressor listed was counted: a variable that does not vary
+     * within panels, omitted from xtreg, fe, still took a degree of
+     * freedom, so sigma_e, the standard errors and F moved when it was
+     * added; and under xtreg, re, where such variables are the point,
+     * sigma_e and with it theta and every coefficient were slightly
+     * off.) */
+    df_r = D.N - G - Kr;
+    if(df_r <= 0){
+        fprintf(stderr,"xtreg: too few obs (%ld) for %ld panels and %d regressors\n", D.N, G, Kr);
+        free(yw); free(Xw); free(b); free(resid); free(omitted);
+        for(long g=0; g<G; g++) free(grps[g].xbar);
+        free(grps); free(pid);
+        free(D.y); free(D.X); free(D.w); free(D.xnames); free(D.used);
+        tsop_drop_temps(c->f, n_temps); return 2001;
+    }
 
     /* RSS and TSS on the within-transformed data → R-within. */
     double rss_w = 0; for(long i=0; i<D.N; i++) rss_w += resid[i]*resid[i];
