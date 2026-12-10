@@ -20,6 +20,10 @@
 * e() result is a matrix in Stata.
 capture set more off
 capture set linesize 200
+* which tea wrote the log (in Stata the macro is empty and the line is
+* blank after the word):
+* pins.py compares it with the VERSION file of the checkout it runs from
+display "TEAVERSION `c(tea_version)'"
 * tea keeps every number as a double.  Stata's generate makes floats unless
 * told otherwise, and a float differs from the double in the eighth digit.
 capture set type double

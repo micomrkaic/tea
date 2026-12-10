@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Six runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
+# Seven runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -11,6 +11,10 @@
 #          reached, 593 agreed.  12 pins of e8 are new here.
 #   Run 5, against tea 1.6.70: 1012 results, 988 agreed.
 #   Run 6, against tea 1.6.71: 1029 results, 1010 agreed.
+#   Run 7, 1085 results.  The tea log of that run was written by 1.6.71
+#     (1.6.72 had been installed where the PATH does not look), so its
+#     count, 1034 agreed, says nothing about 1.6.72.  Stata's side is
+#     what it is: tea 1.6.73 reproduces 1083 of the 1085.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -23,8 +27,10 @@
 # there.  The values recorded are Stata's.  These are the 11 pins that
 # pins.py still lists as different when it is given the two raw logs.
 #
-# Not here: block f11 (added after run 6).  f9.logit was withdrawn: the
-# model does not converge in Stata.
+# Not here: f11.dvc.a and f11.dvc.b, the one known difference: regress
+# with value, capital and value - capital omits the difference in Stata
+# and capital in tea (COMPATIBILITY.md, seventh comparison).  f9.logit
+# was withdrawn: the model does not converge in Stata.
 #
 # `make compare-test` runs compare.do in tea and checks every pin below
 # (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
@@ -1059,3 +1065,57 @@ PIN f10.fe_rev 001
 PIN f10.fe_dummies 001
 PIN f10.iv.rc 0
 PIN f10.iv 010
+PIN f11.iv.a 100
+PIN f11.iv.b 001
+PIN f11.ic.a 100
+PIN f11.ic.b 001
+PIN f11.vy.a 100
+PIN f11.vy.b 001
+PIN f11.cy 010
+PIN f11.yf.a 010
+PIN f11.yf.b 010
+PIN f11.yf.c 100
+PIN f11.s3.a 1000
+PIN f11.s3.b 0001
+PIN f11.w23 010
+PIN f11.g.a 001
+PIN f11.g.b 100
+PIN f11.g.c 010
+PIN f11.q.a 0001
+PIN f11.q.b 0001
+PIN f11.q.c 0001
+PIN f11.q.x 00010
+PIN f11.g.x 0010
+PIN f11.if.firm 100
+PIN f11.if.year 010
+PIN f11.in 100
+PIN f11.if.not1 010
+PIN f11.robust 100
+PIN f11.fw 010
+PIN f11.aw 010
+PIN f11.aw.g 001
+PIN f11.nocons.dvc 001
+PIN f11.nocons.iv 100
+PIN f11.nocons.yf 010
+PIN f11.areg.rev 001
+PIN f11.areg.dummies 001
+PIN f11.iv.rev.rc 0
+PIN f11.iv.rev 010
+PIN f11.iv.endog.rc 0
+PIN f11.iv.endog 100
+PIN f11.iv.b.capital          0.2258689982
+PIN f11.iv.se.value        0.006366161373
+PIN f11.iv.N                   190
+PIN f11.iv.cluster.df_r                     9
+PIN f11.iv.cluster.lincom_p        0.001676428354
+PIN f11.predict_double.mean             145.95825
+PIN f11.nmes.vs.a 010
+PIN f11.nmes.vs.b 010
+PIN f11.nmes.as 001
+PIN f11.nmes.ci 100
+PIN f11.nmes.c.a 010
+PIN f11.nmes.c.b 010
+PIN f11.nmes.c.x 0100
+PIN f11.longley.ge 010
+PIN f11.longley.pa 100
+PIN f11.longley.pa.rev 001

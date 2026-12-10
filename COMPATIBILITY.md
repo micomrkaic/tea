@@ -1251,3 +1251,93 @@ confirmed are block f11.
    contracts multiplications and additions unless told not to.  The
    routine tells it not to; `make compare-test` on that machine would
    confirm.
+
+## Seventh comparison with Stata (v1.6.73)
+
+### The run itself
+
+Run 7 printed 1085 results on each side, and `pins.py` reported 1034 in
+agreement.  That count is about tea 1.6.71, not 1.6.72: the build had
+been installed with `sudo make install`, which puts it under root's
+home, and the `tea` on the PATH was still the old one.  The log shows
+it (`f10.iv.rc` 198, `f11.predict_double.mean` missing).  Stata's side
+of the run is unaffected, and it is what the pins record: where the two
+logs agreed Stata's value is 1.6.71's, which can be regenerated, and
+where they differed it is on the screen.  Against those values:
+
+| | agree with Stata |
+|---|---|
+| tea 1.6.71 | 1034 of 1085 |
+| tea 1.6.72 | 1071 of 1085 |
+| tea 1.6.73 | 1072 of 1085 |
+
+The 13 left for 1.6.73 are the 11 ARIMA estimates (recorded with
+tol=1e-3) and one known difference that shows in two pins.
+
+So that this cannot happen silently again: `compare.do` now starts by
+printing `TEAVERSION` and `c(tea_version)`, and `pins.py` compares it
+with the `VERSION` file of the checkout it is run from and warns when
+they differ.
+
+### Block f11: the arithmetic is Stata's, to one case
+
+Block f11 asked 44 times whether tea's `regress` omits the variable
+Stata's does when two have exactly as much left.
+
+- 1.6.72 was right in 41 of 44, and in 23 of the 26 that come out
+  differently under extended-precision sums.  By coincidence it would
+  have been about half.
+- The exact cases behaved as predicted: with four indicators of equal
+  size the last one listed is omitted, in every order tried.
+- `areg` omits the later variable (2 of 2), and so does `ivregress`
+  with the endogenous variables taken first (2 of 2).
+- `ivregress, small vce(cluster firm)`: `e(df_r)` is 9, clusters - 1,
+  and the p-value of `lincom` agrees to ten digits.  `predict double`
+  agrees.
+
+The three misses, and what was done:
+
+1. `regress invest value capital vc [aweight = value]`: Stata omits
+   `capital`, tea 1.6.72 omitted `value`.  1.6.72 worked on the design
+   multiplied by sqrt(w).  1.6.73 uses the weighted means and sums of
+   w * dev * dev, with aweights scaled to add up to N as everywhere
+   else.  That gives Stata's answer in all four weighted cases compared
+   (two aweights, one fweight in f11; one aweight in f10).  Four is not
+   many.
+2. `regress invest value capital dvc` and `regress invest dvc capital
+   value`, `dvc = value - capital`: Stata omits `dvc`, tea omits
+   `capital`.  After `value` is in, the two candidates have
+   13733005.489246342 and 13733005.489246428 left in tea's arithmetic,
+   and Stata evidently has them the other way round.  With
+   `noconstant` the two programs agree on the same variables.  None of
+   the variants tried moves this case without breaking others: the mean
+   as sum * (1/n), a refined or running mean, an exactly rounded mean, a
+   correction term for the sum of the deviations, raw cross products
+   with the constant swept first, one-pass provisional means, and the
+   three ways of writing the sweep update score between 33 and 59 of the
+   61 unweighted outcomes; what tea does scores 59.  It stays as a
+   known difference (two pins, one decision).
+
+### Found on the way
+
+- `` `c(N)' ``, `` `c(k)' `` and `` `c(pi)' `` written as macros expanded
+  to nothing (the expression forms `c(N)` etc. worked).  They expand to
+  the value now.  Other `c()` names are still not known to tea and
+  expand to nothing, as an undefined one does in Stata.
+- `pins.py` showed `010` as `10`.  Pins that say which variables are
+  omitted keep their leading zeros.
+
+### State of the comparison
+
+`stata19.pins`: 1083 of the 1085 results `compare.do` prints.  The two
+missing are the known difference above.
+
+### Decisions that are yours
+
+1. The known difference.  My position: leave it.  One decision in about
+   thirty goes the other way, the fits are identical, and the manual
+   already says a do-file should not depend on which variable goes.
+2. `c()` values tea does not have (`c(current_date)`, `c(pwd)`,
+   `c(os)`, ...) expand to nothing, silently.  An error would be safer
+   than an empty string; Stata itself gives an empty string for a name
+   it does not know, so an error is a departure.  Not changed.

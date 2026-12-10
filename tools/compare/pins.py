@@ -58,6 +58,8 @@ def number(text):
     t = text.strip()
     if t == "" or re.fullmatch(r"\.[a-z]?", t):
         return None
+    if re.fullmatch(r"0[01]+", t):       # 010: which of three variables is omitted
+        return t
     try:
         return float(t.replace(",", ""))
     except ValueError:
@@ -82,6 +84,32 @@ def show(v):
     return "%.10g" % v
 
 
+def stale(path):
+    """A warning if the log was written by a tea other than the one this
+    script sits next to (the binary on the PATH was not the one just
+    built), else None."""
+    import os
+    vfile = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "VERSION")
+    try:
+        want = open(vfile).read().strip()
+    except OSError:
+        return None
+    got = None
+    with open(path, errors="replace") as fh:
+        for raw in fh:
+            m = re.match(r"^TEAVERSION\s*(\S*)", raw)
+            if m:
+                got = m.group(1)
+                break
+    if got is None:
+        return ("WARNING: %s does not say which tea wrote it (a tea older than 1.6.73?); "
+                "this checkout is %s.  Check `which tea` and `tea --version`." % (path, want))
+    if got != want:
+        return ("WARNING: %s was written by tea %s, but this checkout is %s: the tea on the "
+                "PATH is not the one just built.  Check `which tea`." % (path, got or "?", want))
+    return None
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     tol, want_all = 1e-7, "--all" in sys.argv
@@ -94,6 +122,9 @@ def main():
     own = {}
     tea, tea_order = read(args[0])
     ref, ref_order = read(args[1], own)
+    warn = stale(args[0])
+    if warn:
+        print(warn)
     if not tea:
         sys.exit("pins: no PIN lines in %s" % args[0])
     if not ref:
@@ -142,6 +173,8 @@ def main():
                                       for k, v in sorted(blocks.items())))
     print("pins: %d agree, %d differ, %d only in tea, %d only in the reference (tolerance %g)"
           % (len(same), len(differ), len(only_tea), len(only_ref), tol))
+    if warn:
+        print(warn)
     sys.exit(1 if differ or only_ref or (only_tea and not subset) else 0)
 
 

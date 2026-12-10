@@ -19,7 +19,13 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1030 pins, a few seconds.
+2. `compare.do` in tea: about 1090 pins, a few seconds.  The log starts
+   with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
+   compares that with the `VERSION` file of the checkout it is run from
+   and says so if they differ, which means the `tea` on the PATH is not
+   the one just built.  (Run 7 was lost that way: `sudo make install`
+   installs under root's home, not yours.  `make install` needs no
+   sudo.)
 3. `compare.do` in Stata, batch mode.  Stata writes `compare.log` in the
    working folder.  (`stata-mp` or `stata` in place of `stata-se` as
    installed; from the Stata window, `do compare.do` with a log open does
@@ -72,21 +78,19 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1029 of the
-1085 that `compare.do` prints, from six runs in StataNow 19.5 on
-2026-12-09.  `make compare-test` runs `compare.do` in tea and checks each
-of them; it is part of `make gate` and of CI, so tea cannot drift from a
+`stata19.pins` holds the results confirmed in Stata so far: 1083 of the
+1085 that `compare.do` prints, from seven runs in StataNow 19.5 on
+2026-12-09 and 2026-12-10.  `make compare-test` runs `compare.do` in tea
+and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 
-The 56 pins not yet confirmed are block f11.  It asks one question 45
-times: when two collinear variables have exactly as much variation left
-(`value` and `capital` once their sum is in the model), does tea's
-`regress` omit the one Stata's does?  The answer turns on the last
-digits of a floating-point sum, so it cannot be right 45 times by
-accident, and it cannot be argued from first principles either: only
-the run can tell.  The other pins of f11 are `areg` and `ivregress`
-with collinear regressors, `ivregress, small vce(cluster)`, and
-`predict double`.
+The two pins not there are a known difference: `regress invest value
+capital dvc` with `dvc = value - capital` (f11.dvc.a, f11.dvc.b) omits
+`dvc` in Stata and `capital` in tea.  What is left of the two after
+`value` is in is the same number in exact arithmetic; the two programs'
+floating-point sums fall on opposite sides.  Of the 61 unweighted
+`regress` models with collinear regressors compared so far, these are
+the only two.
 
 After a new run, add the pins that agree (or that Stata settles) to
 `stata19.pins`.  Only the `PIN` lines of a log belong there: a Stata log

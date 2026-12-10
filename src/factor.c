@@ -671,7 +671,10 @@ void factor_drop_temps(Frame *f, int n_temps)
  * same variable whatever the order of the list, which is how one can
  * tell.  To land on the same side the sums below are plain left-to-right
  * double sums, with no fused multiply-add: that arithmetic gives
- * Stata's answer in every case it has been compared on (tools/compare).
+ * Stata's answer in 59 of the 61 unweighted models compared and in the
+ * 4 weighted ones (tools/compare; the two misses are one decision,
+ * value, capital and value - capital, where Stata's sums fall the other
+ * way).
  *
  * need: the caller's count of columns that must go (from the rank), or
  * -1.  If fewer are found, those with the least left go as well.
@@ -679,7 +682,7 @@ void factor_drop_temps(Frame *f, int n_temps)
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
 #endif
-static int collinear_sweep(const double *X, long N, int K, int prio, int need, int *omitted)
+static int collinear_sweep(const double *X, const double *w, long N, int K, int prio, int need, int *omitted)
 {
     int m = 0, n_om = 0;
     int *idx = malloc((size_t)(K > 0 ? K : 1) * sizeof(int));
@@ -696,10 +699,23 @@ static int collinear_sweep(const double *X, long N, int K, int prio, int need, i
     const double *c = prio >= 0 ? X + (size_t)prio * N : NULL;
     double cc = 0;
     if(c) for(long i = 0; i < N; i++){ double t = c[i] * c[i]; cc = cc + t; }
+    /* weights (run 7): X is then the design as it stands, not multiplied
+     * by sqrt(w).  The means are the weighted means, the cross products
+     * sum w * dev * dev, and aweights have already been scaled to add up
+     * to N (design_build), which is the scale Stata works on. */
+    double W = 0;
+    if(w) for(long i = 0; i < N; i++) W = W + w[i];
     for(int a = 0; a < m; a++){
         const double *x = X + (size_t)idx[a] * N;
         double *z = Z + (size_t)a * N;
-        if(c && cc > 0){
+        if(w){
+            if(c && W > 0){
+                double s = 0;
+                for(long i = 0; i < N; i++){ double t = w[i] * x[i]; s = s + t; }
+                double mean = s / W;
+                for(long i = 0; i < N; i++) z[i] = x[i] - mean;
+            } else memcpy(z, x, (size_t)N * sizeof(double));
+        } else if(c && cc > 0){
             double s = 0;
             for(long i = 0; i < N; i++){ double t = c[i] * x[i]; s = s + t; }
             double coef = s / cc;
@@ -710,7 +726,8 @@ static int collinear_sweep(const double *X, long N, int K, int prio, int need, i
         for(int b = a; b < m; b++){
             const double *za = Z + (size_t)a * N, *zb = Z + (size_t)b * N;
             double s = 0;
-            for(long i = 0; i < N; i++){ double t = za[i] * zb[i]; s = s + t; }
+            if(w) for(long i = 0; i < N; i++){ double t = w[i] * za[i]; t = t * zb[i]; s = s + t; }
+            else  for(long i = 0; i < N; i++){ double t = za[i] * zb[i]; s = s + t; }
             A[(size_t)a * m + b] = A[(size_t)b * m + a] = s;
         }
     for(int a = 0; a < m; a++){ own[a] = A[(size_t)a * m + a]; ratio[a] = 0; }
@@ -760,13 +777,22 @@ static int collinear_sweep(const double *X, long N, int K, int prio, int need, i
 #pragma STDC FP_CONTRACT DEFAULT
 #endif
 
+int tea_collinear_omit_w(const double *X, const double *w, long N, int K, int prio,
+                         int need, int *omitted)
+{
+    for(int j = 0; j < K; j++) omitted[j] = 0;
+    if(K <= 0 || N <= 0) return 0;
+    if(prio < 0 || prio >= K) prio = -1;
+    return collinear_sweep(X, w, N, K, prio, need, omitted);
+}
+
 int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
                        int mode, int *omitted)
 {
     for(int j = 0; j < K; j++) omitted[j] = 0;
     if(K <= 0 || N <= 0) return 0;
     if(prio < 0 || prio >= K) prio = -1;
-    if(mode == 1) return collinear_sweep(X, N, K, prio, need, omitted);
+    if(mode == 1) return collinear_sweep(X, NULL, N, K, prio, need, omitted);
     double *Q = malloc((size_t)N * (size_t)K * sizeof(double));
     double *own = malloc((size_t)K * sizeof(double));
     double *left = malloc((size_t)K * sizeof(double));
