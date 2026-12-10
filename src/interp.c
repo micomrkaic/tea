@@ -464,6 +464,26 @@ disp_done:
  *   - r(name)   : NO (same logic)
  * So we track whether we're inside a double-quoted string and skip
  * the e()/r() form there.  */
+/* An error met while expanding macros.  macro_expand returns text and
+ * has no way to fail, so the error waits here until the caller, which
+ * knows the command and whether it is under capture, picks it up with
+ * expand_error().  The one case so far: `c(name)' for a c() value tea
+ * does not have.  Stata expands an undefined `c(name)' to nothing; so
+ * did tea until v1.6.73, and a do-file written for Stata that reads
+ * `c(current_date)' or `c(pwd)' went on with an empty string in its
+ * place.  tea stops instead (Mico's decision, 2026-12-10: an error even
+ * though Stata gives none). */
+static char g_expand_err[200];
+extern int g_tea_last_rc;
+static int expand_error(Interp *ip){
+    if(!g_expand_err[0]) return 0;
+    if(g_current_line) fprintf(stderr, "line %d: ", g_current_line);
+    fprintf(stderr, "%s\n", g_expand_err);
+    g_expand_err[0] = 0;
+    g_tea_last_rc = ip->rc = 198;
+    return 198;
+}
+
 char *macro_expand(Interp *ip,const char *line){
     size_t cap=strlen(line)*2+64,len=0; char *out=malloc(cap);
     #define PUT(s) do{ const char*_s=(s); size_t _l=strlen(_s); \
@@ -491,6 +511,16 @@ char *macro_expand(Interp *ip,const char *line){
                 size_t L = strlen(ix);
                 if(L >= 2 && ix[0]=='"' && ix[L-1]=='"'){ ix[L-1] = 0; PUT(ix+1); }
                 else PUT(ix);
+            }
+            else if(ix[0]=='c' && ix[1]=='(' && ix[2] && ix[strlen(ix)-1]==')'
+                    && strspn(ix+2,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+                       == strlen(ix)-3){
+                /* `c(name)', a name tea does not have: an error, picked up
+                 * by the caller (see g_expand_err) */
+                if(!g_expand_err[0])
+                    snprintf(g_expand_err, sizeof g_expand_err,
+                        "`%.40s': tea has no c() value of that name"
+                        " (it has c(N), c(k), c(pi), c(tea_version))", ix);
             }
             else if(ix[0]=='='){ char vb[256]; eval_scalar(ip,ix+1,vb,sizeof vb); PUT(vb); }
             else { const char *v=mac_get(ip->locals,ix); PUT(v?v:""); }
@@ -710,6 +740,8 @@ int run_line(Interp *ip,const char *raw){
             char *vp=strchr(s,' ')+1; char vspec[512];
             snprintf(vspec,sizeof vspec,"%.*s",(int)(colon-vp),vp);
             char *xp=macro_expand(ip,vspec);
+            { int xrc = expand_error(ip);
+              if(xrc){ free(xp); RL_DONE(); return cap?0:xrc; } }
             char grp[512]={0},srt[512]={0};
             char *lp=strchr(xp,'(');
             if(lp){ char *rp=strchr(lp,')');
@@ -735,6 +767,8 @@ int run_line(Interp *ip,const char *raw){
     }
 
     char *ex=macro_expand(ip,s);
+    { int xrc = expand_error(ip);
+      if(xrc){ free(ex); free(byv); free(sortk); RL_DONE(); return cap?0:xrc; } }
     char *t=ex; while(*t==' ')t++;
     if(!*t){ free(ex); free(byv); free(sortk); RL_DONE(); return 0; }
 
@@ -1080,6 +1114,7 @@ static int eval_if_cond(Interp *ip, const char *cond, int *err_rc){
      * `=expr` do), with _n=1 and _N = the real observation count, so
      * conditions like `if _N > 0` and `if x[1] == 5` mean what they say. */
     char *xc = macro_expand(ip, cond);
+    { int xrc = expand_error(ip); if(xrc){ free(xc); *err_rc = xrc; return 0; } }
     Frame scratch, *f;
     if(ip && ip->ws && ip->ws->cur){ f = ip->ws->cur; }
     else { memset(&scratch,0,sizeof scratch); scratch.ts_panel=scratch.ts_time=-1; f = &scratch; }
@@ -1107,6 +1142,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         char list[2048]; snprintf(list,sizeof list,"%s",r);
         char *brace=strchr(list,'{'); if(brace)*brace=0;
         char *xl=macro_expand(ip,list);
+        { int xrc = expand_error(ip); if(xrc){ free(xl); return xrc; } }
         char **items=NULL; int ni=0;
         char *words=NULL;      /* a list to split into words: of local / global / newlist */
         if(!strcmp(kind,"of")){
@@ -1211,6 +1247,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
          * opening brace first (it isn't part of the range). */
         char rng[256]; snprintf(rng,sizeof rng,"%.*s",(int)(strchr(p,'{')?strchr(p,'{')-p:(long)strlen(p)),p);
         char *xr = macro_expand(ip,rng);
+        { int xrc = expand_error(ip); if(xrc){ free(xr); return xrc; } }
         double a=0,b=0,step=1; int nparsed;
         if(strchr(xr,'(')) nparsed = (sscanf(xr,"%lf(%lf)%lf",&a,&step,&b)==3);
         else               nparsed = (sscanf(xr,"%lf/%lf",&a,&b)==2);
@@ -1310,6 +1347,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
                 size_t w=0; trycond[0]=0;
                 for(int j=0;j<k;j++) w+=(size_t)snprintf(trycond+w,sizeof trycond-w,"%s%s",j?" ":"",tok[j]);
                 char *xc2 = macro_expand(ip,trycond);
+                g_expand_err[0] = 0;      /* a trial reading: the real one reports */
                 Frame sc2; memset(&sc2,0,sizeof sc2); sc2.ts_panel=sc2.ts_time=-1;
                 const char *pe2; Node *a2 = expr_parse(xc2,&sc2,&pe2); free(xc2);
                 if(a2){ node_free(a2); split=k; break; }
