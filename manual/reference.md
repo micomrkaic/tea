@@ -240,7 +240,7 @@ any change keeps the manual and the implementation in agreement.*
 ## `arima`
 
 ```
-  arima y [exog], arima(p d q) [sarima(P D Q s) noconstant]
+  arima y [exog], arima(p d q) [sarima(P D Q s) noconstant vce(opg|oim)]
       exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms
       e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)
             arima cpi unemp, arima(2 0 1)        ARMAX(2,1) with exog regressor

@@ -376,10 +376,9 @@ capture noisily quietly xtreg invest value capital, fe vce(robust)
 foreach v in value capital _cons {
     capture noisily display "PIN b4.fe_robust.se.`v' " %21.15g _se[`v']
 }
+* panels are not nested within years: both programs should refuse
 capture noisily quietly xtreg invest value capital, fe vce(cluster year)
-foreach v in value capital _cons {
-    capture noisily display "PIN b4.fe_cluster_year.se.`v' " %21.15g _se[`v']
-}
+display "PIN b4.fe_cluster_year.rc " _rc
 capture noisily quietly xtreg invest value capital, re
 foreach v in value capital _cons {
     capture noisily display "PIN b4.re.b.`v' " %21.15g _b[`v']

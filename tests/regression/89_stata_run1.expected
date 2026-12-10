@@ -23,3 +23,16 @@ logit robust: se(value) =  0.000361046
 (144 values changed)
 dfuller: Zt = -1.65018  p = 0.456948
 arima(0,1,1): theta =  0.2721501 =  0.2721501  sigma = 0.1032469  cons = 0.00972606
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+xtreg: panels are not nested within clusters (year varies inside a panel)
+       (for that estimator use  areg y x, absorb(panelvar) vce(cluster year))
+xtreg, fe vce(cluster year): rc=498
+xtreg, fe vce(cluster firm): se(value) = 0.01519449
+fe: sigma_u =  85.73250  rho = 0.725250  r2_b = 0.819430
+(airline: 144 obs loaded — Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima))
+(144 values changed)
+(144 values changed)
+arima se(ma1): opg = 0.104612   oim = 0.094737
+arima: vce(robust) is not available; use vce(opg) or vce(oim)
+arima vce(robust): rc=198
+dfuller, noconstant: Zt =  0.9127  r(p) = .

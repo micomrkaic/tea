@@ -1762,6 +1762,26 @@ int do_xtreg(Cmd *c)
         }
         free(seen_d);
         if(seen_s){ for(long k=0; k<n_cluster_groups; k++) free(seen_s[k]); free(seen_s); }
+        /* A panel must lie inside one cluster.  Clustering on the time
+         * variable, say, cuts every panel across clusters; that is a
+         * different estimator from the one xtreg reports, and areg with
+         * absorb() computes it.  (Before v1.6.67 xtreg computed it too,
+         * where Stata stops; found on the second comparison run.) */
+        for(long g=0; g<G; g++){
+            for(long i=grps[g].first; i<=grps[g].last; i++){
+                if(cid[i] != cid[grps[g].first]){
+                    fprintf(stderr,"xtreg: panels are not nested within clusters (%s varies inside a panel)\n"
+                                   "       (for that estimator use  areg y x, absorb(panelvar) vce(cluster %s))\n",
+                            clvar, clvar);
+                    free(cid);
+                    free(yw); free(Xw); free(b); free(resid); free(omitted);
+                    for(long g2=0; g2<G; g2++) free(grps[g2].xbar);
+                    free(grps); free(pid);
+                    free(D.y); free(D.X); free(D.w); free(D.xnames); free(D.used);
+                    tsop_drop_temps(c->f, n_temps); return 498;
+                }
+            }
+        }
         V = cluster_V(Xw, D.N, D.K, omitted, resid, cid, n_cluster_groups);
     } else if(se_kind == SE_ROBUST){
         V = robust_V(Xw, D.N, D.K, omitted, resid);
@@ -1852,12 +1872,30 @@ int do_xtreg(Cmd *c)
             cuv+=du*dv; cuu+=du*du; cvv+=dv*dv;
         }
         if(cuu>0 && cvv>0) corr_uXb = cuv / sqrt(cuu*cvv);
+        /* R-squared between, for the fixed-effects fit: the squared
+         * correlation of the panel means of y with xbar_i'b, b being the
+         * within coefficients.  (Before v1.6.67 the R-squared of the
+         * between regression was shown here, which belongs to `be`.) */
+        {
+            double ybg = 0; for(long g=0; g<G; g++) ybg += grps[g].ybar;
+            ybg /= G;
+            double cyv=0, cyy=0;
+            for(long g=0; g<G; g++){
+                double dy=grps[g].ybar-ybg, dv=xbar_b[g]-xb_m_g;
+                cyv+=dy*dv; cyy+=dy*dy;
+            }
+            r2_b = (cyy>0 && cvv>0) ? (cyv*cyv)/(cyy*cvv) : 0;
+        }
         free(alpha); free(xbar_b); free(xb);
     }
 
-    /* Variance components (Stata reports sigma_u, sigma_e, rho).
-     * sigma_alpha² = variance of estimated panel intercepts across panels.
-     * Then sigma_u² = max(0, sigma_alpha² - sigma_e²/T_bar).  */
+    /* Variance components for the fixed-effects fit: sigma_u is the
+     * standard deviation of the fitted panel intercepts (divisor G-1),
+     * sigma_e the within residual standard deviation, and rho =
+     * sigma_u^2 / (sigma_u^2 + sigma_e^2).  The random-effects branch
+     * replaces sigma_u by the Swamy-Arora estimate.  (Before v1.6.67
+     * sigma_e^2/T was subtracted from the variance of the intercepts
+     * here, which is neither.) */
     double sigma_u = 0, rho = 0;
     {
         double sum_alpha = 0, sumT = 0;
@@ -1877,9 +1915,8 @@ int do_xtreg(Cmd *c)
         /* identical panel intercepts: variance is FP noise, snap to 0 so
          * sigma_u/rho print identically on every backend */
         if(svar < 1e-24 * ascale + 1e-30) svar = 0;
-        double Tbar = sumT / G;
-        double su2 = svar - sigma_e2 / Tbar;
-        sigma_u = su2 > 0 ? sqrt(su2) : 0;
+        (void)sumT;
+        sigma_u = svar > 0 ? sqrt(svar) : 0;
         rho = (sigma_u*sigma_u + sigma_e*sigma_e > 0)
               ? sigma_u*sigma_u / (sigma_u*sigma_u + sigma_e*sigma_e) : 0;
         free(alpha);

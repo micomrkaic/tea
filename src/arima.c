@@ -195,6 +195,7 @@ typedef struct {
     long n;
     int K_ex, hc, p, q;
     int P, Q2, s2;        /* seasonal orders and period (0 if none) */
+    double *llt;          /* when set: receives each period's log likelihood */
 } ExactCtx;
 
 /* expand phi(L)*PHI(L^s) into a plus-convention coefficient array of
@@ -271,7 +272,11 @@ static double exact_negll(const gsl_vector *x, void *params)
         for(int k = 0; k < e->K_ex; k++) mm += beta[k]*e->X[(size_t)k*e->n + t];
         w[t] = e->y[t] - mm;
     }
-    double ll = ss_loglik(&M, w, e->n, NULL, NULL);
+    double ll;
+    if(e->llt){
+        SSFilterOut fo = {0}; fo.llt = e->llt;
+        ll = ss_filter(&M, w, e->n, &fo) ? NAN : fo.loglik;
+    } else ll = ss_loglik(&M, w, e->n, NULL, NULL);
     if(w != w_stack) free(w);
     if(!isfinite(ll)) return 1e30;
     return -ll;
@@ -373,6 +378,16 @@ int do_arima(Cmd *c)
         }
     }
     bool noconst = opt_present(c->options, "noconstant") || opt_present(c->options, "nocons");
+    /* vce(opg), the default, or vce(oim) */
+    bool vce_opg = true;
+    { char vce[32] = "";
+      if(opt_value(c->options, "vce", vce, sizeof vce)){
+          if(!strcmp(vce, "oim")) vce_opg = false;
+          else if(strcmp(vce, "opg")){
+              fprintf(stderr, "arima: vce(%s) is not available; use vce(opg) or vce(oim)\n", vce);
+              return 198;
+          }
+      } }
     bool has_cons = !noconst;
 
     /* Require xtset or tsset so we have a time variable for ordering */
@@ -536,7 +551,7 @@ int do_arima(Cmd *c)
     /* Exact ML via the state-space engine (BFGS2 on transformed
      * parameters, central-difference gradients, deterministic
      * multistart — the ucm pattern; DESIGN_SSPACE.md Decisions 6/7). */
-    ExactCtx ectx = { y, ctx.X, n_d, K_ex, has_cons, p, q, P, Q2, s2 };
+    ExactCtx ectx = { y, ctx.X, n_d, K_ex, has_cons, p, q, P, Q2, s2, NULL };
     int Kp = K + 1;                       /* + log sigma */
     double psi0[40] = {0};
     {
@@ -673,6 +688,34 @@ int do_arima(Cmd *c)
     {
         double Hp[1600];
         double h = 1e-4;
+        if(vce_opg){
+            /* Outer product of gradients: the information matrix is
+             * estimated by S'S, S holding each period's score (the
+             * derivative of that period's log likelihood, by central
+             * differences).  This is the default; vce(oim) asks for the
+             * observed information instead.  The two agree in large
+             * samples and can differ by a fifth or more in small ones. */
+            double hs = 1e-5;
+            double *S = malloc((size_t)n_d * Kp * sizeof(double));
+            double *lp = malloc((size_t)n_d * sizeof(double));
+            double *lm = malloc((size_t)n_d * sizeof(double));
+            for(int i = 0; i < Kp; i++){
+                double tp[40], tm[40];
+                memcpy(tp, psi, sizeof psi); memcpy(tm, psi, sizeof psi);
+                tp[i] += hs; tm[i] -= hs;
+                gsl_vector_view v2;
+                ectx.llt = lp; v2 = gsl_vector_view_array(tp, Kp); (void)exact_negll(&v2.vector, &ectx);
+                ectx.llt = lm; v2 = gsl_vector_view_array(tm, Kp); (void)exact_negll(&v2.vector, &ectx);
+                for(long t2 = 0; t2 < n_d; t2++) S[(size_t)i*n_d + t2] = (lp[t2] - lm[t2])/(2*hs);
+            }
+            ectx.llt = NULL;
+            for(int i = 0; i < Kp; i++) for(int j = 0; j <= i; j++){
+                double acc = 0;
+                for(long t2 = 0; t2 < n_d; t2++) acc += S[(size_t)i*n_d + t2]*S[(size_t)j*n_d + t2];
+                Hp[(size_t)i*Kp + j] = Hp[(size_t)j*Kp + i] = acc;
+            }
+            free(S); free(lp); free(lm);
+        } else
         for(int i = 0; i < Kp; i++) for(int j = 0; j <= i; j++){
             double tpp[40], tpm[40], tmp2[40], tmm[40];
             memcpy(tpp, psi, sizeof psi); memcpy(tpm, psi, sizeof psi);
@@ -791,6 +834,8 @@ int do_arima(Cmd *c)
         printf("%12s | %10s\n", "sigma", gfit(rmse,9));
         printf("------------------------------------------------------------------------------\n");
         printf("Iterations: %d.  Exact ML via the Kalman filter (state-space engine).\n", iter);
+        printf("Standard errors: %s.\n", vce_opg ? "outer product of gradients (vce(oim) for the observed information)"
+                                                  : "observed information");
     }
 
     /* Stash an Estimates struct. */

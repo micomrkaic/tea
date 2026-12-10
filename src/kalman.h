@@ -25,6 +25,7 @@ typedef struct {
     long   nsteps;        /* total scalar updates */
     double *at;           /* optional: Tn x m predicted states (a_{t+1}) */
     double *Pt;           /* optional: Tn x m x m */
+    double *llt;          /* optional: Tn, each period's share of loglik */
 } SSFilterOut;
 
 int    ss_lyapunov(const double *T, const double *RQR, int m, double *P);

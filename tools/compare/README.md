@@ -63,21 +63,25 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far (385, from the
-run of 2026-12-09 in StataNow 19.5).  `make compare-test` runs
-`compare.do` in tea and checks each of them; it is part of `make gate`
-and of CI, so tea cannot drift from a confirmed result unnoticed.
+`stata19.pins` holds the results confirmed in Stata so far: 461 of the
+462 that `compare.do` prints, from two runs in StataNow 19.5 on
+2026-12-09.  `make compare-test` runs `compare.do` in tea and checks each
+of them; it is part of `make gate` and of CI, so tea cannot drift from a
+confirmed result unnoticed.
 
-Pins that `compare.do` prints and `stata19.pins` does not list have not
-been through Stata yet.  After a new run, add the ones that agree (or
-that Stata settles) to `stata19.pins`.  Only the `PIN` lines of a log
-belong there: a Stata log opens with the license holder and serial
-number, which should not go into the repository.
+The one pin not yet confirmed is `b4.fe_cluster_year.rc`, the return code
+of an `xtreg` whose cluster variable cuts across panels.
 
-Expected on the next run: the standard-error pins of block d4 (`arima`)
-may differ, since tea uses the observed information there; coefficients
-and likelihoods should agree.
+After a new run, add the pins that agree (or that Stata settles) to
+`stata19.pins`.  Only the `PIN` lines of a log belong there: a Stata log
+opens with the license holder and serial number, which should not go
+into the repository.  A line may end in `tol=1e-3` to give a pin its own
+tolerance; block d4 (`arima`) uses that, because the two optimizers stop
+a few parts in 100,000 apart while agreeing on the likelihood.
 
-The time-series and state-space estimators have their own, older check
-scripts (`tools/stata_check_*.do`), which run in Stata only and are read
-against tea's tests 69 to 74.
+## What is not covered yet
+
+Unbalanced panels, factor variables, `margins`, `tabulate`, `merge`,
+`reshape`, `xtivreg`, `xtabond`, `var`, and the state-space estimators
+(`ucm`, `sspace`, `dfactor`), which have the older Stata-only scripts
+`tools/stata_check_*.do`.

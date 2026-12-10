@@ -1,20 +1,28 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Run of 2026-12-09, StataNow 19.5 SE, on the datasets written by
-# make_data.do.  390 pins were compared: 341 agreed with tea 1.6.65 to
-# seven digits and are recorded here at tea's value; 46 differed and are
-# recorded at the value Stata printed (these are what v1.6.66 changed tea
-# to reproduce).  Left out: the ARIMA(1,1,1) pins, since that likelihood
-# has two maxima and the two programs stopped at different ones, and two
-# pins that differed only because Stata had stored a generated variable
-# as a float.
+# Two runs in StataNow 19.5 SE on 2026-12-09, on the datasets written by
+# make_data.do.
+#
+#   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
+#   Run 2, against tea 1.6.66: 464 results, 444 agreed.
+#
+# A pin on which the two programs agreed is recorded at tea's value.  A
+# pin on which they differed, and which tea was then changed to
+# reproduce, is recorded at the value Stata printed.
+#
+# The ARIMA estimates (block d4) carry tol=1e-3.  Both programs maximize
+# the same exact likelihood and report the same value of it to ten
+# digits, but Stata's optimizer stops a few parts in 100,000 short of the
+# maximum in the coefficients, and its standard errors are evaluated
+# there.  The values recorded are Stata's.
+#
+# Not here: b4.fe_cluster_year.rc (added after run 2, not yet through
+# Stata).
 #
 # `make compare-test` runs compare.do in tea and checks every pin below
-# (tolerance 1e-7).  Pins compare.do prints that are not listed here have
-# not been through Stata yet.
-#
-# To extend: run the four commands in README.md, then add the pins that
-# agree, or that Stata settles, to this file.  Only PIN lines are read.
+# (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
+# read.  A Stata log opens with the license holder and serial number:
+# copy pins from it, never the log.
 PIN a1.count_gt 21
 PIN a1.count_nonmiss 26
 PIN a1.count_miss_y 6
@@ -238,6 +246,9 @@ PIN a9.tt2u.t 0.9742087173
 PIN a9.tt2u.df_t 21.09963301
 PIN a9.tt2u.p 0.3409903593
 PIN a9.tt2u.se 1.277649181
+PIN a9.tt2w.t 0.9742087173
+PIN a9.tt2w.df_t 23.01710333
+PIN a9.tt2w.p 0.3400809602
 PIN a10.csv.rc 0
 PIN a10.csv.N 30
 PIN a10.csv.x.n 26
@@ -307,6 +318,16 @@ PIN b2.iv_robust.se._cons 31.23287532
 PIN b2.iv_cluster.se.value 0.02093698798
 PIN b2.iv_cluster.se.t 3.078015578
 PIN b2.iv_cluster.se._cons 58.83880071
+PIN b2.iv_small.rmse 131.8523766
+PIN b2.iv_small.se.value 0.01345175528
+PIN b2.iv_small.se.t 1.630018425
+PIN b2.iv_small.se._cons 22.98816791
+PIN b2.iv_small_robust.se.value 0.02074804327
+PIN b2.iv_small_robust.se.t 1.716471075
+PIN b2.iv_small_robust.se._cons 31.46979054
+PIN b2.iv_small_cluster.se.value 0.02218126825
+PIN b2.iv_small_cluster.se.t 3.26094132
+PIN b2.iv_small_cluster.se._cons 62.33557681
 PIN b3.areg.rc 0
 PIN b3.areg.b.value 0.1101238041
 PIN b3.areg.se.value 0.01185669421
@@ -325,14 +346,30 @@ PIN b4.fe.b.capital 0.3100653413
 PIN b4.fe.se.capital 0.01735450278
 PIN b4.fe.b._cons -58.7439394
 PIN b4.fe.se._cons 12.4536918
+PIN b4.fe.sigma_u 85.73250167
+PIN b4.fe.sigma_e 52.76796595
+PIN b4.fe.rho 0.7252501144
+PIN b4.fe.r2_w 0.7667575837
+PIN b4.fe.r2_b 0.819430178
+PIN b4.fe.r2_o 0.8059782118
 PIN b4.fe_robust.se.value 0.01519449394
 PIN b4.fe_robust.se.capital 0.05275177176
+PIN b4.fe_robust.se._cons 27.60286479
 PIN b4.re.b.value 0.1097811522
 PIN b4.re.se.value 0.01049266355
 PIN b4.re.b.capital 0.3081129828
 PIN b4.re.se.capital 0.01718046909
 PIN b4.re.b._cons -57.83441491
 PIN b4.re.se._cons 28.89893526
+PIN b4.re.sigma_u 84.2009507
+PIN b4.re.sigma_e 52.76796595
+PIN b4.re.rho 0.718008367
+PIN b4.re.r2_w 0.7667569232
+PIN b4.re.r2_b 0.8196325733
+PIN b4.re.r2_o 0.8061042278
+PIN b4.re_robust.se.value 0.01375565685
+PIN b4.re_robust.se.capital 0.05497277746
+PIN b4.re_robust.se._cons 24.84323188
 PIN b4.be.b.value 0.134646087
 PIN b4.be.se.value 0.02874545914
 PIN b4.be.b.capital 0.03203147433
@@ -345,19 +382,23 @@ PIN b4.hausman.p 0.3118654461
 PIN c1.logit.rc 0
 PIN c1.logit.N 4406
 PIN c1.logit.ll -1763.033104
-PIN c1.logit.b.chronic 0.5661332954
-PIN c1.logit.se.chronic 0.04306050967
+PIN c1.logit.b.chronic 0.5661332963
+PIN c1.logit.se.chronic 0.0430605097
 PIN c1.logit.b.age 0.1391132269
-PIN c1.logit.se.age 0.07004157537
-PIN c1.logit.b.school 0.08906347884
+PIN c1.logit.se.age 0.07004157538
+PIN c1.logit.b.school 0.08906347886
 PIN c1.logit.se.school 0.01141925803
-PIN c1.logit.b._cons -0.9196565202
-PIN c1.logit.se._cons 0.545909613
+PIN c1.logit.b._cons -0.9196565209
+PIN c1.logit.se._cons 0.5459096132
 PIN c1.logit_robust.se.chronic 0.05089539921
-PIN c1.logit_robust.se.age 0.07674273239
+PIN c1.logit_robust.se.age 0.0767427324
 PIN c1.logit_robust.se.school 0.01164813978
-PIN c1.logit_robust.se._cons 0.6069447794
-PIN c2.probit.ll -1770.377946
+PIN c1.logit_robust.se._cons 0.6069447795
+PIN c1.logit_cluster.se.chronic 0.04734373234
+PIN c1.logit_cluster.se.age 0.06918679007
+PIN c1.logit_cluster.se.school 0.01188042012
+PIN c1.logit_cluster.se._cons 0.5373157066
+PIN c2.probit.ll -1770.377945
 PIN c2.probit.b.chronic 0.2798172961
 PIN c2.probit.se.chronic 0.02089980392
 PIN c2.probit.b.age 0.06532689825
@@ -366,6 +407,14 @@ PIN c2.probit.b.school 0.04801689965
 PIN c2.probit.se.school 0.006323816506
 PIN c2.probit.b._cons -0.3137165214
 PIN c2.probit.se._cons 0.2931060032
+PIN c2.probit_robust.se.chronic 0.02700944126
+PIN c2.probit_robust.se.age 0.04150916822
+PIN c2.probit_robust.se.school 0.006512632822
+PIN c2.probit_robust.se._cons 0.3295927265
+PIN c2.probit_cluster.se.chronic 0.02600549909
+PIN c2.probit_cluster.se.age 0.03794376932
+PIN c2.probit_cluster.se.school 0.006421815102
+PIN c2.probit_cluster.se._cons 0.290577339
 PIN c3.poisson.ll -18647.72257
 PIN c3.poisson.b.chronic 0.204127148
 PIN c3.poisson.se.chronic 0.004102673207
@@ -379,20 +428,55 @@ PIN c3.poisson_robust.se.chronic 0.01066563064
 PIN c3.poisson_robust.se.age 0.02584109709
 PIN c3.poisson_robust.se.school 0.004837641847
 PIN c3.poisson_robust.se._cons 0.203402553
+PIN c3.poisson_cluster.se.chronic 0.009874230006
+PIN c3.poisson_cluster.se.age 0.02165071766
+PIN c3.poisson_cluster.se.school 0.004993071756
+PIN c3.poisson_cluster.se._cons 0.1798815409
 PIN d1.newey.rc 0
 PIN d1.newey.b.t 0.01004838174
 PIN d1.newey.se.t 0.0004132892861
 PIN d1.newey.b._cons 4.813668282
 PIN d1.newey.se._cons 0.03120996896
 PIN d2.dfuller.Zt -1.650177625
-PIN d2.dfuller.p 0.4569478074
+PIN d2.dfuller.p 0.4569477899
 PIN d2.dfuller.N 141
 PIN d2.dfuller_trend.Zt -6.714259531
+PIN d2.dfuller_trend.p 6.19381432e-08
+PIN d2.dfuller_nocons.Zt 0.7961238017
+PIN d2.dfuller_nocons.p .
+PIN d2.dfuller_diff.Zt -3.053032011
+PIN d2.dfuller_diff.p 0.03022998765
+PIN d2.dfuller_diff_trend.p 0.05615006677
+PIN d2.dfuller_diff_nocons.p .
 PIN d3.pperron.Zt -1.807553099
 PIN d3.pperron.Zrho -5.159632238
+PIN d3.pperron.p 0.3767182898
+PIN d3.pperron_trend.Zt -5.150164075
+PIN d3.pperron_trend.p 0.0001086581115
+PIN d4.ima.rc 0
+PIN d4.ima.ll 121.7536575
+PIN d4.ima.N 143
+PIN d4.ima.sigma 0.1032465193 tol=1e-3
+PIN d4.ima.b.ma 0.2721401133 tol=1e-3
+PIN d4.ima.se.ma 0.1046114345 tol=1e-3
+PIN d4.ima.b.cons 0.00972528075 tol=1e-3
+PIN d4.airline.rc 0
+PIN d4.airline.ll 244.7103681
+PIN d4.airline.N 131
+PIN d4.airline.sigma 0.03671093821 tol=1e-3
+PIN d4.airline.b.ma -0.4020605234 tol=1e-3
+PIN d4.airline.se.ma 0.07296758035 tol=1e-3
+PIN d4.airline.b.sma -0.5577315458 tol=1e-3
+PIN d4.airline.se.sma 0.09777953764 tol=1e-3
+PIN d4.ari.ll 122.8023178
+PIN d4.ari.b.ar1 0.2358120759 tol=1e-3
+PIN d4.ari.b.ar2 -0.1724895867 tol=1e-3
+PIN d4.ari.se.ar2 0.09740299981 tol=1e-3
 PIN d5.lag.b.t 0.002868238118
+PIN d5.lag.b._cons 1.420264843
 PIN d5.lag.N 143
 PIN d6.dlp.n 143
+PIN d6.dlp.sum 1.349926717
 PIN d6.l12.n 132
 PIN d6.l12.sum 724.2227577
 PIN d6.f1.n 143

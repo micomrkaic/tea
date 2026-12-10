@@ -6297,7 +6297,7 @@ Disp TABLE[]={
         "poisson y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   poisson regression (no weights yet)\n"
         "      e.g.  poisson accidents speed_limit population, vce(cluster state)"},
     {"arima",do_arima,1,
-        "arima y [exog], arima(p d q) [sarima(P D Q s) noconstant]\n"
+        "arima y [exog], arima(p d q) [sarima(P D Q s) noconstant vce(opg|oim)]\n"
         "      exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms\n"
         "      e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)\n"
         "            arima cpi unemp, arima(2 0 1)        ARMAX(2,1) with exog regressor"},

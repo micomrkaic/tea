@@ -54,3 +54,27 @@ quietly dfuller lp, lags(2)
 display "dfuller: Zt = " %8.5f r(Zt) "  p = " %8.6f r(p)
 quietly arima lp, arima(0,1,1)
 display "arima(0,1,1): theta = " %10.7f _b[ARMA:L.ma] " = " %10.7f _b[ma1] "  sigma = " %9.7f e(sigma) "  cons = " %10.8f _b[lp:_cons]
+* --- second run (v1.6.67) ---
+* xtreg: a cluster variable that cuts across panels is refused
+sysuse grunfeld, clear
+quietly xtset firm year
+capture noisily xtreg invest value capital, fe vce(cluster year)
+display "xtreg, fe vce(cluster year): rc=" _rc
+quietly xtreg invest value capital, fe vce(cluster firm)
+display "xtreg, fe vce(cluster firm): se(value) = " %10.8f _se[value]
+quietly xtreg invest value capital, fe
+display "fe: sigma_u = " %9.5f e(sigma_u) "  rho = " %8.6f e(rho) "  r2_b = " %8.6f e(r2_b)
+* arima: outer-product-of-gradients standard errors unless vce(oim)
+sysuse airline, clear
+gen t = _n
+quietly tsset t
+gen lp = ln(passengers)
+quietly arima lp, arima(0,1,1)
+local opg = _se[ma1]
+quietly arima lp, arima(0,1,1) vce(oim)
+display "arima se(ma1): opg = " %8.6f `opg' "   oim = " %8.6f _se[ma1]
+capture noisily arima lp, arima(0,1,1) vce(robust)
+display "arima vce(robust): rc=" _rc
+* unit-root tests without a constant report no p-value
+quietly dfuller lp, noconstant
+display "dfuller, noconstant: Zt = " %7.4f r(Zt) "  r(p) = " r(p)

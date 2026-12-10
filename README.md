@@ -508,7 +508,7 @@ ignores a qualifier: `make qual-test` checks that.
 
 `tools/compare/` has a do-file that runs unchanged in tea and in Stata and
 a script that compares the two logs, result by result.  It needs your own
-copy of Stata.  The 385 results confirmed so far are kept in
+copy of Stata.  The 461 results confirmed so far are kept in
 `tools/compare/stata19.pins`, and `make compare-test` checks tea against
 them on every build.  See `tools/compare/README.md`.
 
