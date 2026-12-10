@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Eight runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Nine runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -17,6 +17,9 @@
 #     what it is: tea 1.6.73 reproduces 1083 of the 1085.
 #   Run 8, against tea 1.6.73: 1085 results, 1072 agreed; the 13 others
 #     are the 11 ARIMA estimates below and the 2 pins not here.
+#   Run 9, against tea 1.6.75: 1095 results, 1082 agreed, the same 13
+#     apart; block j1 (c() values) 10 of 10, and the same c(current_date)
+#     in both logs.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1121,3 +1124,13 @@ PIN f11.nmes.c.x 0100
 PIN f11.longley.ge 010
 PIN f11.longley.pa 100
 PIN f11.longley.pa.rev 001
+PIN j1.date.len 11
+PIN j1.date.blanks 11
+PIN j1.date.expr 1
+PIN j1.time.len 8
+PIN j1.time.colons 11
+PIN j1.pwd 11
+PIN j1.os 11
+PIN j1.dirsep 11
+PIN j1.N_k 0
+PIN j1.pi      3.14159265358979

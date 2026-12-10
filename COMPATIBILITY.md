@@ -1410,3 +1410,24 @@ macro, expanded to nothing even for a value tea has.
    system then take the Unix branch, which is the one that works there).
 2. `c(dirsep)` is "/" on every system, Windows included if tea is ever
    built there; Stata takes "/" in paths on Windows too.
+
+## Run 9 and a clean-up (v1.6.76)
+
+Run 9, StataNow 19.5 SE against tea 1.6.75: 1095 results, 1082 agreed.
+The 13 others are the 11 ARIMA estimates and the known difference
+`f11.dvc.a`, `f11.dvc.b`.  Block j1, the `c()` values of v1.6.75, agreed
+10 of 10, and both logs carried the same `c(current_date)`.
+`stata19.pins` now holds 1093 of the 1095.
+
+`KNOWN_BUGS.md` was checked against the binary.  Three of the six
+"known limitations" had stopped being true (conditional-likelihood
+ARIMA, MA standard errors, `xtreg, be` on unbalanced panels) and are
+listed there as retired; the list of functions tea lacks said it had no
+`normal()` or `runiform()`, which it has had for a long time, and is now
+the list of what an attempt actually refuses.
+
+Found while checking: a bare `xtset` or `tsset` with nothing set printed
+nothing and returned 0.  It is now an error (459 and 111), so
+`capture xtset` followed by `if _rc` works as a test of whether the
+panel is declared; with the panel set, the bare command prints the
+panel variable as well as the time variable.

@@ -1,9 +1,10 @@
 # Known bugs and v1.0 limitations
 
-## v1.0 known limitations (workarounds documented; v1.1 candidates)
+## Known limitations
 
-These are not bugs in the strict sense — they're scope decisions for v1.0
-that we may revisit based on real-world testing.
+Checked against the binary on 2026-12-10 (v1.6.76): each entry below was
+tried and still holds.  The entries taken out are listed at the end of
+the section with the release that retired them.
 
 ### `.dta` round-trip loses `xtset` state
 
@@ -11,66 +12,57 @@ that we may revisit based on real-world testing.
 variable labels, and value labels, but does **not** preserve the `xtset`
 panel/time variable assignment.  Stata writes this as a dataset characteristic
 (`_dta[iis]`, `_dta[tis]`); readstat doesn't expose characteristic writing
-in its public API, and hand-writing characteristic blocks in raw .dta format
-is a v1.1 task.
+in its public API.  After `use`, `xtreg` stops with "panel variable not
+set" (code 459), and so does a bare `xtset`.
 
 **Workaround**: re-run `xtset country year` after `use`.  This is the standard
 Stata-do-file convention anyway, so most users won't notice.
 
-### ARIMA uses conditional likelihood, not exact ML (no Kalman filter)
+### Time-series operators inside factor terms
 
-tea's `arima` command computes parameters by minimizing the SSR of the
-recursively-computed residuals, conditioning on ε_{<0}=0 (the conditional
-likelihood approach).  This gives consistent estimates but slightly different
-finite-sample behavior than Stata's default exact ML via the Kalman filter:
+`i.country#c.L.gdp` (an interaction with a lagged regressor) is not
+supported.  It stops with code 198 ("expected '#' between the parts of a
+factor term"); nothing is estimated.
 
-- Absolute log-likelihood values differ from Stata's (we drop the
-  initial-state contribution)
-- AR coefficients near the unit-root boundary may converge less robustly
-- No seasonal ARIMA (sar, sma) in v1.0
+**Workaround**: `gen L1_gdp = L.gdp`, then `i.country#c.L1_gdp`.
 
-**Workaround**: for serious time-series work, escape to R's `arima()` or
-Python's `statsmodels.tsa.arima`.
+### Names of interaction terms stop at 32 characters
 
-### Factor variable composition with TS ops
+Variable names are limited to 32 characters, as in Stata.  The names tea
+gives to the coefficients of factor and interaction terms are cut at 32
+as well, where Stata keeps them whole: `c.verylongvariablename_number_one#
+c.verylongvariablename_number_two` is listed, and must be referred to in
+`_b[]` and `test`, as `c.verylongvariablename_number_on`.  Two long
+interactions can end up with the same name.  The estimates are right.
 
-`i.country#c.L.gdp` (factor interaction with a lagged regressor) is **not**
-supported directly.  The factor module operates on column names, not on
-materialized TS-op temps.
+**Workaround**: shorter variable names in long interactions.
 
-**Workaround**: pre-compute the lag manually: `gen L1_gdp = L.gdp`, then use
-`i.country#c.L1_gdp`.
+### `regress`: one model where the omitted collinear variable differs
 
-### `xtreg, be` doesn't weight by T_i
+With `value`, `capital` and `value - capital` among the regressors Stata
+omits the difference and tea omits `capital`.  Fit, residuals and
+predictions are the same.  These are 2 of the 65 collinear models
+compared (the same three variables in two orders); see
+`COMPATIBILITY.md`, seventh comparison.
 
-Stata's default `xtreg, be` uses a slight variance correction for unbalanced
-panels (down-weights groups with few observations).  tea uses straight OLS on
-the panel means.  For balanced panels the answers are identical.  For
-unbalanced panels they can differ by a few percent in the SEs.
+### `arima`: estimates agree with Stata to about 1e-4
 
-### MA(1) and ARMA SE precision
+Coefficients and standard errors differ from Stata's by 4e-6 to 2e-4 in
+relative terms on the three models compared (block d4 of
+`tools/compare/compare.do`).  Both programs maximize the same exact
+likelihood; the difference is where each optimizer stops.
 
-ARIMA standard errors are computed from a numerical-differentiation Hessian
-(forward differences scaled by 1e-5).  For models with q>0 (MA components),
-the SEs can be off by 1-5% compared to analytical or exact-ML Hessians.
-Point estimates are unaffected.
+### No longer limitations
 
-### Variable-name length limit (32 chars)
-
-A residual Stata-12 limit.  Factor-variable interaction names like
-`2010.year#1985.country#c.gdp` (28 chars) fit; longer 3-way interactions
-truncate.  In practice not a problem.
-
-### Graphics: covered since v1.6.6
-
-`scatter` / `line` / `histogram` (v1.3), plus multi-series `twoway`
-with lowess, `graph box` with two-level `over()`, and the name()
-registry with `graph combine` (v1.6.6).  Remaining gaps: no `by()`
-faceting, no bar/pie, no graph editor.
-
----
-
-# CHANGELOG (recently fixed)
+- *ARIMA uses conditional likelihood, no seasonal terms.*  Exact maximum
+  likelihood through the state-space engine since v1.6.37, with
+  `sarima()`; standard errors are OPG by default since v1.6.67, as in
+  Stata.
+- *MA and ARMA standard errors off by 1-5%.*  They agree with Stata's to
+  3e-5 (block d4).
+- *`xtreg, be` on unbalanced panels.*  Coefficients, standard errors, F
+  and R-squared agree with Stata on an unbalanced panel (block e3,
+  v1.6.68).
 
 ## Recently fixed
 
@@ -202,9 +194,10 @@ probit, predict, margins).  Lives in new module `src/factor.[ch]`.
 
 ```
 i.var           dummies for each non-base level (base = smallest by default)
-ib<n>.var       same, but base = level n
+ib<n>.var       same, but base = level n; ib(first) ib(last) ib(freq); ibn. = no base
 c.var           explicit continuous (display prefix; mostly for use in #)
-A#B             interaction: cross product of A's and B's columns
+A#B             interaction; a cell with factors at base is left out when
+                the term without those factors is in the model (v1.6.68)
 A##B            main effects + interaction: equivalent to "A B A#B"
 ```
 
@@ -213,9 +206,12 @@ A##B            main effects + interaction: equivalent to "A B A#B"
 ```
 i.country           → 2 cols: "2.country" "3.country"
 ib2.country         → 2 cols: "1.country" "3.country"
-i.country#c.gdp     → 2 cols: "2.country#c.gdp" "3.country#c.gdp"
-i.country#i.year    → 4 cols: "2.country#2011.year" "2.country#2012.year"
-                              "3.country#2011.year" "3.country#2012.year"
+i.country#c.gdp     → 3 cols, one slope per country; the last 2 when gdp
+                      is in the model as well
+i.country#i.year    → 8 cols, every cell but 1.country#2010.year; with
+                      i.country and i.year in the model the 4 cells
+                      "2.country#2011.year" "2.country#2012.year"
+                      "3.country#2011.year" "3.country#2012.year"
 i.country##c.gdp    → 5 cols total: 2.country, 3.country, gdp,
                                     2.country#c.gdp, 3.country#c.gdp
 ```
@@ -516,10 +512,13 @@ OLS (θ=0) and FE (θ=1).
   β = 0.220.  σ_u/σ_e/ρ = 0.97/5.37/0.032 — most variance within-
   panel.  θ varies 0.19-0.39 across 210 countries.
 
-**v1 limitations**:
-- Uses σ_u² = max(0, σ²_BE - σ_e²/T̄) with T̄ = N/n for unbalanced.
-  Stata's exact Swamy-Arora uses a slightly different T̄ correction;
-  for balanced panels the estimators agree.
+**v1 limitations** (closed in v1.6.66):
+- Until v1.6.65, σ_u² was max(0, var(α̂_i) - σ_e²/T̄), the variance of
+  the fitted fixed effects, which is not Swamy-Arora and did not agree
+  with Stata even on balanced panels (fifth digit of the coefficients).
+  Since v1.6.66 it is the between-regression residual variance with the
+  harmonic mean of T; the Grunfeld results match Stata to ten digits.
+  Unbalanced panels have not been through the comparison yet.
 
 ### `hausman` — FE vs RE specification test (NEW)
 
@@ -744,18 +743,26 @@ a bug.
 
 ## Numeric function family coverage
 
-Many Stata numeric functions are not yet implemented:
+Checked against the binary on 2026-12-10 (v1.6.76).  A function tea does
+not have is an error ("unknown function", code 198), never a missing
+value.
 
-- Distribution functions: `normal`, `normalden`, `invnormal`, `chi2`,
-  `chi2tail`, `invchi2`, `t`, `ttail`, `invttail`, `F`, `Ftail`,
-  `binomial`, `binomialp`, `poisson`, `poissonp`.
-- Matrix functions (we don't have a matrix type yet).
-- Random-number generators: `runiform`, `rnormal`, etc.  (Tied to
-  `set seed`.)
+tea has: `normal`, `normalden`, `invnormal`, `chi2`, `chi2tail`, `ttail`,
+`invttail`, `F`, `Ftail`, `runiform`, `rnormal` (both tied to
+`set seed`), besides arithmetic, transcendentals, date/time, string
+functions and the aggregators of `egen`.
 
-The existing function set covers basic arithmetic, transcendentals,
-date/time, string manipulation, and the common aggregator functions
-used in `egen`.
+tea does not have:
+
+- Distributions: `t`, `invt`, `invchi2`, `invchi2tail`, `invF`,
+  `invFtail`, `binomial`, `binomialp`, `binomialtail`, `poisson`,
+  `poissonp`, `poissontail`.
+- Special functions: `lngamma`, `gammap`, `ibeta`, `comb`,
+  `lnfactorial`.
+- Random numbers other than uniform and normal: `runiformint`,
+  `rbinomial`, `rpoisson`, `rchi2`, `rt`, `rexponential`, `rgamma`,
+  `rbeta`.
+- Matrix functions (there is no matrix type, and no `matrix` command).
 
 ## v0.6 .dta polish (this milestone)
 
@@ -1830,7 +1837,8 @@ used in `egen`.
   dummy coefficients in his output were never a bug: with i.month
   and no constant the omitted base level makes the dummies levels
   rather than contrasts — Stata prints the same numbers (cell-means
-  via ibn. factor notation is not yet in tea's grammar; noted).
+  via ibn. factor notation was not in tea's grammar then; it is since
+  v1.6.68).
 
 ## v1.6.49 — Bug 44: reserved words accepted as variable names
 

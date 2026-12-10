@@ -78,18 +78,18 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1083 of the
-1095 that `compare.do` prints, from eight runs in StataNow 19.5 on
+`stata19.pins` holds the results confirmed in Stata so far: 1093 of the
+1095 that `compare.do` prints, from nine runs in StataNow 19.5 on
 2026-12-09 and 2026-12-10.  `make compare-test` runs `compare.do` in tea
 and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 
-Ten of the pins not there are block j1, the `c()` values added in
-v1.6.75, which Stata has not been asked about yet.  The log also has a
-`CURRENTDATE` line with `c(current_date)` as each program writes it;
-`pins.py` says whether the two logs agree on it.
+The log also has a `CURRENTDATE` line with `c(current_date)` as each
+program writes it; `pins.py` says whether the two logs agree on it.
+(They did on 2026-12-10.  The blank tea puts in front of a one-digit
+day is still to be seen in a run made before the 10th of a month.)
 
-The other two pins not there are a known difference: `regress invest value
+The two pins not there are a known difference: `regress invest value
 capital dvc` with `dvc = value - capital` (f11.dvc.a, f11.dvc.b) omits
 `dvc` in Stata and `capital` in tea.  What is left of the two after
 `value` is in is the same number in exact arithmetic; the two programs'

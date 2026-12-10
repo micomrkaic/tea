@@ -2412,7 +2412,16 @@ static int do_tabstat(Cmd *c){
 /* ---- tsset / xtset ----------------------------------------------------- */
 static int do_tsset(Cmd *c,int xt){
     char a[64]="",b[64]=""; int k=sscanf(c->varlist,"%63s %63s",a,b);
-    if(k<1){ if(c->f->ts_time>=0)printf("    time: %s\n",c->f->vars[c->f->ts_time].name); return 0; }
+    if(k<1){
+        /* the bare command reports the settings; with nothing set it is an
+         * error (before v1.6.76 it printed nothing and returned 0, so a
+         * do-file could not ask whether the panel was declared) */
+        if(xt && c->f->ts_panel<0){ tea_err("xtset: panel variable not set; use xtset panelvar [timevar]\n"); return 459; }
+        if(!xt && c->f->ts_time<0){ tea_err("tsset: time variable not set; use tsset timevar\n"); return 111; }
+        if(c->f->ts_panel>=0) printf("panel id: %s\n",c->f->vars[c->f->ts_panel].name);
+        if(c->f->ts_time>=0)  printf("    time: %s\n",c->f->vars[c->f->ts_time].name);
+        return 0;
+    }
     int pv=-1,tv=-1;
     if(xt){ pv=var_find(c->f,a); tv=k>1?var_find(c->f,b):-1; }
     else  { tv=var_find(c->f,a); }

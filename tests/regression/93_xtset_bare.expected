@@ -1,0 +1,18 @@
+number of observations set to 4
+(4 values changed)
+(4 values changed)
+line 7: xtset: panel variable not set; use xtset panelvar [timevar]
+bare xtset, nothing set: rc = 459
+line 9: tsset: time variable not set; use tsset timevar
+bare tsset, nothing set: rc = 111
+panel id: id
+    time: t
+    step: 1 unit
+panel id: id
+    time: t
+panel id: id
+    time: t
+bare xtset, panel set: rc = 0
+    time: t
+    step: 1 unit
+    time: t
