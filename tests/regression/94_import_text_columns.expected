@@ -13,7 +13,7 @@ x                str      %9s
 sci              double   %9.0g      
 q                double   %9.0g      
 sp               double   %9.0g      
-dot              str      %9s        
+dot              double   %9.0g      
 na               str      %9s        
 mix              str      %9s        
 late             double   %9.0g      

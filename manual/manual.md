@@ -360,8 +360,8 @@ attachments.  `use`, `save`, and `merge ... using` all default a
 missing extension to `.dta`.
 
 A column of a text file is numeric when every cell that is not empty is
-a number, and a string otherwise, in which case every cell is kept as
-it stands in the file: codes `001`, `002`, `A01` stay `001`, `002`,
+a number or a period by itself (a missing value), and a string
+otherwise, in which case every cell is kept as it stands in the file: codes `001`, `002`, `A01` stay `001`, `002`,
 `A01`.  In a workbook a cell typed as text makes its column a string
 even when it looks like a number.  A row with more fields than the
 header gets extra variables (`v5`, `v6`, ...).

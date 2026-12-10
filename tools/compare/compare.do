@@ -1535,7 +1535,9 @@ capture noisily display "PIN j1.pi " %21.15g c(pi)
 * cells should then be as they stand in the file: 001 stays 001.  (tea
 * wrote them back from the numbers until v1.6.75: 001 became 1.)  The
 * other columns ask what counts as a number: a quoted 7, a blank beside
-* the digits, a lone period, NA, inf, nan, 1e3.
+* the digits, a lone period, NA, inf, nan, 1e3.  (Run 10: a quoted number
+* and a number with blanks are numbers; a lone period is a missing value
+* in a numeric column; NA, inf and nan make the column text.)
 capture file close fh
 file open fh using k1.csv, write replace
 file write fh "id,code,zip,big,x,sci,q,sp,dot,na,mix,late,infc,nanc" _n
@@ -1564,8 +1566,8 @@ capture noisily display "PIN k1.dot " %21.15g dot[2] + dot[4]
 capture noisily display "PIN k1.dot1 " (dot[1] >= .)
 capture noisily display "PIN k1.late " %21.15g late[4]
 capture noisily display "PIN k1.late1 " (late[1] >= .)
-capture noisily display "PIN k1.infc " %21.15g infc[1] + infc[4]
-capture noisily display "PIN k1.nanc " %21.15g nanc[1] + nanc[4]
+capture noisily display "PIN k1.infc.cat " infc[1] + infc[4]
+capture noisily display "PIN k1.nanc.cat " nanc[1] + nanc[4]
 * K2. rows with more and with fewer fields than the header
 capture file close fh
 file open fh using k2.csv, write replace
@@ -1605,6 +1607,15 @@ capture confirm string variable A
 display "PIN k3.nohdr.A.str " (_rc == 0)
 capture confirm string variable B
 display "PIN k3.nohdr.B.str " (_rc == 0)
+* K4. a format of the wrong kind in display.  Run 10 showed Stata printing
+* a string under %21.15g; tea stops (code 120) for a numeric format on a
+* string and for a string format on a number.
+capture display %9.2f "abc"
+display "PIN k4.numfmt.string.rc " _rc
+capture display %9s 5
+display "PIN k4.strfmt.number.rc " _rc
+capture noisily display "PIN k4.numfmt.string [" %9.2f "abc" "]"
+capture noisily display "PIN k4.strfmt.number [" %9s 5 "]"
 
 * ======================= L. conditions, types, long text ==============
 * L1. a missing value as a condition.  True is "not 0", and missing is

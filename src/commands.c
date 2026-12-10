@@ -3665,6 +3665,13 @@ static int csv_cell_number(const char *s, double *x){
     const char *p = s;
     while(*p == ' ' || *p == '\t') p++;
     const char *start = p;
+    /* a period by itself is a missing value, and the column stays
+     * numeric (Stata, run 10; tea 1.6.76-77 made such a column text) */
+    if(*p == '.'){
+        const char *q = p + 1;
+        while(*q == ' ' || *q == '\t') q++;
+        if(!*q){ *x = SV_MISS; return 1; }
+    }
     if(*p == '+' || *p == '-') p++;
     int digits = 0;
     while(isdigit((unsigned char)*p)){ p++; digits++; }

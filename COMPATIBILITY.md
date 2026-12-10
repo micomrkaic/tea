@@ -1563,3 +1563,58 @@ it means going through all of them.
 3. The same audit would cover option values copied into small buffers
    (`keepusing()`, `by()`, `absorb()` with a long list).  Not looked at
    yet.
+
+## Tenth comparison with Stata (v1.6.78)
+
+Run 10, StataNow 19.5 SE against tea 1.6.77: 1193 results, 1175 agreed.
+Apart from the 11 ARIMA estimates and the known difference
+`f11.dvc.a`, `f11.dvc.b`, there was one real difference, and four pins
+that only Stata printed.
+
+### What the two new blocks said
+
+Block l, the changes of v1.6.77 that had gone in before Stata was asked:
+51 of 51.
+
+- A missing value as a condition is true: `count if f`, `!f`,
+  `cond(f, 1, 0)`, `cond(f, 1, 0, 9)`, `f & 1`, `f | 0`, a block `if`,
+  `keep if f`, all as tea now has them.
+- The 34 expressions mixing strings and numbers: Stata's return code
+  equals tea's for every one (109 for the 30 mismatches, 0 for the
+  rest), string duplication included.
+- A macro of 900 words, 4,391 characters, as a string literal.
+
+Block k, how `import` types its columns: 42 of 43.
+
+- Confirmed: a text column keeps its cells as they stand (`001`,
+  `02138`, a 12-digit identifier, `1.50`); a quoted `"7"` is a number;
+  blanks beside the digits do not matter; `1e3` is a number; `NA`,
+  `inf` and `nan` make the column text; a row longer than the header
+  makes `v3`, `v4`; a short row gives missing values; a workbook column
+  of text numerals stays text.
+- Wrong: **a period by itself**.  tea 1.6.76-77 made such a column
+  text; in Stata it is a missing value and the column stays numeric.
+  Fixed.
+
+### `display` with a format of the wrong kind
+
+Two pins read `display %21.15g` of what turned out to be a string in
+Stata too.  Stata printed the string; tea stops with code 120 ("is a
+numeric format, and the value is a string").  The two pins now use no
+format, and block k4 asks Stata directly what it does with a numeric
+format on a string and a string format on a number.  Not changed in
+tea: see the decision below.
+
+### State of the comparison
+
+`stata19.pins`: 1189 of the 1195 results `compare.do` prints.  The six
+others: the known difference (2), the two rewritten pins, and two of
+k4.
+
+### Decision that is yours
+
+`display %9.2f "abc"` is an error in tea and, by run 10, not in Stata.
+It is a difference that is not on the list of deliberate ones, so by
+rule 3 it is either a bug or the third entry.  My position: follow
+Stata once k4 has shown what it prints.  Nothing is at stake but a line
+of output, and the list should stay short.
