@@ -87,14 +87,15 @@ static int ols_solve_for_init(double *X, double *y, long N, int K,
         return 0;
     }
     /* Rank-deficient: omit the columns the earlier ones span, the
-     * constant (the last column, when it is one) taken first — the same
-     * rule as regress. */
+     * constant (the last column, when it is one) taken first, the others
+     * in the order of the list: the later of two collinear variables
+     * goes. */
     {
         int prio = -1;
         const double *last = X + (size_t)(K-1)*N; int cst = last[0] != 0;
         for(long i=1;i<N && cst;i++) if(last[i] != last[0]) cst = 0;
         if(cst) prio = K-1;
-        int n_om = tea_collinear_omit(X, N, K, prio, K - eff_rank, omitted);
+        int n_om = tea_collinear_omit(X, N, K, prio, K - eff_rank, NULL, omitted);
         *rank = K - n_om;
     }
 

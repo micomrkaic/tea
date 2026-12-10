@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Four runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
+# Five runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -9,6 +9,7 @@
 #   Run 4, against tea 1.6.69: stopped in block e8 (a pin read e(theta),
 #          a matrix in Stata for unbalanced panels); of the 608 results it
 #          reached, 593 agreed.  12 pins of e8 are new here.
+#   Run 5, against tea 1.6.70: 1012 results, 988 agreed.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -21,8 +22,9 @@
 # there.  The values recorded are Stata's.  These are the 11 pins that
 # pins.py still lists as different when it is given the two raw logs.
 #
-# Not here: the rest of e8, blocks e9 and f9, and g1.aw.* (not yet
-# through Stata).
+# Not here: block f10 and the pins f9.logit_hi, f9.probit_hi,
+# f9.poisson_dummies and f9.areg (added after run 5).  f9.logit was
+# withdrawn: the model does not converge in Stata.
 #
 # `make compare-test` runs compare.do in tea and checks every pin below
 # (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
@@ -979,3 +981,63 @@ PIN e8.re.df_m 2
 PIN e8.re.Tbar 20
 PIN e8.be.g_avg 20
 PIN e8.be.r2 0.8577682264
+PIN e8.re_unbal.Tbar 17.19101124
+PIN e8.re_unbal.thta_5 0.8414079917
+PIN e8.re_unbal.thta_95 0.8457684798
+PIN e8.fe_unbal.df_m 11
+PIN e9.ols_cl.df_r 9
+PIN e9.ols_cl.df_m 2
+PIN e9.ols_cl.F 51.59060478
+PIN e9.ols_cl.N_clust 10
+PIN e9.ols_cl.rmse 94.40840333
+PIN e9.ols_cl.test.F 52.86234898
+PIN e9.ols_cl.test.df_r 9
+PIN e9.ols_cl.test.p 4.710548939e-05
+PIN e9.ols_cl.test2.F 51.59060478
+PIN e9.ols_cl.test2.p 1.173412634e-05
+PIN e9.ols_cl.lincom.p 0.001701705205
+PIN e9.ols_r.df_r 197
+PIN e9.ols_r.F 178.8279695
+PIN e9.fe_r.df_r 9
+PIN e9.fe_r.df_m 1
+PIN e9.fe_r.F 28.30958189
+PIN e9.fe_r.rank 2
+PIN e9.fe_r.N_clust 10
+PIN e9.fe_r.test.F 52.52788685
+PIN e9.fe_r.test.df_r 9
+PIN e9.fe_r.test.p 4.828665483e-05
+PIN e9.fe_r1.df_m 0
+PIN e9.fe_r1.F 25.40994995
+PIN e9.fe_r3.df_m 2
+PIN e9.fe_r3.df_r 9
+PIN e9.fe_r3.F 28.40279825
+PIN e9.fe3.df_m 12
+PIN e9.fe_cl.df_r 9
+PIN e9.fe_cl.F 28.30958189
+PIN e9.areg_cl.df_r 9
+PIN e9.areg_cl.test.p 5.791461562e-05
+PIN e9.areg_r.df_r 188
+PIN e9.re_cl.chi2 70.12667944
+PIN e9.re_cl.test.chi2 63.69317568
+PIN f9.sum.capital_value_vc 100
+PIN f9.sum.vc_capital_value 010
+PIN f9.sum.capital_vc_value 100
+PIN f9.sum.value_vc_capital 001
+PIN f9.copy.value_v2 100
+PIN f9.copy.v2_value 010
+PIN f9.copy.value_vh 010
+PIN f9.copy.vh_value 100
+PIN f9.copy.value_vdup 010
+PIN f9.copy.vdup_value 010
+PIN f9.dummies.e1_e2_e3 100
+PIN f9.dummies.e3_e2_e1 001
+PIN f9.dummies.e3_e1_e2 010
+PIN f9.dummies.e2_e3_e1 001
+PIN f9.nocons 010
+PIN f9.nocons_dummies 000
+PIN f9.fe 001
+PIN f9.re 001
+PIN f9.logit_dummies 001
+PIN f9.areg.rc 0
+PIN g1.aw.rc 0
+PIN g1.aw.N 3381

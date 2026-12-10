@@ -203,7 +203,7 @@ int do_areg(Cmd *c)
     int *col = malloc((size_t)K*sizeof(int));
     int *om = calloc((size_t)K, sizeof(int));
     {
-        int n_om = tea_collinear_omit(X, n, K, Kx, -1, om);
+        int n_om = tea_collinear_omit(X, n, K, Kx, -1, y, om);
         int w = 0;
         for(int k = 0; k < K; k++){
             if(om[k]) continue;

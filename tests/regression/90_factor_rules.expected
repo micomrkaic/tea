@@ -26,6 +26,18 @@ testparm on a variable not in the model: rc = 111
 (200 values changed)
 value capital vc: rank = 3  _b[capital] = 0  _b[vc] =  0.230678  _b[value] = -0.115116
 vc value capital: _b[capital] = 0  _b[vc] =  0.230678
+capital value vc: _b[capital] = 0  _b[value] = -0.115116
+(200 values changed)
+(200 values changed)
+(200 values changed)
+regress e1 e2 e3: omitted 100
+regress e3 e1 e2: omitted 010
+xtreg fe value capital vc: omitted 001
+xtreg re value capital vc: omitted 001
+logit e3 e2 e1: omitted 001
+ivregress: the regressors are collinear: value can be written in terms of the others.
+           Leave it out (ivregress does not drop variables by itself).
+ivregress with collinear regressors: rc = 198
 areg value capital vc: _b[capital] = 0  _b[vc] =  0.310065  df_m = 2
 (200 values changed)
 (200 values changed)
@@ -73,7 +85,8 @@ margins: 2.era#c.capital is an interaction; ask for the effect of a variable in 
 dydx of an interaction: rc = 111
 regress, cluster: e(df_r) = 9  N_clust = 10  rmse =  94.4084
   test value: F(1, 9)  p = 0.0000471
-xtreg fe, robust: e(df_r) = 9  e(df_m) = 1
+xtreg fe, robust: e(df_r) = 9  e(df_m) = 1  e(rank) = 2  e(F) =  28.3096
+  test of both slopes: F =  28.3096
 areg, cluster: e(df_r) = 9
 areg, robust: e(df_r) = 188
 areg: _cons =  -58.7439  se =  12.4537  r2 = 0.9441  df_r = 188

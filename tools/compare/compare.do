@@ -983,12 +983,56 @@ capture noisily quietly xtreg invest value capital vc, fe
 capture noisily display "PIN f9.fe " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
 capture noisily quietly xtreg invest value capital vc, re
 capture noisily display "PIN f9.re " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
-capture noisily quietly logit big capital vc value
-capture noisily display "PIN f9.logit " (_b[capital]==0) (_b[vc]==0) (_b[value]==0)
+* (a logit of big on these stops in Stata: big is value > 1000, which
+* value predicts perfectly; hi is not a function of the regressors)
+gen byte hi = invest > 100
+capture noisily quietly logit hi capital vc value
+capture noisily display "PIN f9.logit_hi " (_b[capital]==0) (_b[vc]==0) (_b[value]==0)
+capture noisily quietly probit hi value capital vc
+capture noisily display "PIN f9.probit_hi " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly poisson year e1 e2 e3
+capture noisily display "PIN f9.poisson_dummies " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
 capture noisily quietly logit big e3 e2 e1
 capture noisily display "PIN f9.logit_dummies " (_b[e3]==0) (_b[e2]==0) (_b[e1]==0)
 capture noisily quietly areg invest value capital vc, absorb(firm)
 display "PIN f9.areg.rc " _rc
+capture noisily display "PIN f9.areg " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+* F10. regress chooses by the dependent variable: in runs 3 and 5 the
+* variable omitted was the one with the smallest covariance with y,
+* whatever the order.  These tell that reading from its neighbours: the
+* sign of y reversed, y shifted (covariances unchanged, raw cross
+* products not), and weights.
+gen ny = -invest
+gen sy = invest - 1000
+capture noisily quietly regress ny value capital vc
+capture noisily display "PIN f10.neg.sum " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress ny e1 e2 e3
+capture noisily display "PIN f10.neg.dummies " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
+capture noisily quietly regress ny e3 e2 e1
+capture noisily display "PIN f10.neg.dummies_rev " (_b[e3]==0) (_b[e2]==0) (_b[e1]==0)
+capture noisily quietly regress sy value capital vc
+capture noisily display "PIN f10.shift.sum " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress sy vc capital value
+capture noisily display "PIN f10.shift.sum_rev " (_b[vc]==0) (_b[capital]==0) (_b[value]==0)
+capture noisily quietly regress sy value capital vc, noconstant
+capture noisily display "PIN f10.shift.nocons " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest e1 e2 e3 value
+capture noisily display "PIN f10.dummies_x " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
+capture noisily quietly regress invest value capital vc [aweight = year]
+capture noisily display "PIN f10.aw " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest value capital vc, vce(cluster firm)
+capture noisily display "PIN f10.cluster " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest value capital vc v2
+capture noisily display "PIN f10.two " (_b[value]==0) (_b[capital]==0) (_b[vc]==0) (_b[v2]==0)
+capture noisily quietly xtreg invest vc capital value, fe
+capture noisily display "PIN f10.fe_rev " (_b[vc]==0) (_b[capital]==0) (_b[value]==0)
+capture noisily quietly xtreg invest e1 e2 e3, fe
+capture noisily display "PIN f10.fe_dummies " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
+* collinear regressors in ivregress: tea refuses (198); if Stata drops
+* one, its return code is 0 and the pins after it say which
+capture noisily quietly ivregress 2sls invest capital vc (value = L.value)
+display "PIN f10.iv.rc " _rc
+capture noisily display "PIN f10.iv " (_b[capital]==0) (_b[vc]==0) (_b[value]==0)
 
 * ======================= G. tabulate ===================================
 use nmes1988, clear

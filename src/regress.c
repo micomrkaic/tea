@@ -252,7 +252,7 @@ static void mat_inv_sym(double *A, int n){
 /* Returns: K-vector beta in b (zeros at omitted indices), N-vector resid,
  * K-flag array omitted[], and effective rank r in *rank.  Uses dgelsd. */
 static int ols_solve_drop_p(double *X, double *y, long N, long K,
-                          double *b, double *resid, int *omitted, int *rank, int prio);
+                          double *b, double *resid, int *omitted, int *rank, int prio, int by_y);
 /* The last column is the constant in every design built here that has
  * one; ols_solve_drop takes it to be, ols_solve_drop_p is told. */
 static int ols_solve_drop(double *X, double *y, long N, long K,
@@ -263,10 +263,12 @@ static int ols_solve_drop(double *X, double *y, long N, long K,
         for(long i=1;i<N && cst;i++) if(last[i] != last[0]) cst = 0;
         if(cst) prio = (int)K-1;
     }
-    return ols_solve_drop_p(X, y, N, K, b, resid, omitted, rank, prio);
+    return ols_solve_drop_p(X, y, N, K, b, resid, omitted, rank, prio, 0);
 }
+/* by_y: which of several collinear columns goes is decided the way
+ * regress decides it (see tea_collinear_omit); otherwise the later one. */
 static int ols_solve_drop_p(double *X, double *y, long N, long K,
-                          double *b, double *resid, int *omitted, int *rank, int prio){
+                          double *b, double *resid, int *omitted, int *rank, int prio, int by_y){
     /* dgelsd solves min ||y-Xb||^2 returning the min-norm solution and rank.
      * We use it to detect rank deficiency, then re-solve dropping collinear
      * columns to match Stata's "omitted" reporting. */
@@ -300,12 +302,10 @@ static int ols_solve_drop_p(double *X, double *y, long N, long K,
         return 0;
     }
 
-    /* Rank deficient: which collinear columns go is decided by
-     * tea_collinear_omit (the constant first, then the column with the
-     * most left in it) — Stata's choice as far as the comparison has
-     * pinned it down.  Then re-solve on the rest. */
+    /* Rank deficient: tea_collinear_omit says which collinear columns
+     * go.  Then re-solve on the rest. */
     {
-        int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, omitted);
+        int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, by_y ? y : NULL, omitted);
         eff_rank = (int)K - n_om;
         *rank = eff_rank;
     }
@@ -572,7 +572,7 @@ int do_regress(Cmd *c){
     int *omitted = calloc(D.K, sizeof(int));
     int rank=0;
     int rc = ols_solve_drop_p(Xfit, yfit, D.N, D.K, b, resid, omitted, &rank,
-                              D.has_cons ? D.K - 1 : -1);
+                              D.has_cons ? D.K - 1 : -1, 1);
     if(rc){ fprintf(stderr,"regress: numerical solve failed (LAPACK info=%d)\n",rc);
         design_free(&D); free(b); free(resid); free(omitted);
         free(Xw_alloc); free(yw_alloc);
@@ -2195,7 +2195,17 @@ int do_xtreg(Cmd *c)
     long infer_clusters = se_kind == SE_CLUSTER ? n_cluster_groups : se_kind == SE_ROBUST ? G : 0;
     if(!mode_re && !mode_be && infer_clusters > 1){
         df_r_out = (int)(infer_clusters - 1);
-        if(isfinite(F) && df_m > 0) F_p = tea_pval_f(F, df_m, (double)df_r_out);
+        /* the model F is the Wald statistic of the variance that is
+         * posted, the one whose finite-sample factor counts the constant
+         * ((N-1)/(N-K-1)).  F above came from the within regression,
+         * whose factor does not ((N-1)/(N-K)); the ratio of the two puts
+         * it right, so that e(F) is what `test' of all the slopes gives:
+         * 28.3096, not 28.4533, on Grunfeld (run 5; one, two and three
+         * slopes). */
+        if(isfinite(F) && df_m > 0 && D.N - df_m > 0){
+            F *= (double)(D.N - df_m - 1) / (double)(D.N - df_m);
+            F_p = tea_pval_f(F, df_m, (double)df_r_out);
+        }
     }
     double r2_w_out = r2_w;
     double r2_b_out = r2_b;
@@ -2291,7 +2301,7 @@ int do_xtreg(Cmd *c)
         double *resid_re = malloc(D.N * sizeof(double));
         int *omitted_re = calloc(K_re, sizeof(int));
         int rank_re = 0;
-        int rc_re = ols_solve_drop_p(X_re, y_re, D.N, K_re, b_re, resid_re, omitted_re, &rank_re, D.K);
+        int rc_re = ols_solve_drop_p(X_re, y_re, D.N, K_re, b_re, resid_re, omitted_re, &rank_re, D.K, 0);
         if(rc_re){
             fprintf(stderr,"xtreg, re: numerical solve failed (LAPACK info=%d)\n", rc_re);
             free(theta); free(y_re); free(X_re); free(b_re); free(resid_re); free(omitted_re);
@@ -2609,6 +2619,9 @@ int do_xtreg(Cmd *c)
     snprintf(bb,sizeof bb,"%ld",T_max); mac_set(&c->ip->rret,"e(g_max)",bb);
     snprintf(bb,sizeof bb,"%d",df_m_out); mac_set(&c->ip->rret,"e(df_m)",bb);
     { int rk = 0; for(int j=0;j<K_out;j++) if(!omitted_out[j]) rk++;
+      /* fixed effects under a robust variance: Stata's e(rank) leaves the
+       * constant out (2 for two slopes; 3 with the classical variance) */
+      if(!mode_re && se_kind != SE_CLASSICAL && has_cons_out && rk > 0) rk--;
       snprintf(bb,sizeof bb,"%d",rk); mac_set(&c->ip->rret,"e(rank)",bb); }
     if(se_kind == SE_CLUSTER){
         snprintf(bb,sizeof bb,"%ld",n_cluster_groups); mac_set(&c->ip->rret,"e(N_clust)",bb); }
@@ -2644,9 +2657,9 @@ int do_xtreg(Cmd *c)
         if(se_kind == SE_CLASSICAL){
             snprintf(bb,sizeof bb,"%ld",(long)df_m_out + G - 1); mac_set(&c->ip->rret,"e(df_m)",bb); }
         else {
-            /* Stata stores one less than the number of slopes here (1 for
-             * two regressors, run 4); the header's F keeps the number of
-             * slopes.  Only two regressors have been observed. */
+            /* Stata stores one less than the number of slopes here: 0, 1
+             * and 2 for one, two and three regressors (runs 4 and 5).
+             * The header's F keeps the number of slopes. */
             snprintf(bb,sizeof bb,"%d",df_m_out > 0 ? df_m_out - 1 : 0); mac_set(&c->ip->rret,"e(df_m)",bb); }
         snprintf(bb,sizeof bb,"%.10g",corr_uXb); mac_set(&c->ip->rret,"e(corr)",bb);
         if(se_kind == SE_CLASSICAL){
@@ -3830,6 +3843,24 @@ int do_ivregress(Cmd *c)
         tsop_drop_temps(c->f, n_temps); return 198;
     }
     free(all_x); free(yi);
+    /* collinear regressors: the second stage has no unique solution, and
+     * the Cholesky factorization below does not always notice (it used
+     * to return coefficients of 1e12 with return code 0).  Say which
+     * variable is the problem and stop. */
+    {
+        int *om_iv = calloc((size_t)D.K, sizeof(int));
+        int n_om_iv = tea_collinear_omit(D.X, D.N, D.K, D.has_cons ? D.K - 1 : -1, -1, NULL, om_iv);
+        if(n_om_iv > 0){
+            fprintf(stderr,"ivregress: the regressors are collinear:");
+            for(int jc = 0; jc < D.K; jc++) if(om_iv[jc]) fprintf(stderr," %s", D.xnames[jc]);
+            fprintf(stderr," can be written in terms of the others.\n"
+                           "           Leave it out (ivregress does not drop variables by itself).\n");
+            free(om_iv); free(exi); free(eni); free(zi);
+            design_free(&D);
+            tsop_drop_temps(c->f, n_temps); return 198;
+        }
+        free(om_iv);
+    }
     if(D.N <= (long)(n_ex + n_z + (noconst ? 0 : 1))){
         fprintf(stderr,"ivregress: too few observations for the first stage "
                        "(%ld rows, %d instruments)\n",
