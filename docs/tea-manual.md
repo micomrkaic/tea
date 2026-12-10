@@ -818,8 +818,10 @@ left is omitted.  Of `x`, `2*x` and `z` it omits `x`.  Of `x`, `z` and
 is left of `z` exactly; which of the two is omitted is decided by the
 last digits of a floating-point sum.  It is the same variable in every
 order of the list, and tea's arithmetic is arranged to give the one
-Stata gives, but there is no reason behind the choice and a do-file
-should not depend on it.  The fit, the residuals and the predictions
+Stata gives (it does in all but one of the cases compared; see
+`COMPATIBILITY.md`), but there is no reason behind the choice and a
+do-file should not depend on it.  With weights the variation is the
+weighted one.  The fit, the residuals and the predictions
 are the same whichever variable goes.  Neither habit is documented by
 Stata; both are what its output shows (see `COMPATIBILITY.md`).
 

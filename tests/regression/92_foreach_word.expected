@@ -26,4 +26,10 @@ local x: word needs `count' or a word number, as in  : word 2 of `list'
 word without a number: rc = 198
 local x: extended macro function `piece' not supported (tea has: subinstr, word)
 unknown extended function: rc = 198
+number of observations set to 7
+(7 values changed)
+c(N) as a macro: [7] c(k): [1]
+half of N: 3.5
+c(pi) as a macro: 3.141593
+c(tea_version) is not empty: 1  as an expression: 1
 foreach: varlist nosuch: variable not found

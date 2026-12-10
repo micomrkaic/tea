@@ -95,6 +95,13 @@ quietly regress invest vdup value capital
 display "regress vdup value capital: omitted " (_b[vdup]==0) (_b[value]==0) (_b[capital]==0)
 quietly regress invest value capital vc [aweight = year]
 display "regress [aweight]: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+* with weights the means and cross products are the weighted ones
+* (run 7: capital here; tea 1.6.72, working on the design multiplied by
+* sqrt(w), left out value)
+quietly regress invest value capital vc [aweight = value]
+display "regress [aweight = value]: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+quietly regress invest value capital vc [fweight = firm]
+display "regress [fweight]: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0) "  N = " e(N)
 quietly xtreg invest value capital vc, fe
 display "xtreg fe value capital vc: omitted " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
 quietly xtreg invest value capital vc, re

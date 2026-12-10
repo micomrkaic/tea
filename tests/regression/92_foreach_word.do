@@ -33,6 +33,15 @@ capture noisily local x : word of a b
 display "word without a number: rc = " _rc
 capture noisily local x : piece 1 of a b
 display "unknown extended function: rc = " _rc
+* c() values as macros: `c(N)' expanded to nothing before v1.6.73
+clear
+set obs 7
+gen x = _n
+display "c(N) as a macro: [`c(N)'] c(k): [`c(k)']"
+local half = `c(N)'/2
+display "half of N: `half'"
+display "c(pi) as a macro: " %8.6f `c(pi)'
+display "c(tea_version) is not empty: " ("`c(tea_version)'" != "") "  as an expression: " (c(tea_version) != "")
 foreach v of varlist nosuch {
     display "never"
 }

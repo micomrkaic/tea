@@ -43,6 +43,8 @@ regress value capital vc v2: omitted 1100  rank = 3
 (200 values changed)
 regress vdup value capital: omitted 010
 regress [aweight]: omitted 010
+regress [aweight = value]: omitted 010
+regress [fweight]: omitted 010  N = 1100
 xtreg fe value capital vc: omitted 001
 xtreg re value capital vc: omitted 001
 logit e3 e2 e1: omitted 001

@@ -129,6 +129,10 @@ const char *factor_base_name(int i);
  * flagged in omitted[]. */
 int tea_collinear_omit(const double *X, long N, int K, int prio, int need,
                        int mode, int *omitted);
+/* regress with weights: X is the design before it is multiplied by
+ * sqrt(w), w the weights (aweights already scaled to add up to N). */
+int tea_collinear_omit_w(const double *X, const double *w, long N, int K, int prio,
+                         int need, int *omitted);
 
 /* Drop the last n_temps columns from f.  Mirrors tsop_drop_temps. */
 void factor_drop_temps(Frame *f, int n_temps);

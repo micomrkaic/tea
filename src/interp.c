@@ -26,6 +26,7 @@
 
 Interp *g_tea_interp = NULL;   /* bridge for commands needing the interp (history) */
 #include "estimates.h"
+#include "tea_embed.h"
 Estimates *tea_last_estimates(void){
     return g_tea_interp ? g_tea_interp->ws->last_est : NULL;
 }
@@ -482,7 +483,16 @@ char *macro_expand(Interp *ip,const char *line){
             const char *q=p+1; int d=1; while(*q&&d){ if(*q=='`')d++; else if(*q=='\'')d--; if(d)q++; }
             char inner[1024]; snprintf(inner,sizeof inner,"%.*s",(int)(q-p-1),p+1);
             char *ix=macro_expand(ip,inner);   /* nested */
-            if(ix[0]=='='){ char vb[256]; eval_scalar(ip,ix+1,vb,sizeof vb); PUT(vb); }
+            if(!strcmp(inner,"c(N)") || !strcmp(inner,"c(k)") || !strcmp(inner,"c(pi)")
+               || !strcmp(inner,"c(tea_version)")){
+                /* `c(N)': the value itself (the nested expansion has just
+                 * produced it; a string comes back quoted).  Before
+                 * v1.6.73 this expanded to nothing. */
+                size_t L = strlen(ix);
+                if(L >= 2 && ix[0]=='"' && ix[L-1]=='"'){ ix[L-1] = 0; PUT(ix+1); }
+                else PUT(ix);
+            }
+            else if(ix[0]=='='){ char vb[256]; eval_scalar(ip,ix+1,vb,sizeof vb); PUT(vb); }
             else { const char *v=mac_get(ip->locals,ix); PUT(v?v:""); }
             free(ix); p=(*q?q+1:q);
         } else if(*p=='$'){
@@ -506,11 +516,16 @@ char *macro_expand(Interp *ip,const char *line){
                 const char *v=mac_get(ip->globals,nm); PUT(v?v:"");
             }
         } else if(!in_dquote && p[0]=='c' && p[1]=='('
-                  && (!strncmp(p,"c(N)",4) || !strncmp(p,"c(k)",4) || !strncmp(p,"c(pi)",5))
+                  && (!strncmp(p,"c(N)",4) || !strncmp(p,"c(k)",4) || !strncmp(p,"c(pi)",5)
+                      || !strncmp(p,"c(tea_version)",14))
                   && (p==line || !(isalnum((unsigned char)p[-1])||p[-1]=='_'||p[-1]=='.'))){
-            /* c(N), c(k): observations and variables in memory; c(pi) */
-            char nb[32];
-            if(p[2]=='p'){ snprintf(nb,sizeof nb,"%.17g",3.14159265358979323846); p+=5; }
+            /* c(N), c(k): observations and variables in memory; c(pi);
+             * c(tea_version): the version of the tea that is running, so
+             * that a log can say which binary wrote it (in Stata the name
+             * is not a c() value and displays as nothing) */
+            char nb[48];
+            if(p[2]=='t'){ snprintf(nb,sizeof nb,"\"%s\"",tea_embed_version()); p+=14; }
+            else if(p[2]=='p'){ snprintf(nb,sizeof nb,"%.17g",3.14159265358979323846); p+=5; }
             else {
                 Frame *cf = (ip && ip->ws) ? ip->ws->cur : NULL;
                 if(p[2]=='N') snprintf(nb,sizeof nb,"%zu", cf ? cf->nobs : (size_t)0);

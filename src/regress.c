@@ -253,6 +253,9 @@ static void mat_inv_sym(double *A, int n){
  * K-flag array omitted[], and effective rank r in *rank.  Uses dgelsd. */
 static int ols_solve_drop_p(double *X, double *y, long N, long K,
                           double *b, double *resid, int *omitted, int *rank, int prio, int by_y);
+static int ols_solve_drop_pw(double *X, double *y, long N, long K,
+                          double *b, double *resid, int *omitted, int *rank, int prio, int by_y,
+                          const double *Xraw, const double *w);
 /* The last column is the constant in every design built here that has
  * one; ols_solve_drop takes it to be, ols_solve_drop_p is told. */
 static int ols_solve_drop(double *X, double *y, long N, long K,
@@ -271,6 +274,14 @@ static int ols_solve_drop(double *X, double *y, long N, long K,
  * otherwise the later one in the list. */
 static int ols_solve_drop_p(double *X, double *y, long N, long K,
                           double *b, double *resid, int *omitted, int *rank, int prio, int by_y){
+    return ols_solve_drop_pw(X, y, N, K, b, resid, omitted, rank, prio, by_y, NULL, NULL);
+}
+/* Xraw, w: with weights X and y come multiplied by sqrt(w); regress
+ * chooses the omitted variable from the design as it stands and the
+ * weights (NULL, NULL without weights). */
+static int ols_solve_drop_pw(double *X, double *y, long N, long K,
+                          double *b, double *resid, int *omitted, int *rank, int prio, int by_y,
+                          const double *Xraw, const double *w){
     /* dgelsd solves min ||y-Xb||^2 returning the min-norm solution and rank.
      * We use it to detect rank deficiency, then re-solve dropping collinear
      * columns to match Stata's "omitted" reporting. */
@@ -307,7 +318,9 @@ static int ols_solve_drop_p(double *X, double *y, long N, long K,
     /* Rank deficient: tea_collinear_omit says which collinear columns
      * go.  Then re-solve on the rest. */
     {
-        int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, by_y ? 1 : 0, omitted);
+        int n_om = (by_y && Xraw && w)
+            ? tea_collinear_omit_w(Xraw, w, N, (int)K, prio, (int)K - eff_rank, omitted)
+            : tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, by_y ? 1 : 0, omitted);
         eff_rank = (int)K - n_om;
         *rank = eff_rank;
     }
@@ -573,8 +586,9 @@ int do_regress(Cmd *c){
     double *resid = malloc(D.N * sizeof(double));
     int *omitted = calloc(D.K, sizeof(int));
     int rank=0;
-    int rc = ols_solve_drop_p(Xfit, yfit, D.N, D.K, b, resid, omitted, &rank,
-                              D.has_cons ? D.K - 1 : -1, 1);
+    int rc = ols_solve_drop_pw(Xfit, yfit, D.N, D.K, b, resid, omitted, &rank,
+                              D.has_cons ? D.K - 1 : -1, 1,
+                              Xw_alloc ? D.X : NULL, Xw_alloc ? D.w : NULL);
     if(rc){ fprintf(stderr,"regress: numerical solve failed (LAPACK info=%d)\n",rc);
         design_free(&D); free(b); free(resid); free(omitted);
         free(Xw_alloc); free(yw_alloc);
