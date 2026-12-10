@@ -24,6 +24,9 @@ capture set linesize 200
 * blank after the word):
 * pins.py compares it with the VERSION file of the checkout it runs from
 display "TEAVERSION `c(tea_version)'"
+* today's date as each program writes it (before the 10th of a month the
+* day has a blank in front); pins.py compares the two logs
+capture noisily display "CURRENTDATE [`c(current_date)']"
 * tea keeps every number as a double.  Stata's generate makes floats unless
 * told otherwise, and a float differs from the double in the eighth digit.
 capture set type double
@@ -1509,5 +1512,21 @@ display "PIN i4.diff.rc " _rc
 capture noisily display "PIN i4.diff.N " %21.15g e(N)
 capture noisily display "PIN i4.diff.ll " %21.15g e(ll)
 capture noisily display "PIN i4.diff.sbic " %21.15g e(sbic)
+
+* ======================= J. c() values ===============================
+* J1. the ones tea has (v1.6.75).  Date, time and folder change from run
+* to run, so the pins are about their shape; the date itself is on the
+* CURRENTDATE line at the top, which pins.py compares between two logs
+* written on the same day.
+capture noisily display "PIN j1.date.len " strlen("`c(current_date)'")
+capture noisily display "PIN j1.date.blanks " (substr("`c(current_date)'",3,1)==" ") (substr("`c(current_date)'",7,1)==" ")
+capture noisily display "PIN j1.date.expr " (c(current_date) == "`c(current_date)'")
+capture noisily display "PIN j1.time.len " strlen("`c(current_time)'")
+capture noisily display "PIN j1.time.colons " (substr(c(current_time),3,1)==":") (substr(c(current_time),6,1)==":")
+capture noisily display "PIN j1.pwd " (substr("`c(pwd)'",1,1)=="/") ("`c(pwd)'" == c(pwd))
+capture noisily display "PIN j1.os " (c(os)=="Unix" | c(os)=="MacOSX" | c(os)=="Windows") ("`c(os)'" == c(os))
+capture noisily display "PIN j1.dirsep " ("`c(dirsep)'" == "/") (c(dirsep) == "/")
+capture noisily display "PIN j1.N_k " c(N) + c(k) - `c(N)' - `c(k)'
+capture noisily display "PIN j1.pi " %21.15g c(pi)
 
 display "PIN z.done 1"

@@ -284,14 +284,24 @@ Summarize stores results in `r()`:
     display r(mean)
     display r(sd)
 
-Of Stata's `c()` values tea has four: `c(N)` and `c(k)`, the numbers of
-observations and variables in memory, `c(pi)`, and `c(tea_version)`,
-which Stata does not have.  They work in expressions and as macros
-(“`` `c(N)' ``”).  Any other name is an error (code 198), in either
+Of Stata's `c()` values tea has these:
+
+| | |
+|---|---|
+| `c(N)`, `c(k)` | observations and variables in memory |
+| `c(pi)` | |
+| `c(current_date)` | `10 Dec 2026`; before the 10th the day has a blank in front, ` 5 Dec 2026`, as in Stata |
+| `c(current_time)` | `14:03:22`, local time |
+| `c(pwd)` | the working directory |
+| `c(os)` | `Unix`, `MacOSX` or `Windows`; the browser build says `Unix` |
+| `c(dirsep)` | `/` |
+| `c(tea_version)` | the version of tea that is running; not in Stata |
+
+They work in expressions (`display c(current_date)`) and as macros
+(“`` `c(pwd)' ``”).  Any other name is an error (code 198), in either
 form.  Stata expands an undefined “`` `c(name)' ``” to nothing and goes
-on; tea does not, because a do-file that reads “`` `c(current_date)' ``”
-or “`` `c(pwd)' ``” would otherwise run to the end with an empty string
-where the date or the folder should be.
+on; tea does not, because a do-file that reads “`` `c(username)' ``”
+would otherwise run to the end with an empty string in its place.
 
 ## Control flow
 

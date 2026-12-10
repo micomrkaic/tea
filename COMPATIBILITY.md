@@ -119,11 +119,12 @@ are all official Stata, despite their Unix flavor).
 
 - **`c()` values tea does not have are an error** (code 198), both as
   `c(name)` in an expression and as `` `c(name)' `` in a macro.  tea has
-  `c(N)`, `c(k)`, `c(pi)` and `c(tea_version)`.  Stata expands an
-  undefined `` `c(name)' `` to nothing and continues, and so did tea up
-  to v1.6.73: a do-file written for Stata that read
-  `` `c(current_date)' ``, `` `c(pwd)' `` or `` `c(os)' `` ran on with an
-  empty string in its place.  (v1.6.74.)
+  `c(N)`, `c(k)`, `c(pi)`, `c(current_date)`, `c(current_time)`,
+  `c(pwd)`, `c(os)`, `c(dirsep)` and its own `c(tea_version)`.  Stata
+  expands an undefined `` `c(name)' `` to nothing and continues, and so
+  did tea up to v1.6.73: a do-file that read `` `c(username)' `` ran on
+  with an empty string in its place.  (Error: v1.6.74; date, time,
+  folder, system and separator: v1.6.75.)
 - **`merge m:m` is refused.**
 
 ## Reporting compatibility breaks
@@ -1378,3 +1379,34 @@ instead of refused: `c(current_date)`, `c(current_time)`, `c(pwd)`,
 `c(os)`, `c(dirsep)`.  Their formats are documented and they are a few
 lines each.  Not done: you asked for the error, and which of them tea
 should have is yours to say.
+
+## Five more c() values (v1.6.75)
+
+`c(current_date)`, `c(current_time)`, `c(pwd)`, `c(os)` and `c(dirsep)`
+are supplied instead of refused, in expressions and as macros.
+
+| | tea gives | |
+|---|---|---|
+| `c(current_date)` | `10 Dec 2026` | day in two columns: ` 5 Dec 2026`, with a blank in front, before the 10th; English month names whatever the locale |
+| `c(current_time)` | `14:03:22` | local time, 24-hour |
+| `c(pwd)` | the working directory | |
+| `c(os)` | `Unix`, `MacOSX`, `Windows` | the browser build says `Unix` |
+| `c(dirsep)` | `/` | |
+
+Not yet compared with Stata; block j1 of `compare.do` asks (10 pins, on
+the shape of the values, since date, time and folder change from run to
+run).  The date itself is compared another way: `compare.do` prints
+`CURRENTDATE` and the date at the top of each log, and `pins.py` says
+whether the two logs agree.  The blank in front of a one-digit day is
+from memory of Stata's behavior and cannot be confirmed by a run made on
+the 10th or later.
+
+Also fixed: `` `c(`name')' ``, the name of the value coming from another
+macro, expanded to nothing even for a value tea has.
+
+### Decisions that are yours
+
+1. `c(os)` in the browser build: "Unix" (do-files that branch on the
+   system then take the Unix branch, which is the one that works there).
+2. `c(dirsep)` is "/" on every system, Windows included if tea is ever
+   built there; Stata takes "/" in paths on Windows too.

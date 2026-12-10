@@ -36,6 +36,7 @@ Estimates *tea_last_estimates(void){
 #include <sys/wait.h>
 #include <math.h>
 #include <stdarg.h>
+#include <time.h>
 
 Interp *interp_new(Workspace *ws){
     Interp *ip=calloc(1,sizeof*ip);
@@ -464,6 +465,108 @@ disp_done:
  *   - r(name)   : NO (same logic)
  * So we track whether we're inside a double-quoted string and skip
  * the e()/r() form there.  */
+/* ---- c() values -----------------------------------------------------
+ * The ones tea has.  Any other name is an error (v1.6.74), in a macro
+ * (`c(name)') and in an expression (c(name)).
+ *
+ *   c(N), c(k)        observations and variables in memory
+ *   c(pi)
+ *   c(current_date)   "10 Dec 2026": day in two columns, so " 5 Dec 2026"
+ *                     with a leading blank before the 10th, as in Stata;
+ *                     English month names whatever the locale
+ *   c(current_time)   "14:03:22", local time
+ *   c(pwd)            the working directory
+ *   c(os)             "Unix", "MacOSX" or "Windows" (the browser build
+ *                     says "Unix")
+ *   c(dirsep)         "/"
+ *   c(tea_version)    not in Stata: which tea is running
+ *
+ * name, len: the text between the parentheses.  Returns 1 and the value
+ * in out if tea has it; *is_str says whether it is a string. */
+#define C_VALUE_NAMES "N, k, pi, current_date, current_time, pwd, os, dirsep, tea_version"
+static int c_value(Interp *ip, const char *name, size_t len, char *out, size_t n, int *is_str){
+    #define CV_IS(lit) (len == sizeof(lit) - 1 && !strncmp(name, lit, len))
+    *is_str = 0;
+    if(CV_IS("N") || CV_IS("k")){
+        Frame *cf = (ip && ip->ws) ? ip->ws->cur : NULL;
+        if(name[0] == 'N') snprintf(out, n, "%zu", cf ? cf->nobs : (size_t)0);
+        else               snprintf(out, n, "%d",  cf ? cf->nvar : 0);
+        return 1;
+    }
+    if(CV_IS("pi")){ snprintf(out, n, "%.17g", 3.14159265358979323846); return 1; }
+    *is_str = 1;
+    if(CV_IS("tea_version")){ snprintf(out, n, "%s", tea_embed_version()); return 1; }
+    if(CV_IS("current_date") || CV_IS("current_time")){
+        static const char *const mon[12] = {"Jan","Feb","Mar","Apr","May","Jun",
+                                            "Jul","Aug","Sep","Oct","Nov","Dec"};
+        time_t now = time(NULL);
+        struct tm *lt = localtime(&now);
+        if(!lt){ out[0] = 0; return 1; }
+        if(name[8] == 'd')
+            snprintf(out, n, "%2d %s %04d", lt->tm_mday, mon[lt->tm_mon % 12], lt->tm_year + 1900);
+        else
+            snprintf(out, n, "%02d:%02d:%02d", lt->tm_hour, lt->tm_min, lt->tm_sec);
+        return 1;
+    }
+    if(CV_IS("pwd")){ if(!getcwd(out, n)) out[0] = 0; return 1; }
+    if(CV_IS("os")){
+#if defined(_WIN32)
+        snprintf(out, n, "Windows");
+#elif defined(__APPLE__)
+        snprintf(out, n, "MacOSX");
+#else
+        snprintf(out, n, "Unix");
+#endif
+        return 1;
+    }
+    if(CV_IS("dirsep")){ snprintf(out, n, "/"); return 1; }
+    *is_str = 0;
+    return 0;
+    #undef CV_IS
+}
+/* s is "c(" + a name + ")" and nothing else: the name's start and length */
+static int c_whole(const char *s, const char **name, size_t *len){
+    size_t L = strlen(s);
+    if(L < 4 || s[0] != 'c' || s[1] != '(' || s[L-1] != ')') return 0;
+    if(strspn(s + 2, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != L - 3) return 0;
+    *name = s + 2; *len = L - 3; return 1;
+}
+/* c(name) at p inside an expression, for a name tea has: writes the value
+ * as it should stand in the expression (a string in double quotes) and
+ * returns the number of characters of the source it replaces; 0 if p is
+ * not such a place.  A name tea does not have is left alone: the parser
+ * reports it, and an option that happens to be called c() is untouched. */
+static size_t c_expr_at(Interp *ip, const char *p, const char *start, char *out, size_t n){
+    if(p[0] != 'c' || p[1] != '(') return 0;
+    if(p != start && (isalnum((unsigned char)p[-1]) || p[-1] == '_' || p[-1] == '.')) return 0;
+    const char *q = p + 2;
+    while(isalnum((unsigned char)*q) || *q == '_') q++;
+    if(q == p + 2 || *q != ')') return 0;
+    char val[4096]; int is_str = 0;
+    if(!c_value(ip, p + 2, (size_t)(q - (p + 2)), val, sizeof val, &is_str)) return 0;
+    if(is_str) snprintf(out, n, "\"%s\"", val);
+    else       snprintf(out, n, "%s", val);
+    return (size_t)(q - p) + 1;
+}
+/* the same over a whole expression (the text of a `=exp' macro), outside
+ * double quotes; the result is malloc'd */
+static char *c_subst(Interp *ip, const char *expr){
+    size_t cap = strlen(expr) + 64, len = 0; char *o = malloc(cap); int inq = 0;
+    for(const char *p = expr; *p; ){
+        char buf[4200]; size_t used = 0;
+        if(*p == '"') inq = !inq;
+        if(!inq) used = c_expr_at(ip, p, expr, buf, sizeof buf);
+        if(!used){ buf[0] = *p; buf[1] = 0; used = 1; }
+        size_t bl = strlen(buf);
+        if(len + bl + 1 > cap){ cap = (len + bl + 1) * 2; o = realloc(o, cap); }
+        memcpy(o + len, buf, bl); len += bl; p += used;
+    }
+    o[len] = 0; return o;
+}
+/* > 0 inside the expansion of the text between ` and ': c(name) is then
+ * left as it is, so that the macro form can see it whole */
+static int g_expand_depth = 0;
+
 /* An error met while expanding macros.  macro_expand returns text and
  * has no way to fail, so the error waits here until the caller, which
  * knows the command and whether it is under capture, picks it up with
@@ -502,27 +605,26 @@ char *macro_expand(Interp *ip,const char *line){
         if(*p=='`'){
             const char *q=p+1; int d=1; while(*q&&d){ if(*q=='`')d++; else if(*q=='\'')d--; if(d)q++; }
             char inner[1024]; snprintf(inner,sizeof inner,"%.*s",(int)(q-p-1),p+1);
+            g_expand_depth++;
             char *ix=macro_expand(ip,inner);   /* nested */
-            if(!strcmp(inner,"c(N)") || !strcmp(inner,"c(k)") || !strcmp(inner,"c(pi)")
-               || !strcmp(inner,"c(tea_version)")){
-                /* `c(N)': the value itself (the nested expansion has just
-                 * produced it; a string comes back quoted).  Before
-                 * v1.6.73 this expanded to nothing. */
-                size_t L = strlen(ix);
-                if(L >= 2 && ix[0]=='"' && ix[L-1]=='"'){ ix[L-1] = 0; PUT(ix+1); }
-                else PUT(ix);
-            }
-            else if(ix[0]=='c' && ix[1]=='(' && ix[2] && ix[strlen(ix)-1]==')'
-                    && strspn(ix+2,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
-                       == strlen(ix)-3){
-                /* `c(name)', a name tea does not have: an error, picked up
-                 * by the caller (see g_expand_err) */
-                if(!g_expand_err[0])
+            g_expand_depth--;
+            const char *cname; size_t clen;
+            if(c_whole(ix, &cname, &clen)){
+                /* `c(name)': the value itself, a string without quotes.
+                 * (`c(N)' expanded to nothing before v1.6.73.)  A name tea
+                 * does not have is an error, picked up by the caller (see
+                 * g_expand_err). */
+                char val[4096]; int is_str;
+                if(c_value(ip, cname, clen, val, sizeof val, &is_str)) PUT(val);
+                else if(!g_expand_err[0])
                     snprintf(g_expand_err, sizeof g_expand_err,
-                        "`%.40s': tea has no c() value of that name"
-                        " (it has c(N), c(k), c(pi), c(tea_version))", ix);
+                        "`%.40s': tea has no c() value of that name (it has "
+                        C_VALUE_NAMES ")", ix);
             }
-            else if(ix[0]=='='){ char vb[256]; eval_scalar(ip,ix+1,vb,sizeof vb); PUT(vb); }
+            else if(ix[0]=='='){
+                char vb[256]; char *cx = c_subst(ip, ix+1);
+                eval_scalar(ip,cx,vb,sizeof vb); free(cx); PUT(vb);
+            }
             else { const char *v=mac_get(ip->locals,ix); PUT(v?v:""); }
             free(ix); p=(*q?q+1:q);
         } else if(*p=='$'){
@@ -545,24 +647,12 @@ char *macro_expand(Interp *ip,const char *line){
                 if(brace && *p=='}') p++;
                 const char *v=mac_get(ip->globals,nm); PUT(v?v:"");
             }
-        } else if(!in_dquote && p[0]=='c' && p[1]=='('
-                  && (!strncmp(p,"c(N)",4) || !strncmp(p,"c(k)",4) || !strncmp(p,"c(pi)",5)
-                      || !strncmp(p,"c(tea_version)",14))
-                  && (p==line || !(isalnum((unsigned char)p[-1])||p[-1]=='_'||p[-1]=='.'))){
-            /* c(N), c(k): observations and variables in memory; c(pi);
-             * c(tea_version): the version of the tea that is running, so
-             * that a log can say which binary wrote it (in Stata the name
-             * is not a c() value and displays as nothing) */
-            char nb[48];
-            if(p[2]=='t'){ snprintf(nb,sizeof nb,"\"%s\"",tea_embed_version()); p+=14; }
-            else if(p[2]=='p'){ snprintf(nb,sizeof nb,"%.17g",3.14159265358979323846); p+=5; }
-            else {
-                Frame *cf = (ip && ip->ws) ? ip->ws->cur : NULL;
-                if(p[2]=='N') snprintf(nb,sizeof nb,"%zu", cf ? cf->nobs : (size_t)0);
-                else          snprintf(nb,sizeof nb,"%d",  cf ? cf->nvar : 0);
-                p+=4;
-            }
-            PUT(nb);
+        } else if(!in_dquote && !g_expand_depth && p[0]=='c' && p[1]=='('
+                  && c_expr_at(ip, p, line, (char[8]){0}, 8)){
+            /* c(name) in an expression, for a name tea has (see c_value) */
+            char cb[4200];
+            p += c_expr_at(ip, p, line, cb, sizeof cb);
+            PUT(cb);
         } else if(!in_dquote && (p[0]=='r'||p[0]=='e')&&p[1]=='('&&strchr(p,')')
                   && (p==line || !(isalnum((unsigned char)p[-1])||p[-1]=='_'||p[-1]=='.'))){
             /* r(name) / e(name): a stored result.  It must be a word of

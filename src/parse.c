@@ -301,21 +301,21 @@ static void scalar_into_node(Node *n, const TeaScalar *t){
  * which meant a typo in `keep if` could silently destroy the dataset.
  * Validate the whole AST here so every expression consumer is protected. */
 static const char *g_valerr_buf(void){
-    static char buf[128]; return buf;
+    static char buf[200]; return buf;
 }
 static int validate_vars(Node *n, Frame *f, const char **err){
     if(!n) return 1;
     if(n->kind == N_CALL && !strcmp(n->text,"e"))
         return validate_vars(n->next, f, err);   /* skip the result-name arg */
     if(n->kind == N_CALL && !strcmp(n->text,"c")){
-        /* c(name) with a name tea does not have (the ones it has, c(N),
-         * c(k), c(pi) and c(tea_version), were replaced by their values
-         * before the expression was parsed).  Say so, instead of
+        /* c(name) with a name tea does not have (the ones it has were
+         * replaced by their values before the expression was parsed; see
+         * c_value in interp.c).  Say so, instead of
          * "variable name not found". */
         Node *arg = n->a;
         char *buf = (char*)g_valerr_buf();
-        snprintf(buf, 128, "tea has no c() value called %.32s"
-                 " (it has c(N), c(k), c(pi), c(tea_version))",
+        snprintf(buf, 200, "tea has no c() value called %.32s (it has N, k, pi,"
+                 " current_date, current_time, pwd, os, dirsep, tea_version)",
                  (arg && arg->kind == N_VAR) ? arg->text : "...");
         *err = buf; return 0;
     }
