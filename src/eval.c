@@ -319,7 +319,15 @@ static EVal call_fn(Node*n,EvalCtx*c){
         int any=0;
         for(int i=0;i<na;i++) if(a[i].is_str ? (a[i].str==NULL||a[i].str[0]==0) : sv_is_miss(a[i].num)) any=1;
         r=vnum(any);}
-    else if(!strcmp(fn,"cond")){NEED(3) int t=!sv_is_miss(A(0))&&A(0)!=0; r= t? a[1]:a[2]; if(t){eval_free(&a[2]);}else{eval_free(&a[1]);} eval_free(&a[0]); for(int q=3;q<na;q++)eval_free(&a[q]); return r;}
+    else if(!strcmp(fn,"cond")){
+        /* cond(x,a,b[,c]): a if x is true, b if it is 0, and for a missing
+         * x the fourth argument if there is one, else a (missing is not
+         * 0, so it is true).  Until v1.6.76 a missing x gave b. */
+        NEED(3)
+        int pick = sv_is_miss(A(0)) ? (na >= 4 ? 3 : 1) : (A(0) != 0 ? 1 : 2);
+        r = a[pick];
+        for(int q=0;q<na;q++) if(q != pick) eval_free(&a[q]);
+        return r;}
     else if(!strcmp(fn,"inrange")){NEED(3) double x=A(0); r=vnum(!sv_is_miss(x)&&x>=A(1)&&x<=A(2));}
     else if(!strcmp(fn,"inlist")){NEED(2) int hit=0; if(a[0].is_str){for(int i=1;i<na;i++)if(a[i].is_str&&!strcmp(a[0].str,a[i].str))hit=1;}else{for(int i=1;i<na;i++)if(!a[i].is_str&&a[i].num==a[0].num)hit=1;} r=vnum(hit);}
     else if(!strcmp(fn,"sum")){ /* running sum, missing treated as 0 */
@@ -598,7 +606,7 @@ static EVal call_fn(Node*n,EvalCtx*c){
 static EVal ev(Node*n,EvalCtx*c){
     switch(n->kind){
     case N_NUM: return vnum(n->num);
-    case N_STR: return vstr(n->text);
+    case N_STR: return vstr(n->lstr ? n->lstr : n->text);
     case N_VAR: {
         if(!strcmp(n->text,"_n")) return vnum((double)c->n);
         if(!strcmp(n->text,"_N")) return vnum((double)c->N);
@@ -664,7 +672,9 @@ static EVal ev(Node*n,EvalCtx*c){
         EVal x=ev(n->a,c);
         double d=as_num(x); eval_free(&x);
         if(n->op==T_MINUS) return vnum(sv_neg(d));
-        return vnum(sv_is_miss(d)?SV_MISS:(d==0?1:0));
+        /* !x is 1 when x is 0 and 0 otherwise: a missing x is not 0.
+         * (Until v1.6.76 !. was missing.) */
+        return vnum(d==0?1:0);
     }
     case N_BINARY: {
         EVal L=ev(n->a,c), R=ev(n->b,c);
@@ -673,6 +683,21 @@ static EVal ev(Node*n,EvalCtx*c){
             size_t la=strlen(L.str),lb=strlen(R.str);
             char*o=malloc(la+lb+1); memcpy(o,L.str,la); memcpy(o+la,R.str,lb+1);
             r=vstr(o); free(o);
+        } else if(n->op==T_STAR && (L.is_str != R.is_str)){
+            /* "ab" * 3 is "ababab" (Stata's string duplication); a count
+             * that is missing or not positive gives the empty string */
+            const char *sx = L.is_str ? L.str : R.str;
+            double cnt = L.is_str ? R.num : L.num;
+            long k = (sv_is_miss(cnt) || cnt < 1) ? 0 : (long)cnt;
+            size_t ls = strlen(sx);
+            if(ls == 0 || k == 0) r = vstr("");
+            else if((double)ls * (double)k > 2e9){ c->err = "string duplication too long"; r = vstr(""); }
+            else {
+                char *o = malloc(ls * (size_t)k + 1);
+                for(long q = 0; q < k; q++) memcpy(o + (size_t)q * ls, sx, ls);
+                o[ls * (size_t)k] = 0;
+                r = vstr(o); free(o);
+            }
         } else if(n->op==T_EQEQ||n->op==T_NE){
             int eq;
             if(L.is_str||R.is_str) eq=(L.is_str&&R.is_str)? strcmp(L.str,R.str)==0 : 0;
@@ -687,7 +712,9 @@ static EVal ev(Node*n,EvalCtx*c){
             r=vnum(res);
         } else if(n->op==T_AND||n->op==T_OR){
             double a=as_num(L),b=as_num(R);
-            int av=!sv_is_miss(a)&&a!=0, bv=!sv_is_miss(b)&&b!=0;
+            /* true is "not 0", and missing is not 0: . & 1 is 1, . | 0 is 1,
+             * as in Stata.  (Until v1.6.76 missing counted as false.) */
+            int av=sv_is_miss(a)||a!=0, bv=sv_is_miss(b)||b!=0;
             r=vnum(n->op==T_AND? (av&&bv):(av||bv));
         } else {
             double a=as_num(L),b=as_num(R),v;
@@ -744,7 +771,11 @@ EVal expr_eval(Node*n,EvalCtx*c){ c->err=NULL; return ev(n,c); }
 
 bool expr_eval_bool(Node*n,EvalCtx*c){
     EVal v=expr_eval(n,c);
-    bool t = v.is_str ? (v.str[0]!=0) : (!sv_is_miss(v.num)&&v.num!=0);
+    /* a condition holds when it is not 0; missing is not 0.  `keep if x'
+     * keeps the rows where x is missing, as in Stata.  (Until v1.6.76 it
+     * dropped them.)  A string is not a condition: commands stop with
+     * "type mismatch" before they get here. */
+    bool t = v.is_str ? (v.str[0]!=0) : (sv_is_miss(v.num)||v.num!=0);
     eval_free(&v);
     return t;
 }

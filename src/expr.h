@@ -29,6 +29,10 @@ typedef struct Node {
     NodeKind kind;
     double   num;
     char     text[256];        /* string lit / var name / func name */
+    char    *lstr;             /* a string literal longer than 255 characters,
+                                * in full (else NULL and text holds it).  A
+                                * literal was cut at 255 without a message
+                                * until v1.6.76. */
     struct Node *a, *b;        /* operands / subscript / args list */
     struct Node *next;         /* CALL arg chain */
     int      op;               /* token kind for UNARY/BINARY */
@@ -59,6 +63,7 @@ typedef struct {
 } EVal;
 
 Node *expr_parse(const char *src, Frame *f, const char **err);
+char  expr_type(Node *n, Frame *f);   /* 'n' number, 's' string, '?' unknown */
 void  node_free(Node *n);
 
 EVal  expr_eval(Node *n, EvalCtx *ctx);

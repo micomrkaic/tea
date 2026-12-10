@@ -359,6 +359,13 @@ exactly like `.dta`; legacy TEA1 files still read, minus value-label
 attachments.  `use`, `save`, and `merge ... using` all default a
 missing extension to `.dta`.
 
+A column of a text file is numeric when every cell that is not empty is
+a number, and a string otherwise, in which case every cell is kept as
+it stands in the file: codes `001`, `002`, `A01` stay `001`, `002`,
+`A01`.  In a workbook a cell typed as text makes its column a string
+even when it looks like a number.  A row with more fields than the
+header gets extra variables (`v5`, `v6`, ...).
+
     import delimited "data.csv", clear      // CSV
     import delimited "data.tsv", clear      // TSV (auto-detected)
     import excel "data.xlsx", firstrow clear
@@ -430,6 +437,29 @@ non-statistical tool will consume the data.
 The `str#` prefix declares a string variable (the number is the maximum
 width, used by Stata when writing `.dta` files; in `tea` it’s cosmetic
 on read but compressed back on write).
+
+Numbers and strings do not mix.  A string where a number is needed, or
+a number where a string is, stops the command with "type mismatch"
+(code 109) before any data are touched:
+
+    keep if code > 0             // code is a string: error, not "keep all"
+    generate k = strlen(year)    // year is a number: error
+    replace x = "a"              // x is a number: error
+
+Convert first, with `real()`, `string()`, `destring` or `tostring`.  The
+one mixed operation is duplication: `"ab" * 3` is `ababab`.
+
+A condition holds when it is not 0, and a missing value is not 0.  So
+`keep if x` keeps the rows where `x` is missing, `. & 1` is 1, `!.` is
+0, and `cond(x, a, b)` gives `a` for a missing `x` (a fourth argument,
+if given, is what a missing `x` returns).  This is Stata's rule, and
+one of its footguns: write `keep if x == 1`, or `x != 0 & !missing(x)`,
+when missing should not pass.
+
+Macros and string literals can be of any length.  A command can be
+4,095 characters long after the command word, and its list of
+variables, its `if` condition and its options 2,047 each; a longer one
+is an error, never a silently shortened command.
 
 ## `egen` extended generators
 

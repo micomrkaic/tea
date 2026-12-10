@@ -35,11 +35,13 @@ static Tok scan(Lexer *L) {
         bool compound = (*p == '`');
         p += compound ? 2 : 1;
         int n = 0;
+        t.sbeg = p;
         while (*p && !(compound ? (p[0] == '"' && p[1] == '\'')
                                  : (*p == '"'))) {
             if (n < 255) t.text[n++] = *p;
             p++;
         }
+        t.slen = (size_t)(p - t.sbeg);
         if (*p) p += compound ? 2 : 1;
         t.text[n] = 0; t.kind = T_STR; L->p = p; return t;
     }

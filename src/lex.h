@@ -18,6 +18,8 @@
 #ifndef PSTATA_LEX_H
 #define PSTATA_LEX_H
 
+#include <stddef.h>
+
 typedef enum {
     T_EOF, T_NUM, T_STR, T_ID,
     T_PLUS, T_MINUS, T_STAR, T_SLASH, T_CARET,
@@ -31,6 +33,9 @@ typedef struct {
     TokKind kind;
     double  num;
     char    text[256];   /* identifier / string literal contents */
+    /* a string literal in full: where its contents start in the source
+     * and how long they are (text holds the first 255 characters) */
+    const char *sbeg; size_t slen;
 } Tok;
 
 typedef struct {

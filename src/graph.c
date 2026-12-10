@@ -238,7 +238,7 @@ static long collect_series(Frame *f, const char *yv, const char *xv,
         if (ifn){
             EvalCtx ec = {0}; ec.f = f; ec.i = (long)r; ec.n = (long)r+1; ec.N = (long)f->nobs;
             EVal v = expr_eval(ifn, &ec);
-            int keep = !v.is_str && !sv_is_miss(v.num) && v.num != 0;
+            int keep = !v.is_str && (sv_is_miss(v.num) || v.num != 0);
             eval_free(&v);
             if (!keep) continue;
         }
@@ -1123,7 +1123,7 @@ static int do_graph_box(Cmd *c){
         for (size_t r=0;r<c->f->nobs;r++){
             EvalCtx ec={0}; ec.f=c->f; ec.i=(long)r; ec.n=(long)r+1; ec.N=(long)c->f->nobs;
             EVal v = expr_eval(ifn,&ec);
-            mask[r] = (unsigned char)(!v.is_str && !sv_is_miss(v.num) && v.num!=0);
+            mask[r] = (unsigned char)(!v.is_str && (sv_is_miss(v.num) || v.num!=0));
             eval_free(&v);
         }
         node_free(ifn);
