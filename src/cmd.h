@@ -75,6 +75,10 @@ int  by_groups(Frame *f, int *byvars, int nby, size_t **los, size_t **his);
 
 /* physical stable sort of all columns by keys (asc), used by sort/by. */
 void frame_physical_sort(Frame *f, int *keys, int nkeys, const int *desc);
+/* sort for one command and undo it afterwards (see cmd.c) */
+struct SortMemo;
+struct SortMemo *frame_sort_remember(Frame *f, int *keys, int nkeys);
+void frame_sort_restore(Frame *f, struct SortMemo *m);
 int  tea_preserve_autorestore(Workspace *ws);   /* pending preserve at do-file end */
 
 /* command dispatch entry point (defined in commands.c) */

@@ -493,8 +493,22 @@ sits on it.
 `append`, `while`, `program define` / ado-files, `mata`, `graph export`
 (use `saving()`), survey estimation (`svy:`), `mixed`, general `gmm`,
 `tobit`, `qreg`, `ologit`/`mlogit`, survival analysis (`stset`).
-`merge m:m` is excluded on purpose.  `COMPATIBILITY.md` holds the full
-contract and the differences list.
+`merge m:m` is excluded on purpose.
+
+Accepted by the parser but refused by the command, with a message, until
+they are implemented: `if`/`in` on the time-series estimators (`arima`,
+`newey`, `dfuller`, `pperron`, `var`, `ucm`, `sspace`, `dfactor`); weights
+on every estimator except `regress`; `by:` on anything other than
+`generate`, `replace`, `egen`, `summarize`, `drop` and `keep`.  No command
+ignores a qualifier: `make qual-test` checks that.
+
+`COMPATIBILITY.md` holds the full contract and the differences list.
+
+## Checking tea against Stata
+
+`tools/compare/` has a do-file that runs unchanged in tea and in Stata and
+a script that compares the two logs, result by result.  It needs your own
+copy of Stata.  See `tools/compare/README.md`.
 
 ## History
 

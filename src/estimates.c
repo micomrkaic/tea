@@ -78,3 +78,11 @@ const char *gfit(double x, int w){
     snprintf(b, 32, "%.1g", x);
     return b;
 }
+
+/* the command and dependent variable of a result set, for e(cmd) and
+ * e(depvar) (commands.c does not see inside Estimates) */
+void est_names(const struct Estimates *e, const char **cmd, const char **depvar);
+void est_names(const struct Estimates *e, const char **cmd, const char **depvar){
+    *cmd = e ? e->cmd : NULL;
+    *depvar = e ? e->depvar : NULL;
+}

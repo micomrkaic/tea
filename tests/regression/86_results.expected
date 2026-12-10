@@ -1,0 +1,18 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+_b[capital] after the first model:  0.230678
+_b[capital] after the second model: .   e(N) = 20
+detail: p25=33.405 p50=57.485 p75=140.36 skew=2.895513 kurt=13.905044
+        Var=47034.8941 sum_w=200
+after a plain summarize: r(p50) = .   r(N) = 200
+two variables: r(mean) is the last one's: 1081.6811
+ttest: t=2.996873 df=199 p=0.003075 se=15.335399 N=200
+       r(mean) from the summarize before it: .
+an r() nobody stored: .
+(200 values changed)
+(200 values changed)
+floor(mean) with r(mean) set: 2
+(nothing printed between these two lines)
+shown
+line 33: unrecognized command: nosuchcommand
+rc=199
+shown from inside quietly { }

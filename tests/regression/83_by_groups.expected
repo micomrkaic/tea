@@ -1,0 +1,51 @@
+number of observations set to 7
+(7 values changed)
+(7 values changed)
+(7 values changed)
+(7 values changed)
+(7 values changed)
+(6 values changed)
+     +          +          +          +          +          +          +          +          +
+     | id       | x        | lagx     | firstx   | lastx    | growth   | tot      | med      |
+   1.| 1        | 10       | .        | 10       | 30       | .        | 60       | 20       |
+   2.| 1        | 20       | 10       | 10       | 30       | 1        | 60       | 20       |
+   3.| 1        | 30       | 20       | 10       | 30       | 0.5      | 60       | 20       |
+   4.| 2        | 40       | .        | 40       | 50       | .        | 90       | 45       |
+   5.| 2        | 50       | 40       | 40       | 50       | 0.25     | 90       | 45       |
+   6.| 3        | 60       | .        | 60       | 70       | .        | 130      | 65       |
+   7.| 3        | 70       | 60       | 60       | 70       | 0.1667   | 130      | 65       |
+number of observations set to 6
+(6 values changed)
+(6 values changed)
+(6 values changed)
+     +          +          +          +          +
+     | row      | g        | x        | m        |
+   1.| 1        | 1        | 10       | 30       |
+   2.| 2        | 0        | 20       | 40       |
+   3.| 3        | 1        | 30       | 30       |
+   4.| 4        | 0        | 40       | 40       |
+   5.| 5        | 1        | 50       | 30       |
+   6.| 6        | 0        | 60       | 40       |
+number of observations set to 7
+(7 values changed)
+(7 values changed)
+(observations now 3)
+     +          +          +
+     | id       | x        |
+   1.| 1        | 10       |
+   2.| 2        | 40       |
+   3.| 3        | 60       |
+(observations now 4)
+     +          +          +
+     | id       | x        |
+   1.| 1        | 10       |
+   2.| 1        | 20       |
+   3.| 2        | 40       |
+   4.| 3        | 60       |
+(observations now 4)
+     +          +          +
+     | id       | x        |
+   1.| 1        | 20       |
+   2.| 1        | 30       |
+   3.| 2        | 50       |
+   4.| 3        | 70       |

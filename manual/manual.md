@@ -238,6 +238,10 @@ syntax skeleton:
 
     [prefix:] command [varlist] [if exp] [in range] [weight] [, options]
 
+Not every command takes every part.  A command given an `if`, an `in`, a
+weight or a `by:` prefix that it does not act on stops with an error; it
+never runs as though the qualifier were absent.
+
 ## Comments
 
 Four comment forms are supported:
@@ -910,8 +914,9 @@ referee to every reported digit (see `KNOWN_BUGS.md`, v1.6.42).
 # Maximum likelihood estimators
 
 `tea` implements logit, probit, and Poisson regression via a shared
-Newton-Raphson driver. All three support `if`, `in`, weights, and
-`vce(robust|cluster)`.
+Newton-Raphson driver. All three support `if`, `in` and
+`vce(robust|cluster)`. Weights are not implemented for them yet and are
+refused.
 
 ## `logit`
 
@@ -962,10 +967,14 @@ $F$ diagnostic for weak instruments.
 
 ## Syntax
 
-    ivregress 2sls y [exog_vars] (endog_vars = instruments) [if] [in] [weight] [, options]
+    ivregress 2sls y [exog_vars] (endog_vars = instruments) [exog_vars] [if] [in] [, options]
 
 The parenthesized group is the key piece: variables to the left of the
 `=` are endogenous; variables to the right are excluded instruments.
+Exogenous regressors may be written before the group, after it, or both.
+A row enters the sample only if the dependent variable, every regressor
+and every instrument is observed.  Weights are not implemented and are
+refused.
 
 ## Example
 

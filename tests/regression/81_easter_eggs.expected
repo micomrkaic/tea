@@ -1,6 +1,18 @@
+line 3: coffee: I'm a teapot.
 418
+line 5: tea: already steeping.  Type help to see what is on the menu.
 199
+line 7: sudo: tea runs unprivileged, and that is how it likes it.
 199
+line 9: sysuse: no auto in this garage; tea brings its own data (try: sysuse dir)
 601
+
+  tea: brewing notes
+    leaves   2 g per 100 ml
+    water    95 C (80 C for green)
+    steep    3 minutes; the regression will keep
+  For the program rather than the drink: help
+
 111
+line 14: unrecognized command: frobnicate
 199

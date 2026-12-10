@@ -3,6 +3,7 @@ number of observations set to 5
 rc after bad sysuse: 601
 rc after typo keep: 111
 data intact: 5
+capture-of-success leaves rc
 rc after ok display: 0
 line 13: sysuse: no bundled dataset 'nosuchdata' (try: sysuse dir)
 do-file aborted at line 13 (rc=601)

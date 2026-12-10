@@ -67,6 +67,12 @@ void  eval_free(EVal *v);
 /* convenience: evaluate to truthiness (Stata: nonzero & nonmissing => true) */
 bool  expr_eval_bool(Node *n, EvalCtx *ctx);
 
+/* scalars (parse.c): name -> one number or one string */
+void  tea_scalar_set(const char *name, int is_str, double num, const char *str);
+int   tea_scalar_get(const char *name, double *num, const char **str);
+int   tea_scalar_drop(const char *name);
+const char *tea_scalar_name(int k);
+
 void  tsidx_free(void *idx);
 void  accs_free(void **accs);   /* call before & after each row pass */
 

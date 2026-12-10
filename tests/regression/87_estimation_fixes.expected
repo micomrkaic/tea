@@ -1,0 +1,62 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+t before the group: b[t]=5.408093 b[value]=0.1987826
+t after the group:  b[t]=5.408093 b[value]=0.1987826
+(200 values changed)
+(1 value changed)
+missing instrument: N=199
+line 14: ivregress: weights are not supported by this command
+ivregress with weights: rc=101
+areg vce(cluster) = cluster(): 1   se=0.0555168
+areg: vce(bootstrap) is not available; use vce(robust) or vce(cluster varname)
+areg vce(bootstrap): rc=198
+(option xb assumed; 200 observations)
+(180 values outside if/in set to missing)
+  20
+(option residuals assumed; 200 observations)
+(195 values outside if/in set to missing)
+  5
+
+    Variable |          N        Mean    Std. dev.         Min         Max
+-------------+--------------------------------------------------------------
+
+invest
+-------------------------------------------------------------
+        Quantiles        Lowest
+ 1%          1.27         0.93
+ 5%         2.215         1.18
+10%          9.73         1.36       N          200
+25%        33.405         1.81       Sum weights 200
+
+50%        57.485                       Mean           145.958
+                          Highest    Std. dev.      216.875
+75%        140.36        755.9
+90%        460.25        891.2       Variance       47034.9
+95%        565.05       1304.4       Skewness       2.89551
+99%        1097.8       1486.7       Kurtosis        13.905
+
+Statistics: p25, p50, p75, iqr
+  variables:  invest
+
+    variable |        p25        p50        p75        iqr
+-------------+--------------------------------------------
+      invest |     33.405     57.485     140.36    106.955
+egen pctile p(25) = 33.405   iqr = 106.955
+line 35: egen: unknown function nosuchfn()
+      available: total mean count min max sd median pctile iqr rank group tag
+                 rowtotal rowmean rowmin rowmax rowsd rowmiss rownonmiss
+unknown egen function: rc=133
+(200 values changed)
+             c |      Count     Percent
+---------------+----------------------
+             1 |         83      41.50
+             2 |        102      51.00
+             3 |         15       7.50
+---------------+----------------------
+         Total |        200     100.00
+(200 values changed)
+  20
+line 44: recode: cannot read the new value `banana' in rule (1 = banana)
+recode with an unreadable value: rc=198
+  10
+  200

@@ -242,6 +242,58 @@ static Node *p_or(P *p) {
 }
 
 
+/* ---- scalars ---------------------------------------------------------------
+ * `scalar name = exp` keeps one number or one string under a name.  In an
+ * expression the name stands for the value, either bare or as
+ * scalar(name).  A variable of the same name wins over a bare scalar, so
+ * scalar(name) is the way to be sure.  (Before v1.6.65 a scalar could be
+ * stored but not used: `display s` printed the letter s.) */
+typedef struct TeaScalar { char name[33]; int is_str; double num; char *str;
+                           struct TeaScalar *next; } TeaScalar;
+static TeaScalar *g_scalars = NULL;
+
+static TeaScalar *scalar_find(const char *name){
+    for(TeaScalar *t = g_scalars; t; t = t->next) if(!strcmp(t->name, name)) return t;
+    return NULL;
+}
+void tea_scalar_set(const char *name, int is_str, double num, const char *str){
+    TeaScalar *t = scalar_find(name);
+    if(!t){ t = calloc(1, sizeof *t); snprintf(t->name, sizeof t->name, "%s", name);
+            t->next = g_scalars; g_scalars = t; }
+    free(t->str); t->str = NULL;
+    t->is_str = is_str; t->num = num;
+    if(is_str){ const char *src = str ? str : ""; size_t L = strlen(src);
+                t->str = malloc(L + 1); memcpy(t->str, src, L + 1); }
+}
+/* 0: no such scalar, 1: number in *num, 2: string in *str */
+int tea_scalar_get(const char *name, double *num, const char **str){
+    TeaScalar *t = scalar_find(name);
+    if(!t) return 0;
+    if(t->is_str){ if(str) *str = t->str; return 2; }
+    if(num) *num = t->num;
+    return 1;
+}
+/* drop one scalar (name) or all of them (NULL).  Returns how many went. */
+int tea_scalar_drop(const char *name){
+    int n = 0;
+    for(TeaScalar **pp = &g_scalars; *pp; ){
+        TeaScalar *t = *pp;
+        if(!name || !strcmp(t->name, name)){ *pp = t->next; free(t->str); free(t); n++; }
+        else pp = &t->next;
+    }
+    return n;
+}
+/* the k-th scalar's name (for `scalar list`), or NULL past the end */
+const char *tea_scalar_name(int k){
+    for(TeaScalar *t = g_scalars; t; t = t->next) if(k-- == 0) return t->name;
+    return NULL;
+}
+static void scalar_into_node(Node *n, const TeaScalar *t){
+    Node *sub = n->a; n->a = NULL; node_free(sub);
+    if(t->is_str){ n->kind = N_STR; snprintf(n->text, sizeof n->text, "%s", t->str ? t->str : ""); }
+    else         { n->kind = N_NUM; n->num = t->num; }
+}
+
 /* ---- parse-time variable validation -------------------------------------
  * Stata errors r(111) the moment an expression names a variable that does
  * not exist; it never evaluates.  tea used to resolve unknown names to
@@ -255,6 +307,20 @@ static int validate_vars(Node *n, Frame *f, const char **err){
     if(!n) return 1;
     if(n->kind == N_CALL && !strcmp(n->text,"e"))
         return validate_vars(n->next, f, err);   /* skip the result-name arg */
+    if(n->kind == N_CALL && !strcmp(n->text,"scalar")){
+        /* scalar(name): the value, whatever variables are called */
+        Node *arg = n->a;
+        TeaScalar *t = (arg && arg->kind == N_VAR && !arg->a && !arg->next)
+                     ? scalar_find(arg->text) : NULL;
+        if(!t){
+            char *buf = (char*)g_valerr_buf();
+            snprintf(buf, 128, "scalar %s not found",
+                     (arg && arg->kind == N_VAR) ? arg->text : "(name)");
+            *err = buf; return 0;
+        }
+        scalar_into_node(n, t);
+        return validate_vars(n->next, f, err);
+    }
     if(n->kind == N_VAR || n->kind == N_TSOP){
         if(strcmp(n->text,"_n") && strcmp(n->text,"_N") &&
            strcmp(n->text,"_pi") && strcmp(n->text,"_rc")){
@@ -263,6 +329,12 @@ static int validate_vars(Node *n, Frame *f, const char **err){
             if(vi == -2){
                 snprintf(buf, 128, "%s is an ambiguous abbreviation", n->text);
                 *err = buf; return 0;
+            }
+            if(vi < 0 && n->kind == N_VAR && !n->a){
+                /* not a variable: a scalar of that name stands in */
+                TeaScalar *t = scalar_find(n->text);
+                if(t){ scalar_into_node(n, t);
+                       return validate_vars(n->next, f, err); }
             }
             if(vi < 0){
                 snprintf(buf, 128, "variable %s not found", n->text);
