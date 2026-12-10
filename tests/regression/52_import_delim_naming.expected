@@ -5,7 +5,7 @@ Dataset in memory
   variables:    6
 -------------------------------------------------------------
 variable         type     format     label
-countrycode      str      %9.0g      
+countrycode      str      %9s        
 gdpgrowth        double   %9.0g      
 v3               double   %9.0g      
 gdp_pc           double   %9.0g      
@@ -19,7 +19,7 @@ Dataset in memory
   variables:    6
 -------------------------------------------------------------
 variable         type     format     label
-CountryCode      str      %9.0g      
+CountryCode      str      %9s        
 GDPgrowth        double   %9.0g      
 v3               double   %9.0g      
 gdp_pc           double   %9.0g      
@@ -33,7 +33,7 @@ Dataset in memory
   variables:    6
 -------------------------------------------------------------
 variable         type     format     label
-COUNTRYCODE      str      %9.0g      
+COUNTRYCODE      str      %9s        
 GDPGROWTH        double   %9.0g      
 v3               double   %9.0g      
 GDP_PC           double   %9.0g      

@@ -6,7 +6,7 @@ Dataset in memory
 -------------------------------------------------------------
 variable         type     format     label
 INDEXCOL         double   %9.0g      
-REGIONNAME       str      %9.0g      
+REGIONNAME       str      %9s        
 VALA             double   %9.0g      
 VALB             double   %9.0g      
 -------------------------------------------------------------
@@ -23,7 +23,7 @@ Dataset in memory
 -------------------------------------------------------------
 variable         type     format     label
 IndexCol         double   %9.0g      
-RegionName       str      %9.0g      
+RegionName       str      %9s        
 ValA             double   %9.0g      
 ValB             double   %9.0g      
 -------------------------------------------------------------

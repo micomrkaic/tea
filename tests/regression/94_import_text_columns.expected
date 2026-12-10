@@ -1,0 +1,97 @@
+(14 vars, 4 obs)
+
+Dataset in memory
+  observations: 4
+  variables:    14
+-------------------------------------------------------------
+variable         type     format     label
+id               double   %9.0g      
+code             str      %9s        
+zip              str      %9s        
+big              str      %9s        
+x                str      %9s        
+sci              double   %9.0g      
+q                double   %9.0g      
+sp               double   %9.0g      
+dot              str      %9s        
+na               str      %9s        
+mix              str      %9s        
+late             double   %9.0g      
+infc             str      %9s        
+nanc             str      %9s        
+-------------------------------------------------------------
+     +          +          +          +              +          +          +          +          +          +          +          +          +          +          +
+     | id       | code     | zip      | big          | x        | sci      | q        | sp       | dot      | na       | mix      | late     | infc     | nanc     |
+   1.| 1        | 001      | 02138    | 123456789012 | 1.50     | 1000     | 7        | 4        | .        | NA       | 5        | .        | 1        | 1        |
+   2.| 2        | 002      | 10001    | 123456789013 | 2        | 0.25     | 8        | 5        | 2        | 3        | x        | .        | 2        | 2        |
+   3.| 3        | A01      | N/A      | 123456789014 | -3       | 300      | 9        | 6        | 3        | 4        | 7        | .        | inf      | nan      |
+   4.| 4        | 004      | 00501    | x9           | y        | 4        | 10       | 7        | 4        | 5        | 8        | 9        | 4        | 4        |
+sci adds up to 1304.25; late: . 9
+(4 vars, 3 obs)
+
+Dataset in memory
+  observations: 3
+  variables:    4
+-------------------------------------------------------------
+variable         type     format     label
+a                double   %9.0g      
+b                double   %9.0g      
+v3               double   %9.0g      
+v4               str      %9s        
+-------------------------------------------------------------
+     +          +          +          +          +
+     | a        | b        | v3       | v4       |
+   1.| 1        | 2        | 3        | extra    |
+   2.| 4        | 5        | .        |          |
+   3.| 6        | .        | .        |          |
+(600 vars, 2 obs)
+600 columns: k = 600  c600: [600] [600x]  c599 + c1 = 600
+number of observations set to 3
+(3 values changed)
+(3 values changed)
+(3 values changed)
+(3 vars, 3 obs)
+
+Dataset in memory
+  observations: 3
+  variables:    3
+-------------------------------------------------------------
+variable         type     format     label
+code             str      %9s        
+n                double   %9.0g      
+mixed            str      %9s        
+-------------------------------------------------------------
+     +          +          +          +
+     | code     | n        | mixed    |
+   1.| 001      | 1        | 1        |
+   2.| 002      | 2        | 2        |
+   3.| 003      | 3        | x        |
+(2 vars, 2 obs)
+
+Dataset in memory
+  observations: 2
+  variables:    2
+-------------------------------------------------------------
+variable         type     format     label
+code             str      %9s        
+n                double   %9.0g      
+-------------------------------------------------------------
+     +          +          +
+     | code     | n        |
+   1.| 001      | 1        |
+   2.| 002      | 2        |
+number of observations set to 2
+(2 values changed)
+(2 values changed)
+(2 vars, 2 obs)
+(2 values changed)
+     +          +          +
+     | n0       | n1       |
+   1.| 5120     | 5120     |
+   2.| 19       | 19       |
+(2 vars, 2 obs)
+(2 values changed)
+     +          +          +
+     | n0       | n2       |
+   1.| 5120     | 5120     |
+   2.| 19       | 19       |

@@ -33,9 +33,9 @@ Dataset in memory
   variables:    3 (filtered)
 -------------------------------------------------------------
 variable         type     format     label
-health           str      %9.0g      Self-perceived health (poor/average/excellent)
-adl              str      %9.0g      Activities of daily living (limited/normal)
-insurance        str      %9.0g      Covered by private insurance (yes/no)
+health           str      %9s        Self-perceived health (poor/average/excellent)
+adl              str      %9s        Activities of daily living (limited/normal)
+insurance        str      %9s        Covered by private insurance (yes/no)
 -------------------------------------------------------------
 (pwt: 1540 obs loaded — Penn World Table 10.0 sample: 22 countries x 1950-2019, CC BY 4.0 (growth))
 
@@ -66,8 +66,8 @@ Dataset in memory
   variables:    7 (filtered)
 -------------------------------------------------------------
 variable         type     format     label
-country          str      %9.0g      Country name
-iso              str      %9.0g      3-letter ISO country code
+country          str      %9s        Country name
+iso              str      %9s        3-letter ISO country code
 year             double   %9.0g      Year
 aggregate        double   %9.0g      Region/group aggregate row (1) vs. individual country (0)
 ngdp_rpch        double   %9.0g      Gross domestic product (GDP), Constant prices, Percent change (Percent [Units])

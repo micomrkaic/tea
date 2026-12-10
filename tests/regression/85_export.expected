@@ -25,7 +25,7 @@ Dataset in memory
 -------------------------------------------------------------
 variable         type     format     label
 x                double   %9.0g      
-s                str      %9.0g      
+s                str      %9s        
 -------------------------------------------------------------
   2
 number of observations set to 3
@@ -41,7 +41,7 @@ Dataset in memory
 -------------------------------------------------------------
 variable         type     format     label
 x                double   %9.0g      
-s                str      %9.0g      
+s                str      %9s        
 k                double   %9.0g      
 -------------------------------------------------------------
 x[3] survives the trip: 1   s[1] = [a,b <&>]

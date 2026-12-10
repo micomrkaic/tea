@@ -237,6 +237,7 @@ static int col_of_ref(const char *r){
 
 /* forward decl from commands.c: CSV cell writer with RFC 4180 quoting */
 void csv_quote_write_pub(FILE *fp, const char *s, char delim);
+void csv_quote_write_text(FILE *fp, const char *s);
 
 /* ---- the reader -------------------------------------------------------- */
 int xlsx_to_csv(const char *xlsx_path, const char *sheet_name,
@@ -302,20 +303,27 @@ int xlsx_to_csv(const char *xlsx_path, const char *sheet_name,
             }
             const char *text = "";
             char *resolved = NULL;
+            /* is_text: the workbook says the cell is text (a shared, inline
+             * or formula string).  It is written in quotes, and the reader
+             * makes its column a string whatever the text looks like. */
+            int is_text = 0;
             if(val){
                 if(ty && !strcmp(ty, "s")){
                     long idx = strtol(val, NULL, 10);
                     if(idx >= 0 && (size_t)idx < sst.n && sst.s[idx]) text = sst.s[idx];
+                    is_text = 1;
                 } else if(ty && !strcmp(ty, "b")){
                     text = strcmp(val, "0") ? "1" : "0";
                 } else {
                     text = val;    /* number, or t="str" cached formula value */
+                    if(ty && (!strcmp(ty, "str") || !strcmp(ty, "inlineStr"))) is_text = 1;
                 }
             }
             (void)resolved;
             if(col > 0) { /* separator handled by gap loop + here */ }
             if(tcol > 0 && col == tcol) { /* at target col */ }
-            csv_quote_write_pub(out, text, ',');
+            if(is_text) csv_quote_write_text(out, text);
+            else csv_quote_write_pub(out, text, ',');
             col = tcol + 1;
             free(val); free(ty);
             c = cclose;

@@ -1529,4 +1529,81 @@ capture noisily display "PIN j1.dirsep " ("`c(dirsep)'" == "/") (c(dirsep) == "/
 capture noisily display "PIN j1.N_k " c(N) + c(k) - `c(N)' - `c(k)'
 capture noisily display "PIN j1.pi " %21.15g c(pi)
 
+* ======================= K. reading text files and workbooks ==========
+* K1. import delimited: which columns are text, and what is left in them.
+* A column with one cell that is not a number is text, and the other
+* cells should then be as they stand in the file: 001 stays 001.  (tea
+* wrote them back from the numbers until v1.6.75: 001 became 1.)  The
+* other columns ask what counts as a number: a quoted 7, a blank beside
+* the digits, a lone period, NA, inf, nan, 1e3.
+capture file close fh
+file open fh using k1.csv, write replace
+file write fh "id,code,zip,big,x,sci,q,sp,dot,na,mix,late,infc,nanc" _n
+file write fh `"1,001,02138,123456789012,1.50,1e3,"7", 4,.,NA,5,,1,1"' _n
+file write fh `"2,002,10001,123456789013,2,2.5e-1,"8",5 ,2,3,x,,2,2"' _n
+file write fh `"3,A01,N/A,123456789014,-3,3E2,"9",6,3,4,7,,inf,nan"' _n
+file write fh `"4,004,00501,x9,y,4,"10",7,4,5,8,9,4,4"' _n
+file close fh
+capture noisily import delimited k1.csv, clear
+display "PIN k1.rc " _rc
+capture noisily display "PIN k1.N " _N
+capture noisily display "PIN k1.k " c(k)
+foreach v in id code zip big x sci q sp dot na mix late infc nanc {
+    capture confirm string variable `v'
+    display "PIN k1.str.`v' " (_rc == 0)
+}
+capture noisily display "PIN k1.len.code " strlen(code[1]) strlen(code[4])
+capture noisily display "PIN k1.len.zip " strlen(zip[1]) strlen(zip[4])
+capture noisily display "PIN k1.len.big " strlen(big[1])
+capture noisily display "PIN k1.len.x " strlen(x[1]) strlen(x[2])
+capture noisily display "PIN k1.len.mix " strlen(mix[1])
+capture noisily display "PIN k1.sci " %21.15g sci[1] + sci[2] + sci[3] + sci[4]
+capture noisily display "PIN k1.q " %21.15g q[1] + q[4]
+capture noisily display "PIN k1.sp " %21.15g sp[1] + sp[2]
+capture noisily display "PIN k1.dot " %21.15g dot[2] + dot[4]
+capture noisily display "PIN k1.dot1 " (dot[1] >= .)
+capture noisily display "PIN k1.late " %21.15g late[4]
+capture noisily display "PIN k1.late1 " (late[1] >= .)
+capture noisily display "PIN k1.infc " %21.15g infc[1] + infc[4]
+capture noisily display "PIN k1.nanc " %21.15g nanc[1] + nanc[4]
+* K2. rows with more and with fewer fields than the header
+capture file close fh
+file open fh using k2.csv, write replace
+file write fh "a,b" _n
+file write fh "1,2,3,extra" _n
+file write fh "4,5," _n
+file write fh "6" _n
+file close fh
+capture noisily import delimited k2.csv, clear
+display "PIN k2.rc " _rc
+capture noisily display "PIN k2.N " _N
+capture noisily display "PIN k2.k " c(k)
+capture confirm variable v3
+display "PIN k2.v3 " (_rc == 0)
+capture confirm string variable v4
+display "PIN k2.v4.str " (_rc == 0)
+capture noisily display "PIN k2.b3 " (b[3] >= .)
+* K3. a workbook: a text column that looks numeric stays text
+clear
+set obs 3
+gen str3 code = "00" + string(_n)
+gen n = _n
+gen str1 mixed = cond(_n == 3, "x", string(_n))
+capture noisily export excel k3.xlsx, replace firstrow(variables)
+display "PIN k3.export.rc " _rc
+capture noisily import excel k3.xlsx, clear firstrow
+display "PIN k3.import.rc " _rc
+foreach v in code n mixed {
+    capture confirm string variable `v'
+    display "PIN k3.str.`v' " (_rc == 0)
+}
+capture noisily display "PIN k3.len.code " strlen(code[1])
+capture noisily display "PIN k3.n " %21.15g n[1] + n[3]
+capture noisily import excel k3.xlsx, clear
+capture noisily display "PIN k3.nohdr.N " _N
+capture confirm string variable A
+display "PIN k3.nohdr.A.str " (_rc == 0)
+capture confirm string variable B
+display "PIN k3.nohdr.B.str " (_rc == 0)
+
 display "PIN z.done 1"

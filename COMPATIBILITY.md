@@ -1410,3 +1410,76 @@ macro, expanded to nothing even for a value tea has.
    system then take the Unix branch, which is the one that works there).
 2. `c(dirsep)` is "/" on every system, Windows included if tea is ever
    built there; Stata takes "/" in paths on Windows too.
+
+## Run 9, a clean-up, and three silent losses of data (v1.6.76)
+
+Run 9, StataNow 19.5 SE against tea 1.6.75: 1095 results, 1082 agreed.
+The 13 others are the 11 ARIMA estimates and the known difference
+`f11.dvc.a`, `f11.dvc.b`.  Block j1, the `c()` values of v1.6.75, agreed
+10 of 10, and both logs carried the same `c(current_date)`.
+`stata19.pins` now holds 1093 results.
+
+### `import delimited` and `import excel` rewrote text columns
+
+A column was read as numbers until the first cell that was not one, and
+the cells already read were then written back *from the numbers*:
+
+| in the file | tea up to 1.6.75 | Stata, and tea now |
+|---|---|---|
+| `001`, `002`, `A01` | `1`, `2`, `A01` | `001`, `002`, `A01` |
+| `02138`, `10001`, `N/A` | `2138`, `10001`, `N/A` | `02138`, `10001`, `N/A` |
+| `123456789012`, ..., `x9` | `1.23457e+11`, ..., `x9` | `123456789012`, ..., `x9` |
+| `1.50`, `2`, `y` | `1.5`, `2`, `y` | `1.50`, `2`, `y` |
+
+No message.  Any identifier column (ISO numeric codes, zip codes, FIPS,
+long IDs) with one non-numeric entry further down was damaged this way,
+and a `merge` on it then quietly matched nothing or the wrong rows.
+
+Now a column is numeric if every non-empty cell is a number and a
+string otherwise, with every cell as it stands in the file.  When text
+turns up in a column after numbers have been read into it, the file is
+read a second time with that column a string from the first row.
+
+Along with it:
+
+- What counts as a number: sign, digits, decimal point, exponent,
+  blanks around.  `inf`, `nan`, hexadecimal and numbers too large for a
+  double made a numeric cell before (strtod takes them); a column
+  holding one is now text.
+- `import excel`: a text cell of a workbook makes its column a string
+  even when it looks like a number (`004` typed as text stays `004`).
+  The native .xlsx reader knows the cell types; they were lost on the
+  way to the loader.
+- More than 512 columns: the 513th onward were dropped without a
+  message.  There is no limit now.
+- A row with more fields than the header: the extra fields were
+  dropped.  They now make new variables (`v3`, `v4`, ...), unless they
+  are empty.
+- String columns from an import had the numeric display format
+  `%9.0g`; they have `%9s`.
+
+Block k of `compare.do` (44 pins in tea) puts these questions to Stata: which
+columns are text, what is left in them, whether a quoted `"7"`, a blank
+beside the digits, a lone period or `NA` make a column text, ragged
+rows, and a workbook column of text numerals.  tea's answers to the
+doubtful ones (quoted numbers are numbers; a lone period makes the
+column text) are guesses until that run.
+
+### `export delimited` and `export excel` cut long strings
+
+A string longer than 2099 characters lost its tail in the exported
+file, without a message.  It is written whole.
+
+### KNOWN_BUGS.md checked against the binary
+
+Three of the six "known limitations" had stopped being true (conditional-likelihood
+ARIMA, MA standard errors, `xtreg, be` on unbalanced panels) and are
+listed there as retired; the list of functions tea lacks said it had no
+`normal()` or `runiform()`, which it has had for a long time, and is now
+the list of what an attempt actually refuses.
+
+Found while checking: a bare `xtset` or `tsset` with nothing set printed
+nothing and returned 0.  It is now an error (459 and 111), so
+`capture xtset` followed by `if _rc` works as a test of whether the
+panel is declared; with the panel set, the bare command prints the
+panel variable as well as the time variable.
