@@ -806,8 +806,12 @@ term without those factors is in the model too (the constant always is):
 | `i.a#c.x` | a slope for every level of `a` |
 | `i.a#c.x x`, `i.a##c.x` | a slope for every non-base level of `a` |
 
-When regressors are collinear, the one that comes later in the list is
-omitted, and the constant is kept in preference to any of them.
+When regressors are collinear, the constant is kept in preference to any
+of them; after it, the variable with the most variation left is kept
+each time, the earlier one on a tie, and what is left over is omitted.
+Of two indicators that add up to the constant the later one goes; of
+`x`, `z` and `x + z` it is the smaller of `x` and `z`.  This reproduces
+Stata in the cases compared so far (see `COMPATIBILITY.md`).
 
 ## Coefficient naming
 

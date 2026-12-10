@@ -660,6 +660,33 @@ capture noisily quietly regress invest value capital
 foreach s in rank mss rss ll ll_0 {
     display "PIN e7.ols.`s' " %21.15g e(`s')
 }
+* E8. stored results the third comparison left open: e(df_m) of the
+* fixed-effects fit under each variance estimator, and e(theta)
+capture noisily quietly xtreg invest value capital, fe
+display "PIN e8.fe.df_m " %21.15g e(df_m)
+display "PIN e8.fe.df_a " %21.15g e(df_a)
+display "PIN e8.fe.rank " %21.15g e(rank)
+capture noisily quietly xtreg invest value capital, fe vce(robust)
+display "PIN e8.fe_r.df_m " %21.15g e(df_m)
+display "PIN e8.fe_r.df_r " %21.15g e(df_r)
+capture noisily quietly xtreg invest value capital, fe vce(cluster firm)
+display "PIN e8.fe_cl.df_m " %21.15g e(df_m)
+display "PIN e8.fe_cl.N_clust " %21.15g e(N_clust)
+capture noisily quietly xtreg invest value capital, re
+display "PIN e8.re.theta " %21.15g e(theta)
+display "PIN e8.re.df_m " %21.15g e(df_m)
+display "PIN e8.re.Tbar " %21.15g e(Tbar)
+capture noisily quietly xtreg invest value capital, be
+display "PIN e8.be.g_avg " %21.15g e(g_avg)
+display "PIN e8.be.r2 " %21.15g e(r2)
+drop if mod(_n, 7) == 0
+capture noisily quietly xtreg invest value capital, re
+display "PIN e8.re_unbal.theta " %21.15g e(theta)
+display "PIN e8.re_unbal.Tbar " %21.15g e(Tbar)
+display "PIN e8.re_unbal.thta_5 " %21.15g e(thta_5)
+display "PIN e8.re_unbal.thta_95 " %21.15g e(thta_95)
+capture noisily quietly xtreg invest value capital, fe
+display "PIN e8.fe_unbal.df_m " %21.15g e(df_m)
 
 * ======================= F. factor variables ===========================
 use grunfeld, clear
@@ -864,6 +891,54 @@ capture noisily quietly logit big capital invest
 capture noisily quietly margins, dydx(*) atmeans post
 capture noisily display "PIN f8.atmeans.b.capital " %21.15g _b[capital]
 capture noisily display "PIN f8.atmeans.se.invest " %21.15g _se[invest]
+* F9. which collinear variable goes.  The third comparison showed that it
+* is not simply the later one (value capital vc: Stata omits capital).
+* Each pin is three digits, one per regressor in the order written, 1
+* where the coefficient is exactly 0 (omitted).
+use grunfeld, clear
+xtset firm year
+gen byte big = value > 1000
+gen vc = value + capital
+gen v2 = 2*value
+gen vh = value/1000
+gen vdup = value
+gen byte e1 = year < 1942
+gen byte e2 = year >= 1942 & year < 1949
+gen byte e3 = year >= 1949
+foreach l in "capital value vc" "vc capital value" "capital vc value" "value vc capital" {
+    local a : word 1 of `l'
+    local b : word 2 of `l'
+    local c : word 3 of `l'
+    capture noisily quietly regress invest `l'
+    capture noisily display "PIN f9.sum.`a'_`b'_`c' " (_b[`a']==0) (_b[`b']==0) (_b[`c']==0)
+}
+foreach l in "value v2" "v2 value" "value vh" "vh value" "value vdup" "vdup value" {
+    local a : word 1 of `l'
+    local b : word 2 of `l'
+    capture noisily quietly regress invest `l' capital
+    capture noisily display "PIN f9.copy.`a'_`b' " (_b[`a']==0) (_b[`b']==0) (_b[capital]==0)
+}
+foreach l in "e1 e2 e3" "e3 e2 e1" "e3 e1 e2" "e2 e3 e1" {
+    local a : word 1 of `l'
+    local b : word 2 of `l'
+    local c : word 3 of `l'
+    capture noisily quietly regress invest `l'
+    capture noisily display "PIN f9.dummies.`a'_`b'_`c' " (_b[`a']==0) (_b[`b']==0) (_b[`c']==0)
+}
+capture noisily quietly regress invest value capital vc, noconstant
+capture noisily display "PIN f9.nocons " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly regress invest e1 e2 e3, noconstant
+capture noisily display "PIN f9.nocons_dummies " (_b[e1]==0) (_b[e2]==0) (_b[e3]==0)
+capture noisily quietly xtreg invest value capital vc, fe
+capture noisily display "PIN f9.fe " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly xtreg invest value capital vc, re
+capture noisily display "PIN f9.re " (_b[value]==0) (_b[capital]==0) (_b[vc]==0)
+capture noisily quietly logit big capital vc value
+capture noisily display "PIN f9.logit " (_b[capital]==0) (_b[vc]==0) (_b[value]==0)
+capture noisily quietly logit big e3 e2 e1
+capture noisily display "PIN f9.logit_dummies " (_b[e3]==0) (_b[e2]==0) (_b[e1]==0)
+capture noisily quietly areg invest value capital vc, absorb(firm)
+display "PIN f9.areg.rc " _rc
 
 * ======================= G. tabulate ===================================
 use nmes1988, clear
@@ -877,6 +952,9 @@ display "PIN g1.if.N " r(N)
 capture noisily quietly tabulate chronic
 display "PIN g1.num.N " r(N)
 display "PIN g1.num.r " r(r)
+capture noisily quietly tabulate health [aweight = chronic]
+display "PIN g1.aw.rc " _rc
+display "PIN g1.aw.N " %21.15g r(N)
 capture noisily quietly tabulate health [fweight = chronic]
 display "PIN g1.fw.rc " _rc
 display "PIN g1.fw.N " r(N)

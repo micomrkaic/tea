@@ -24,8 +24,9 @@ test on a base level: rc = 111
 testparm: no coefficient of the model matches i.late
 testparm on a variable not in the model: rc = 111
 (200 values changed)
-value capital vc: rank = 3  _b[vc] = 0  _b[value] =  0.115562
+value capital vc: rank = 3  _b[capital] = 0  _b[vc] =  0.230678  _b[value] = -0.115116
 vc value capital: _b[capital] = 0  _b[vc] =  0.230678
+areg value capital vc: _b[capital] = 0  _b[vc] =  0.310065  df_m = 2
 (200 values changed)
 (200 values changed)
 d1 d2 _cons: _b[d2] = 0  _b[_cons] =   38.1743
@@ -33,7 +34,8 @@ logit d1 d2: _b[d2] = 0  rank = 3
 after xtreg, re: chi2(2) =   657.674  r(F) = .
 lincom after re: z =   25.2999  r(t) = .
 after xtreg, fe: F(2, 188) =   309.014
-fe: corr(u_i, Xb) = -0.1517  F_f =   49.177  g_avg = 20
+fe: corr(u_i, Xb) = -0.1517  F_f =   49.177  g_avg = 20  df_m = 11
+balanced re: theta = 0.8612  thta_50 = .
 after logit: chi2(2) =    7.1861
 
 Marginal effects                                Observations    =      200

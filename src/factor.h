@@ -122,8 +122,10 @@ int  factor_bases_count(void);
 const char *factor_base_name(int i);
 
 /* Which columns of X (N x K, column-major) to omit so the rest are
- * linearly independent: a column spanned by the columns before it goes,
- * the column `prio` (the constant, or -1) being taken first.  `need` is
+ * linearly independent.  The column `prio` (the constant, or -1) is
+ * taken first; then, each time, the column with the largest sum of
+ * squares left after the columns already taken are projected out (the
+ * earlier column on a tie).  What is never taken is omitted.  `need` is
  * the number of columns a rank computation says must go, or -1.
  * Returns the number omitted. */
 int tea_collinear_omit(const double *X, long N, int K, int prio, int need, int *omitted);

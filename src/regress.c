@@ -300,10 +300,10 @@ static int ols_solve_drop_p(double *X, double *y, long N, long K,
         return 0;
     }
 
-    /* Rank deficient: omit, in the order of the varlist, every column
-     * the columns before it already span (the constant first, so it is
-     * an indicator that goes and not the constant) — Stata's choice of
-     * which collinear variable to drop.  Then re-solve on the rest. */
+    /* Rank deficient: which collinear columns go is decided by
+     * tea_collinear_omit (the constant first, then the column with the
+     * most left in it) — Stata's choice as far as the comparison has
+     * pinned it down.  Then re-solve on the rest. */
     {
         int n_om = tea_collinear_omit(X, N, (int)K, prio, (int)K - eff_rank, omitted);
         eff_rank = (int)K - n_om;
@@ -2599,14 +2599,17 @@ int do_xtreg(Cmd *c)
     if(se_kind == SE_CLUSTER){
         snprintf(bb,sizeof bb,"%ld",n_cluster_groups); mac_set(&c->ip->rret,"e(N_clust)",bb); }
     if(mode_re){
-        /* theta: its mean over the panels, and its spread (the five
-         * numbers coincide when the panels are balanced) */
+        /* theta: its mean over the panels; its spread only when the
+         * panels differ in size (Stata stores no e(thta_*) for a
+         * balanced panel) */
         snprintf(bb,sizeof bb,"%.10g",theta_avg); mac_set(&c->ip->rret,"e(theta)",bb);
-        snprintf(bb,sizeof bb,"%.10g",theta_min); mac_set(&c->ip->rret,"e(thta_min)",bb);
-        snprintf(bb,sizeof bb,"%.10g",theta_p5);  mac_set(&c->ip->rret,"e(thta_5)",bb);
-        snprintf(bb,sizeof bb,"%.10g",theta_p50); mac_set(&c->ip->rret,"e(thta_50)",bb);
-        snprintf(bb,sizeof bb,"%.10g",theta_p95); mac_set(&c->ip->rret,"e(thta_95)",bb);
-        snprintf(bb,sizeof bb,"%.10g",theta_max); mac_set(&c->ip->rret,"e(thta_max)",bb);
+        if(T_min != T_max){
+            snprintf(bb,sizeof bb,"%.10g",theta_min); mac_set(&c->ip->rret,"e(thta_min)",bb);
+            snprintf(bb,sizeof bb,"%.10g",theta_p5);  mac_set(&c->ip->rret,"e(thta_5)",bb);
+            snprintf(bb,sizeof bb,"%.10g",theta_p50); mac_set(&c->ip->rret,"e(thta_50)",bb);
+            snprintf(bb,sizeof bb,"%.10g",theta_p95); mac_set(&c->ip->rret,"e(thta_95)",bb);
+            snprintf(bb,sizeof bb,"%.10g",theta_max); mac_set(&c->ip->rret,"e(thta_max)",bb);
+        }
         if(isfinite(F_out)){
             snprintf(bb,sizeof bb,"%.10g",F_out * df_m_out); mac_set(&c->ip->rret,"e(chi2)",bb); }
         snprintf(bb,sizeof bb,"%.10g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
@@ -2620,6 +2623,10 @@ int do_xtreg(Cmd *c)
         snprintf(bb,sizeof bb,"%.10g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
         snprintf(bb,sizeof bb,"%d",df_r_out); mac_set(&c->ip->rret,"e(df_r)",bb);
         snprintf(bb,sizeof bb,"%ld",G-1); mac_set(&c->ip->rret,"e(df_a)",bb);
+        /* e(df_m) of the fixed-effects fit counts the panel effects too
+         * (2 slopes and 10 panels: 11), as Stata's does */
+        if(se_kind == SE_CLASSICAL){
+            snprintf(bb,sizeof bb,"%ld",(long)df_m_out + G - 1); mac_set(&c->ip->rret,"e(df_m)",bb); }
         snprintf(bb,sizeof bb,"%.10g",corr_uXb); mac_set(&c->ip->rret,"e(corr)",bb);
         if(se_kind == SE_CLASSICAL){
             snprintf(bb,sizeof bb,"%.10g",F_u); mac_set(&c->ip->rret,"e(F_f)",bb); }

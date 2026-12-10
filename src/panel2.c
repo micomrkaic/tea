@@ -14,6 +14,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <gsl/gsl_cdf.h>
+#include "factor.h"
 #include "cmd.h"
 #include "dataset.h"
 #include "value.h"
@@ -194,9 +195,32 @@ int do_areg(Cmd *c)
         for(long i = 0; i < n; i++) xk[i] += xbar;
     }
     for(long i = 0; i < n; i++) X[(size_t)Kx*n + i] = 1.0;
+    /* collinear regressors (after the absorption: a variable that does
+     * not vary within the groups is one) are omitted, by the rule regress
+     * uses.  The fit runs on the columns that are left; col[] says which
+     * variable each of them is. */
+    int Kfull = K;
+    int *col = malloc((size_t)K*sizeof(int));
+    int *om = calloc((size_t)K, sizeof(int));
+    {
+        int n_om = tea_collinear_omit(X, n, K, Kx, -1, om);
+        int w = 0;
+        for(int k = 0; k < K; k++){
+            if(om[k]) continue;
+            if(w != k) memcpy(X + (size_t)w*n, X + (size_t)k*n, (size_t)n*sizeof(double));
+            col[w++] = k;
+        }
+        if(n_om > 0){ K = w; Kx = K - 1; }
+        if(om[Kfull-1] || Kx < 1){
+            tea_err("areg: nothing left to estimate after absorbing %s\n", ab);
+            free(X);free(y);free(av);free(g);free(used);free(vv);free(col);free(om);
+            return 2000;
+        }
+    }
     double *b = malloc((size_t)K*sizeof(double));
     double *XtXinv = malloc((size_t)K*K*sizeof(double));
     if(p2_ols(X, y, n, K, b, XtXinv)){
+        free(col); free(om);
         tea_err("areg: X'X singular after absorbing %s\n", ab);
         free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(used);free(vv);
         return 2000;
@@ -227,11 +251,11 @@ int do_areg(Cmd *c)
               for(int z = (int)strlen(cl) - 1; z >= 0 && cl[z] == ' '; z--) cl[z] = 0;
               clustered = cl[0] != 0;
               if(!clustered){ tea_err("areg: vce(cluster varname): the variable is missing\n");
-                  free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);
+                  free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);free(col);free(om);
                   return 198; }
           } else if(strcmp(q, "ols") && strcmp(q, "classical") && q[0]){
               tea_err("areg: vce(%s) is not available; use vce(robust) or vce(cluster varname)\n", q);
-              free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);
+              free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);free(col);free(om);
               return 198;
           }
       } }
@@ -241,7 +265,7 @@ int do_areg(Cmd *c)
         if(clustered){
             int ci = var_find(c->f, cl);
             if(ci < 0){ tea_err("areg: cluster var %s not found\n", cl);
-                free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);
+                free(X);free(y);free(av);free(g);free(b);free(XtXinv);free(u);free(V);free(used);free(vv);free(col);free(om);
                 return 111; }
             double *cvals = malloc((size_t)n*sizeof(double));
             int *cg = malloc((size_t)n*sizeof(int));
@@ -278,9 +302,11 @@ int do_areg(Cmd *c)
         for(int i2 = 0; i2 < K*K; i2++) V[i2] = XtXinv[i2]*s2;
     }
     char (*names)[33] = calloc(K, 33);
-    for(int k = 0; k < Kx; k++) snprintf(names[k], 33, "%s", c->f->vars[vv[k+1]].name);
+    for(int k = 0; k < Kx; k++) snprintf(names[k], 33, "%s", c->f->vars[vv[col[k]+1]].name);
     snprintf(names[Kx], 33, "_cons");
     if(!c->quiet){
+        for(int k = 0; k < Kfull - 1; k++) if(om[k])
+            printf("note: %s omitted because of collinearity\n", c->f->vars[vv[k+1]].name);
         printf("Linear regression, one absorbed fixed effect   Observations    = %8ld\n", n);
         printf("Absorbed variable: %s                          Categories      = %8d\n", ab, G);
         printf("%s\n", clustered ? "(cluster-robust standard errors)"
@@ -288,7 +314,23 @@ int do_areg(Cmd *c)
         p2_table(c->f->vars[yi].name, names, b, V, K, (int)dfr, 1);
         printf("Note: coefficients identical to including %d group indicators; df = N - K - G.\n", G);
     }
-    p2_post(c, "areg", c->f->vars[yi].name, names, b, V, K, n, (int)dfr, used, Nfull);
+    {
+        /* post every regressor, the omitted ones with coefficient 0 */
+        char (*fn)[33] = calloc((size_t)Kfull, 33);
+        double *fb = calloc((size_t)Kfull, sizeof(double));
+        double *fV = calloc((size_t)Kfull*Kfull, sizeof(double));
+        for(int k = 0; k < Kfull - 1; k++) snprintf(fn[k], 33, "%s", c->f->vars[vv[k+1]].name);
+        snprintf(fn[Kfull-1], 33, "_cons");
+        for(int a2 = 0; a2 < K; a2++){
+            fb[col[a2]] = b[a2];
+            for(int b3 = 0; b3 < K; b3++)
+                fV[(size_t)col[a2]*Kfull + col[b3]] = V[(size_t)a2*K + b3];
+        }
+        p2_post(c, "areg", c->f->vars[yi].name, fn, fb, fV, Kfull, n, (int)dfr, used, Nfull);
+        for(int k = 0; k < Kfull; k++) c->ws->last_est->omitted[k] = om[k];
+        free(fn); free(fb); free(fV);
+    }
+    free(col); free(om);
     {
         Estimates *ee = c->ws->last_est;
         double r2 = tss > 0 ? 1.0 - ssr/tss : 0;

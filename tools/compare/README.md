@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 940 pins, a few seconds.
+2. `compare.do` in tea: about 980 pins, a few seconds.
 3. `compare.do` in Stata, batch mode.  Stata writes `compare.log` in the
    working folder.  (`stata-mp` or `stata` in place of `stata-se` as
    installed; from the Stata window, `do compare.do` with a log open does
@@ -54,9 +54,8 @@ From an empty working folder (the commands write a few files there):
 | h1-h8 | `merge` m:1, 1:m, 1:1, `keep()` `keepusing()` `assert()` `update` `replace`, the uniqueness checks; `reshape` wide and long, a string j, what it refuses |
 | i1-i4 | `var`: stored results, coefficients, lag lists, `dfk`, `small` |
 
-Blocks e to i (v1.6.68) have not been run in Stata yet.  They write three
-small files, `cmp_firms.dta`, `cmp_holes.dta` and `cmp_1935.dta`, in the
-working folder.
+Blocks e to i write three small files, `cmp_firms.dta`, `cmp_holes.dta`
+and `cmp_1935.dta`, in the working folder.
 
 Every block runs under `capture noisily`, so a command one program lacks
 costs that block's pins and nothing else.
@@ -72,14 +71,16 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 461 of the
-462 that `compare.do` prints, from two runs in StataNow 19.5 on
+`stata19.pins` holds the results confirmed in Stata so far: 939 of the
+979 that `compare.do` prints, from three runs in StataNow 19.5 on
 2026-12-09.  `make compare-test` runs `compare.do` in tea and checks each
 of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 
-The one pin not yet confirmed is `b4.fe_cluster_year.rc`, the return code
-of an `xtreg` whose cluster variable cuts across panels.
+The 40 pins not yet confirmed were added after the third run: block e8
+(`e(df_m)` of `xtreg, fe` under each variance estimator, `e(theta)`),
+block f9 (which of several collinear variables is omitted, in 21
+arrangements) and `g1.aw.*` (`tabulate` with aweights).
 
 After a new run, add the pins that agree (or that Stata settles) to
 `stata19.pins`.  Only the `PIN` lines of a log belong there: a Stata log
@@ -90,7 +91,6 @@ a few parts in 100,000 apart while agreeing on the likelihood.
 
 ## What is not covered yet
 
-Unbalanced panels, factor variables, `margins`, `tabulate`, `merge`,
-`reshape`, `xtivreg`, `xtabond`, `var`, and the state-space estimators
-(`ucm`, `sspace`, `dfactor`), which have the older Stata-only scripts
-`tools/stata_check_*.do`.
+`xtivreg`, `xtabond`, `irf`, `lpirf`, graphs, and the state-space
+estimators (`ucm`, `sspace`, `dfactor`), which have the older Stata-only
+scripts `tools/stata_check_*.do`.

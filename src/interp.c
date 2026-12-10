@@ -839,7 +839,7 @@ int run_line(Interp *ip,const char *raw){
                 while(*p==' ')p++;
                 if(strcmp(scope,"local") && strcmp(scope,"global")){
                     fprintf(stderr,"local %s: subinstr requires `local' or `global'\n",nm);
-                    free(ex);free(byv);free(sortk); RL_DONE(); return 198;
+                    free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
                 }
                 char from[512], to[512]; int ok=1;
                 for(int a2=0;a2<2 && ok;a2++){
@@ -860,7 +860,7 @@ int run_line(Interp *ip,const char *raw){
                 }
                 if(!ok || !from[0]){
                     fprintf(stderr,"local %s: subinstr needs quoted from/to strings (from must be non-empty)\n",nm);
-                    free(ex);free(byv);free(sortk); RL_DONE(); return 198;
+                    free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
                 }
                 while(*p==' ')p++;
                 int all = 0;
@@ -882,8 +882,39 @@ int run_line(Interp *ip,const char *raw){
                 free(out2);
                 free(ex);free(byv);free(sortk); RL_DONE(); return 0;
             }
-            fprintf(stderr,"local %s: extended macro function `%s' not supported (tea has: subinstr)\n",nm,fcn);
-            free(ex);free(byv);free(sortk); RL_DONE(); return 198;
+            if(!strcmp(fcn,"word")){
+                /* : word count STRING      the number of words
+                 * : word # of STRING       the #th word (empty past the end)
+                 * A word is a run of non-blanks, or a "quoted string". */
+                long want = -1;          /* -1: count */
+                if(!strncmp(p,"count",5) && (p[5]==' '||p[5]==0)){ p+=5; }
+                else {
+                    char *e2=NULL; want = strtol(p,&e2,10);
+                    if(e2==p || want<1){
+                        fprintf(stderr,"local %s: word needs `count' or a word number, as in  : word 2 of `list'\n",nm);
+                        free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198; }
+                    p=e2; while(*p==' ')p++;
+                    if(strncmp(p,"of",2) || (p[2]!=' ' && p[2]!=0)){
+                        fprintf(stderr,"local %s: word %ld must be followed by `of'\n",nm,want);
+                        free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198; }
+                    p+=2;
+                }
+                long nw=0; char found[2048]="";
+                while(*p){
+                    while(*p==' '||*p=='\t')p++;
+                    if(!*p) break;
+                    char w3[2048]; size_t wl=0;
+                    if(*p=='"'){ p++; while(*p && *p!='"'){ if(wl<sizeof w3-1) w3[wl++]=*p; p++; } if(*p=='"')p++; }
+                    else while(*p && *p!=' ' && *p!='\t'){ if(wl<sizeof w3-1) w3[wl++]=*p; p++; }
+                    w3[wl]=0; nw++;
+                    if(nw==want) snprintf(found,sizeof found,"%s",w3);
+                }
+                if(want<0) snprintf(found,sizeof found,"%ld",nw);
+                mac_set(&ip->locals,nm,found);
+                free(ex);free(byv);free(sortk); RL_DONE(); return 0;
+            }
+            fprintf(stderr,"local %s: extended macro function `%s' not supported (tea has: subinstr, word)\n",nm,fcn);
+            free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
         }
         int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
         char val[2048];
@@ -1062,7 +1093,58 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         char *brace=strchr(list,'{'); if(brace)*brace=0;
         char *xl=macro_expand(ip,list);
         char **items=NULL; int ni=0;
+        char *words=NULL;      /* a list to split into words: of local / global / newlist */
         if(!strcmp(kind,"of")){
+            char w0[32]=""; sscanf(xl,"%31s",w0);
+            const char *rest=xl+strlen(w0); while(*rest==' ')rest++;
+            if(!strcmp(w0,"local") || !strcmp(w0,"loc") || !strcmp(w0,"global") || !strcmp(w0,"glo")){
+                /* foreach x of local NAME: the words of the macro */
+                char mn[128]=""; sscanf(rest,"%127s",mn);
+                const char *mv = w0[0]=='l' ? mac_get(ip->locals,mn) : mac_get(ip->globals,mn);
+                words=strdup(mv?mv:"");
+            } else if(!strcmp(w0,"newlist")){
+                words=strdup(rest);
+            } else if(!strcmp(w0,"numlist")){
+                /* 1 2 5, 1/4, 10(5)30, 4/1 */
+                int bad=0; char *cp=strdup(rest), *sv3=NULL;
+                for(char *tk=strtok_r(cp," ,\t",&sv3); tk && !bad; tk=strtok_r(NULL," ,\t",&sv3)){
+                    double a=0,b=0,st=1; char tail=0;
+                    if(sscanf(tk,"%lf(%lf)%lf%c",&a,&st,&b,&tail)==3 && st!=0){ }
+                    else if(sscanf(tk,"%lf/%lf%c",&a,&b,&tail)==2){ st = b>=a ? 1 : -1; }
+                    else if(sscanf(tk,"%lf%c",&a,&tail)==1){ b=a; st=1; }
+                    else { bad=1; break; }
+                    for(double x=a; (st>0 ? x<=b+1e-9 : x>=b-1e-9) && ni<1000000; x+=st){
+                        char nb[40]; snprintf(nb,sizeof nb,"%.10g",x);
+                        items=realloc(items,(ni+1)*sizeof(char*)); items[ni++]=strdup(nb); }
+                }
+                free(cp);
+                if(bad){
+                    fprintf(stderr,"foreach: numlist %s: use numbers, a/b or a(step)b\n",rest);
+                    for(int k=0;k<ni;k++)free(items[k]); free(items); free(xl);
+                    g_tea_last_rc=ip->rc=121; return 121; }
+            } else if(strcmp(w0,"varlist") && strcmp(w0,"var")){
+                /* SILENT NO-OP GUARD: `of local', `of numlist' used to fall
+                 * into the varlist branch below, find no variables and run
+                 * the body zero times without a word */
+                fprintf(stderr,"foreach: `of %s' is not one of local, global, varlist, newlist, numlist\n",w0);
+                free(xl); g_tea_last_rc=ip->rc=198; return 198;
+            }
+        }
+        if(words){
+            for(const char *q=words; *q; ){
+                while(*q==' '||*q=='\t') q++;
+                if(!*q) break;
+                const char *b0, *e0;
+                if(*q=='"'){ b0=++q; while(*q && *q!='"') q++; e0=q; if(*q=='"') q++; }
+                else { b0=q; while(*q && *q!=' ' && *q!='\t') q++; e0=q; }
+                items=realloc(items,(ni+1)*sizeof(char*));
+                items[ni]=malloc((size_t)(e0-b0)+1);
+                memcpy(items[ni],b0,(size_t)(e0-b0)); items[ni][e0-b0]=0; ni++;
+            }
+            free(words);
+        } else if(!strcmp(kind,"of") && !strncmp(xl,"numlist",7)){
+            /* done above */
+        } else if(!strcmp(kind,"of")){
             char *sp=xl; char w[32]; sscanf(sp,"%31s",w); sp+=strlen(w); while(*sp==' ')sp++;
             int *vs=NULL,nv=varlist_expand(ip->ws->cur,sp,&vs);
             /* SILENT NO-OP GUARD: an unknown variable makes varlist_expand
@@ -1070,7 +1152,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
              * body ZERO times with no error — renames etc. silently don't
              * happen and the script fails much later with a misleading
              * message.  Fail loud, here, with the offending varlist. */
-            if(!strcmp(w,"varlist") && nv<0){
+            if(nv<0){
                 for(char *tz=sp+strlen(sp); tz>sp && tz[-1]==' '; ) *--tz=0;
                 fprintf(stderr,"foreach: varlist %s: variable not found\n",sp);
                 free(xl);
@@ -1079,9 +1161,20 @@ static int exec_one(Interp *ip,Lines *L,int *i){
             }
             for(int k=0;k<nv;k++){ items=realloc(items,(ni+1)*sizeof(char*)); items[ni++]=strdup(ip->ws->cur->vars[vs[k]].name); }
             free(vs);
-        } else { /* in: literal list */
-            char *sv=NULL; for(char *tk=strtok_r(xl," ",&sv);tk;tk=strtok_r(NULL," ",&sv)){
-                items=realloc(items,(ni+1)*sizeof(char*)); items[ni++]=strdup(tk); }
+        } else if(strcmp(kind,"in")){
+            fprintf(stderr,"foreach: expected `in' or `of' after the loop variable, not `%s'\n",kind);
+            free(xl); g_tea_last_rc=ip->rc=198; return 198;
+        } else { /* in: literal list; a "quoted string" is one element */
+            for(const char *q=xl; *q; ){
+                while(*q==' '||*q=='\t') q++;
+                if(!*q) break;
+                const char *b0, *e0;
+                if(*q=='"'){ b0=++q; while(*q && *q!='"') q++; e0=q; if(*q=='"') q++; }
+                else { b0=q; while(*q && *q!=' ' && *q!='\t') q++; e0=q; }
+                items=realloc(items,(ni+1)*sizeof(char*));
+                items[ni]=malloc((size_t)(e0-b0)+1);
+                memcpy(items[ni],b0,(size_t)(e0-b0)); items[ni][e0-b0]=0; ni++;
+            }
         }
         free(xl);
         int open=*i; int close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
