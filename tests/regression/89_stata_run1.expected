@@ -1,0 +1,25 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(3 values changed)
+(200 values changed)
+(5 values changed)
+  7
+(200 values changed)
+N_1 = 100 (late == 0)   N_2 = 100   t =  -2.5811
+Satterthwaite df = 154.2599   Welch df = 155.3762
+fe: _cons =  -58.74394  se =  12.45369
+fe robust: se(value) = 0.01519449
+re: b(value) = 0.10978115  sigma_u =  84.20095
+hausman fe re: chi2 =  2.33037  p = 0.3119
+hausman: no stored estimates named nosuch (estimates store nosuch after the fit)
+hausman with an unknown name: rc=111
+(200 values changed)
+small / default se = 1.00758544   sqrt(N/(N-K)) = 1.00758544
+(200 values changed)
+probit: b(value) =  0.001487670  se =  0.000195177
+logit robust: se(value) =  0.000361046
+(airline: 144 obs loaded — Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima))
+(144 values changed)
+(144 values changed)
+dfuller: Zt = -1.65018  p = 0.456948
+arima(0,1,1): theta =  0.2721501 =  0.2721501  sigma = 0.1032469  cons = 0.00972606

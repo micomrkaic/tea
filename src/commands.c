@@ -4933,7 +4933,10 @@ static int do_ttest(Cmd *c){
     Sel sel={ifn,c->in_lo,c->in_hi};
     char byv[33]="";
     int has_by = opt_value(c->options,"by",byv,sizeof byv);
-    int unequal = opt_present(c->options,"unequal") || opt_present(c->options,"welch");
+    /* unequal: Satterthwaite's degrees of freedom.  welch: Welch's, which
+     * is a different formula (it was an alias of unequal before v1.6.66). */
+    int welch = opt_present(c->options,"welch");
+    int unequal = opt_present(c->options,"unequal") || welch;
     int rc = 0;
 
     if(has_by){
@@ -4957,6 +4960,15 @@ static int do_ttest(Cmd *c){
                 node_free(ifn); return 420; }
             if(g==0){ n1++; s1+=x; ss1+=x*x; } else { n2++; s2+=x; ss2+=x*x; }
         }
+        /* Group 1 is the smaller value of the by() variable, group 2 the
+         * larger, whichever comes first in the data.  diff = mean(1) -
+         * mean(2), so the order sets the sign of t.  (The first value met
+         * was group 1 before v1.6.66.) */
+        if(ng==2 && (bv->type==VT_NUM ? g1v>g2v : strcmp(g1s,g2s)>0)){
+            long tn=n1; n1=n2; n2=tn;
+            double td=s1; s1=s2; s2=td;  td=ss1; ss1=ss2; ss2=td;  td=g1v; g1v=g2v; g2v=td;
+            char ts[65]; snprintf(ts,65,"%s",g1s); snprintf(g1s,65,"%s",g2s); snprintf(g2s,65,"%s",ts);
+        }
         if(n1<2||n2<2){ tea_err("ttest: insufficient observations\n"); node_free(ifn); return 2000; }
         double m1=s1/n1, m2=s2/n2;
         double v1=(ss1-s1*s1/n1)/(n1-1), v2=(ss2-s2*s2/n2)/(n2-1);
@@ -4979,7 +4991,8 @@ static int do_ttest(Cmd *c){
         if(unequal){
             sed=sqrt(v1/n1+v2/n2);
             double a=v1/n1,b=v2/n2;
-            df=(a+b)*(a+b)/(a*a/(n1-1)+b*b/(n2-1));   /* Welch-Satterthwaite */
+            if(welch) df=-2.0+(a+b)*(a+b)/(a*a/(n1+1)+b*b/(n2+1));
+            else      df=(a+b)*(a+b)/(a*a/(n1-1)+b*b/(n2-1));   /* Satterthwaite */
         } else {
             double sp2=((n1-1)*v1+(n2-1)*v2)/(N-2);
             sed=sqrt(sp2*(1.0/n1+1.0/n2));
@@ -6277,7 +6290,7 @@ Disp TABLE[]={
         "probit y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   probit regression (no weights yet)\n"
         "      e.g.  probit voted income education, vce(robust)"},
     {"ivregress",do_ivregress,1,
-        "ivregress 2sls y [exog] (endog = instruments) [exog] [if] [in] [, vce(robust|cluster v)]\n"
+        "ivregress 2sls y [exog] (endog = instruments) [exog] [if] [in] [, vce(robust|cluster v) small]\n"
         "      Two-stage least squares with first-stage F diagnostic.\n"
         "      e.g.  ivregress 2sls wage educ (exper = age momeduc daddyEduc)"},
     {"poisson",do_poisson,1,

@@ -209,22 +209,49 @@ static double mackinnon_cv(int variant, int level, long T){
     double Ti = 1.0/(double)T;
     return q[0] + q[1]*Ti + q[2]*Ti*Ti + q[3]*Ti*Ti*Ti;
 }
-/* p-value: linear interpolation in probit space through the three
- * finite-T quantiles (approximation; DESIGN_TSINFER.md). */
+/* Approximate p-value of a Dickey-Fuller tau statistic: MacKinnon's (1994)
+ * response surfaces for one series.  The p-value is the standard normal
+ * distribution function of a polynomial in tau, with one set of
+ * coefficients for the left of the distribution (tau <= tau*) and one
+ * for the right:
+ *     tau <= tau*:  Phi(b0 + b1 tau + b2 tau^2)
+ *     tau >  tau*:  Phi(c0 + c1 tau + c2 tau^2 + c3 tau^3)
+ * Outside [tau_min, tau_max] the answer is 0 or 1.
+ * variant: 0 no constant, 1 constant, 2 constant and trend.  T is not
+ * used: the surfaces are asymptotic.
+ *
+ * Checked against Stata on the first comparison run for the constant
+ * case, right-hand surface (dfuller on log airline passengers: p =
+ * 0.45694779 here, 0.45694781 there).  The other five surfaces are from
+ * the same published table; tools/compare pins them for the next run.
+ * (Before v1.6.66 the p-value was interpolated between the 1, 5 and 10
+ * percent critical values, which is good near them and poor elsewhere:
+ * 0.431 in the case above.) */
 static double mackinnon_p(int variant, long T, double tau){
-    double q1  = mackinnon_cv(variant,0,T);   /* p=.01 */
-    double q5  = mackinnon_cv(variant,1,T);   /* p=.05 */
-    double q10 = mackinnon_cv(variant,2,T);   /* p=.10 */
-    double z1  = gsl_cdf_ugaussian_Pinv(0.01);
-    double z5  = gsl_cdf_ugaussian_Pinv(0.05);
-    double z10 = gsl_cdf_ugaussian_Pinv(0.10);
+    (void)T;
+    static const double tau_star[3] = { -1.04, -1.61, -2.89 };
+    static const double tau_min[3]  = { -19.04, -18.83, -16.18 };
+    static const double tau_max[3]  = { INFINITY, 2.74, 0.70 };
+    static const double smallp[3][3] = {
+        { 0.6344, 1.2378, 3.2496e-2 },
+        { 2.1659, 1.4412, 3.8269e-2 },
+        { 3.2512, 1.6047, 4.9588e-2 } };
+    static const double largep[3][4] = {
+        { 0.4797, 9.3557e-1, -0.6999e-1,  3.3066e-2 },
+        { 1.7339, 9.3202e-1, -1.2745e-1, -1.0368e-2 },
+        { 2.5261, 6.1654e-1, -3.7956e-1, -6.0285e-2 } };
+    if(variant < 0 || variant > 2) return SV_MISS;
+    if(tau > tau_max[variant]) return 1.0;
+    if(tau < tau_min[variant]) return 0.0;
     double z;
-    if(tau <= q5)  z = z5  + (tau - q5) * (z5 - z1 ) / (q5 - q1 );
-    else           z = z5  + (tau - q5) * (z10 - z5) / (q10 - q5);
-    double p = gsl_cdf_ugaussian_P(z);
-    if(p < 0.0) p = 0.0;
-    if(p > 1.0) p = 1.0;
-    return p;
+    if(tau <= tau_star[variant]){
+        const double *b = smallp[variant];
+        z = b[0] + b[1]*tau + b[2]*tau*tau;
+    } else {
+        const double *c = largep[variant];
+        z = c[0] + c[1]*tau + c[2]*tau*tau + c[3]*tau*tau*tau;
+    }
+    return gsl_cdf_ugaussian_P(z);
 }
 
 /* shared DF-style regression builder.  aug = number of lagged
@@ -345,7 +372,7 @@ int do_dfuller(Cmd *c){
                mackinnon_cv(variant,1,T),
                mackinnon_cv(variant,2,T));
         printf("------------------------------------------------------------------------------\n");
-        printf("Approximate p-value for Z(t) = %6.4f  (interpolated between the MacKinnon critical values)\n", mackinnon_p(variant,T,tau));
+        printf("Approximate p-value for Z(t) = %6.4f  (MacKinnon approximation)\n", mackinnon_p(variant,T,tau));
     }
     tsop_drop_temps(c->f,ntp);
     return 0;
@@ -399,7 +426,7 @@ int do_pperron(Cmd *c){
     printf(" Z(t)          %9.3f       %9.3f      %9.3f      %9.3f\n",
            Zt, mackinnon_cv(variant,0,T), mackinnon_cv(variant,1,T), mackinnon_cv(variant,2,T));
     printf("------------------------------------------------------------------------------\n");
-    printf("Approximate p-value for Z(t) = %6.4f  (interpolated between the MacKinnon critical values)\n", mackinnon_p(variant,T,Zt));
+    printf("Approximate p-value for Z(t) = %6.4f  (MacKinnon approximation)\n", mackinnon_p(variant,T,Zt));
     tsop_drop_temps(c->f,ntp);
     return 0;
 }

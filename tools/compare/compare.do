@@ -18,6 +18,9 @@
 * <block>.rc is the block's return code.
 capture set more off
 capture set linesize 200
+* tea keeps every number as a double.  Stata's generate makes floats unless
+* told otherwise, and a float differs from the double in the eighth digit.
+capture set type double
 
 * ======================= A. data management ============================
 * A1. missing values in comparisons, _n and _N
@@ -228,6 +231,10 @@ capture noisily quietly ttest x, by(grp2) unequal
 foreach s in t df_t p se {
     display "PIN a9.tt2u.`s' " %21.15g r(`s')
 }
+capture noisily quietly ttest x, by(grp2) welch
+foreach s in t df_t p {
+    display "PIN a9.tt2w.`s' " %21.15g r(`s')
+}
 
 * A10. export and import
 capture noisily export delimited using compare_tmp.csv, replace
@@ -319,6 +326,20 @@ foreach v in value t _cons {
     capture noisily display "PIN b2.iv_cluster.se.`v' " %21.15g _se[`v']
 }
 
+capture noisily quietly ivregress 2sls invest t (value = capital), small
+display "PIN b2.iv_small.rmse " %21.15g e(rmse)
+foreach v in value t _cons {
+    capture noisily display "PIN b2.iv_small.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly ivregress 2sls invest t (value = capital), small vce(robust)
+foreach v in value t _cons {
+    capture noisily display "PIN b2.iv_small_robust.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly ivregress 2sls invest t (value = capital), small vce(cluster firm)
+foreach v in value t _cons {
+    capture noisily display "PIN b2.iv_small_cluster.se.`v' " %21.15g _se[`v']
+}
+
 * B3. areg
 capture noisily quietly areg invest value capital, absorb(firm)
 display "PIN b3.areg.rc " _rc
@@ -347,17 +368,31 @@ foreach v in value capital _cons {
     capture noisily display "PIN b4.fe.b.`v' " %21.15g _b[`v']
     capture noisily display "PIN b4.fe.se.`v' " %21.15g _se[`v']
 }
+foreach s in sigma_u sigma_e rho r2_w r2_b r2_o {
+    display "PIN b4.fe.`s' " %21.15g e(`s')
+}
 capture noisily estimates store fe
 capture noisily quietly xtreg invest value capital, fe vce(robust)
-foreach v in value capital {
+foreach v in value capital _cons {
     capture noisily display "PIN b4.fe_robust.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly xtreg invest value capital, fe vce(cluster year)
+foreach v in value capital _cons {
+    capture noisily display "PIN b4.fe_cluster_year.se.`v' " %21.15g _se[`v']
 }
 capture noisily quietly xtreg invest value capital, re
 foreach v in value capital _cons {
     capture noisily display "PIN b4.re.b.`v' " %21.15g _b[`v']
     capture noisily display "PIN b4.re.se.`v' " %21.15g _se[`v']
 }
+foreach s in sigma_u sigma_e rho r2_w r2_b r2_o {
+    display "PIN b4.re.`s' " %21.15g e(`s')
+}
 capture noisily estimates store re
+capture noisily quietly xtreg invest value capital, re vce(robust)
+foreach v in value capital _cons {
+    capture noisily display "PIN b4.re_robust.se.`v' " %21.15g _se[`v']
+}
 capture noisily quietly xtreg invest value capital, be
 foreach v in value capital _cons {
     capture noisily display "PIN b4.be.b.`v' " %21.15g _b[`v']
@@ -384,11 +419,24 @@ capture noisily quietly logit anyvis chronic age school, vce(robust)
 foreach v in chronic age school _cons {
     capture noisily display "PIN c1.logit_robust.se.`v' " %21.15g _se[`v']
 }
+gen cl = mod(_n, 40)
+capture noisily quietly logit anyvis chronic age school, vce(cluster cl)
+foreach v in chronic age school _cons {
+    capture noisily display "PIN c1.logit_cluster.se.`v' " %21.15g _se[`v']
+}
 capture noisily quietly probit anyvis chronic age school
 display "PIN c2.probit.ll " %21.15g e(ll)
 foreach v in chronic age school _cons {
     capture noisily display "PIN c2.probit.b.`v' " %21.15g _b[`v']
     capture noisily display "PIN c2.probit.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly probit anyvis chronic age school, vce(robust)
+foreach v in chronic age school _cons {
+    capture noisily display "PIN c2.probit_robust.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly probit anyvis chronic age school, vce(cluster cl)
+foreach v in chronic age school _cons {
+    capture noisily display "PIN c2.probit_cluster.se.`v' " %21.15g _se[`v']
 }
 capture noisily quietly poisson visits chronic age school
 display "PIN c3.poisson.ll " %21.15g e(ll)
@@ -399,6 +447,10 @@ foreach v in chronic age school _cons {
 capture noisily quietly poisson visits chronic age school, vce(robust)
 foreach v in chronic age school _cons {
     capture noisily display "PIN c3.poisson_robust.se.`v' " %21.15g _se[`v']
+}
+capture noisily quietly poisson visits chronic age school, vce(cluster cl)
+foreach v in chronic age school _cons {
+    capture noisily display "PIN c3.poisson_cluster.se.`v' " %21.15g _se[`v']
 }
 
 * ======================= D. time series ================================
@@ -418,13 +470,53 @@ display "PIN d2.dfuller.p " %21.15g r(p)
 display "PIN d2.dfuller.N " %21.15g r(N)
 capture noisily quietly dfuller lp, lags(2) trend
 display "PIN d2.dfuller_trend.Zt " %21.15g r(Zt)
+display "PIN d2.dfuller_trend.p " %21.15g r(p)
+capture noisily quietly dfuller lp, lags(2) noconstant
+display "PIN d2.dfuller_nocons.Zt " %21.15g r(Zt)
+display "PIN d2.dfuller_nocons.p " %21.15g r(p)
+* the same three on the differenced series, where the statistic sits in
+* the left tail
+gen dlp0 = D.lp
+capture noisily quietly dfuller dlp0, lags(12)
+display "PIN d2.dfuller_diff.Zt " %21.15g r(Zt)
+display "PIN d2.dfuller_diff.p " %21.15g r(p)
+capture noisily quietly dfuller dlp0, lags(12) trend
+display "PIN d2.dfuller_diff_trend.p " %21.15g r(p)
+capture noisily quietly dfuller dlp0, lags(12) noconstant
+display "PIN d2.dfuller_diff_nocons.p " %21.15g r(p)
 capture noisily quietly pperron lp
 display "PIN d3.pperron.Zt " %21.15g r(Zt)
 display "PIN d3.pperron.Zrho " %21.15g r(Zrho)
-capture noisily quietly arima lp, arima(1,1,1)
-display "PIN d4.arima.rc " _rc
-display "PIN d4.arima.ll " %21.15g e(ll)
-display "PIN d4.arima.N " %21.15g e(N)
+display "PIN d3.pperron.p " %21.15g r(p)
+capture noisily quietly pperron lp, trend
+display "PIN d3.pperron_trend.Zt " %21.15g r(Zt)
+display "PIN d3.pperron_trend.p " %21.15g r(p)
+* arima.  (An ARIMA(1,1,1) on this series was here in the first run.  Its
+* likelihood has two maxima, an interior one and a higher one at the
+* edge where the MA root is one; the two programs stopped at different
+* ones, which says nothing about either.  These two models have one.)
+capture noisily quietly arima lp, arima(0,1,1)
+display "PIN d4.ima.rc " _rc
+display "PIN d4.ima.ll " %21.15g e(ll)
+display "PIN d4.ima.N " %21.15g e(N)
+display "PIN d4.ima.sigma " %21.15g e(sigma)
+capture noisily display "PIN d4.ima.b.ma " %21.15g _b[ARMA:L.ma]
+capture noisily display "PIN d4.ima.se.ma " %21.15g _se[ARMA:L.ma]
+capture noisily display "PIN d4.ima.b.cons " %21.15g _b[lp:_cons]
+capture noisily quietly arima lp, arima(0,1,1) sarima(0,1,1,12)
+display "PIN d4.airline.rc " _rc
+display "PIN d4.airline.ll " %21.15g e(ll)
+display "PIN d4.airline.N " %21.15g e(N)
+display "PIN d4.airline.sigma " %21.15g e(sigma)
+capture noisily display "PIN d4.airline.b.ma " %21.15g _b[ARMA:L.ma]
+capture noisily display "PIN d4.airline.se.ma " %21.15g _se[ARMA:L.ma]
+capture noisily display "PIN d4.airline.b.sma " %21.15g _b[ARMA12:L.ma]
+capture noisily display "PIN d4.airline.se.sma " %21.15g _se[ARMA12:L.ma]
+capture noisily quietly arima lp, arima(2,1,0)
+display "PIN d4.ari.ll " %21.15g e(ll)
+capture noisily display "PIN d4.ari.b.ar1 " %21.15g _b[ARMA:L.ar]
+capture noisily display "PIN d4.ari.b.ar2 " %21.15g _b[ARMA:L2.ar]
+capture noisily display "PIN d4.ari.se.ar2 " %21.15g _se[ARMA:L2.ar]
 capture noisily quietly regress lp L.lp t
 foreach v in t _cons {
     capture noisily display "PIN d5.lag.b.`v' " %21.15g _b[`v']

@@ -995,8 +995,15 @@ finite-sample bias. `tea` flags this in the output with a caret.
 ## Variance estimators
 
     ivregress 2sls y (x = z)                              // classical
-    ivregress 2sls y (x = z), vce(robust)                 // HC1
-    ivregress 2sls y (x = z), vce(cluster country)        // CR1
+    ivregress 2sls y (x = z), vce(robust)                 // robust
+    ivregress 2sls y (x = z), vce(cluster country)        // clustered
+    ivregress 2sls y (x = z), small                       // finite-sample forms
+
+By default no finite-sample correction is applied: the residual variance
+is RSS/$N$, the robust and clustered sandwiches carry no factor, and the
+table reports $z$. With `small` the variance is RSS/$(N-K)$, the robust
+form is scaled by $N/(N-K)$, the clustered form by
+$G/(G-1)\cdot(N-1)/(N-K)$, and the table reports $t$.
 
 The sandwich form is $V = A \cdot B \cdot A$ where
 $A = (\hat X'\hat X)^{-1}$ (using fitted endogenous columns) and $B$

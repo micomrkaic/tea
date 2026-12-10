@@ -209,8 +209,16 @@ static void probit_per_obs(double y, double eta,
     else                     m0 = eta;
     /* score = y·m1 - (1-y)·m0  (= dℓ/dη) */
     *score = y * m1 - (1.0 - y) * m0;
-    /* Fisher info: w = m1·m0 (= φ²/(Φ(1-Φ))). */
-    *weight = m1 * m0;
+    /* Observed information, minus the second derivative of the log
+     * likelihood in eta:
+     *     y = 1:  m1 (m1 + eta)        y = 0:  m0 (m0 - eta)
+     * Both are positive, so Newton's method stays well defined, and the
+     * variance matrix built from them is the inverse observed
+     * information.  Before v1.6.66 the expected information m1*m0 was
+     * used.  For logit and poisson the two coincide; for probit they do
+     * not, and the standard errors came out up to 4 percent away from
+     * those of the observed-information form. */
+    *weight = y * m1 * (m1 + eta) + (1.0 - y) * m0 * (m0 - eta);
     if(*weight < 0) *weight = 0;            /* numerical safety */
     if(*weight > 1e8) *weight = 1e8;        /* clip extreme tails */
 }
@@ -418,11 +426,20 @@ int mle_newton(const double *X, const double *y, long N, int K,
         }
         memcpy(fit->beta, beta_try, K*sizeof(double));
 
-        /* Convergence check */
+        /* Convergence: the log likelihood has stopped moving AND so have
+         * the coefficients.  The likelihood is flat at its maximum, so a
+         * test on it alone stops while the coefficients are still off in
+         * the fourth or fifth digit (which is what the first comparison
+         * with Stata showed for probit). */
         double rel = fabs(ll_new - ll) / (fabs(ll) + 1.0);
+        double dmax = 0;
+        for(int j=0;j<K;j++){
+            double dj = fabs(step * delta[j]) / (fabs(fit->beta[j]) + 1e-8);
+            if(dj > dmax) dmax = dj;
+        }
         ll = ll_new;
         fit->loglik = ll;
-        if(rel < tol){
+        if(rel < tol && dmax < 1e-9){
             converged = true;
             iter++;
             break;

@@ -1774,6 +1774,8 @@ int do_xtreg(Cmd *c)
      * OLS on G observations.  We add a constant in this auxiliary
      * regression. */
     double r2_b = 0;
+    double ss_between = -1;        /* residual sum of squares of that fit */
+    int rank_between = 0;          /* and its rank, constant included */
     {
         double *yg = malloc(G * sizeof(double));
         double *Xg = malloc((size_t)G * (D.K+1) * sizeof(double));   /* +1 for constant */
@@ -1795,6 +1797,10 @@ int do_xtreg(Cmd *c)
                     double d = grps[g].ybar - ybar_g; tssg += d*d;
                 }
                 r2_b = tssg>0 ? 1 - ssg/tssg : 0;
+                /* a between fit that is exact leaves rounding noise in
+                 * its residuals; call that zero, so that sigma_u prints
+                 * the same on every backend */
+                ss_between = (ssg <= 1e-20 * tssg) ? 0.0 : ssg; rank_between = rkg;
             }
             free(bg); free(eg); free(og);
         }
@@ -1981,7 +1987,26 @@ int do_xtreg(Cmd *c)
     if(mode_re){
         int K_re = D.K + 1;
 
-        /* θ per panel from the FE-derived σ_u, σ_e. */
+        /* Swamy-Arora variance of the panel effect:
+         *     sigma_u^2 = max(0, s_b^2 - sigma_e^2 / T),
+         * s_b^2 the residual variance of the between regression (panel
+         * means on panel means, G - K degrees of freedom) and T the
+         * harmonic mean of the panel lengths.  sigma_e^2 is the within
+         * estimate.  Before v1.6.66 the variance of the fitted fixed
+         * effects stood in for s_b^2, which is a different estimator and
+         * put the coefficients off in the fifth digit. */
+        if(ss_between >= 0 && G > rank_between){
+            double sb2 = ss_between / (double)(G - rank_between);
+            double hsum = 0;
+            for(long g=0; g<G; g++) hsum += 1.0 / (double)grps[g].count;
+            double Th = (double)G / hsum;
+            double su2 = sb2 - sigma_e2 / Th;
+            sigma_u = su2 > 0 ? sqrt(su2) : 0;
+            rho = (sigma_u*sigma_u + sigma_e*sigma_e > 0)
+                  ? sigma_u*sigma_u / (sigma_u*sigma_u + sigma_e*sigma_e) : 0;
+        }
+
+        /* theta per panel from sigma_u and sigma_e */
         double *theta = malloc(G * sizeof(double));
         theta_min = 1; theta_max = 0; double theta_sum = 0;
         for(long g=0; g<G; g++){
@@ -2144,6 +2169,49 @@ int do_xtreg(Cmd *c)
         has_cons_out = 1;
 
         free(theta); free(resid_re); free(y_re); free(X_re);
+    }
+
+    /* ===== Fixed effects: the constant =====
+     * The within fit has no intercept, since every panel has its own.
+     * The constant reported with it is the average of those intercepts:
+     *     _cons = ybar - xbar' b       (grand means)
+     * It is the intercept of the same regression written with the grand
+     * means put back:  (y_it - ybar_i + ybar)  on  (x_it - xbar_i + xbar)
+     * and a constant.  The slopes, the residuals and sigma_e are those
+     * of the within fit; the variance matrix is computed on that design,
+     * so it has a row for _cons and its sandwich forms count the constant
+     * among the K coefficients.  (tea reported no constant for fe before
+     * v1.6.66, and its clustered standard errors used K without it.) */
+    if(!mode_re){
+        int Kc = D.K + 1;
+        double *xbar = calloc((size_t)D.K, sizeof(double)); double ybar_all = 0;
+        for(long i=0; i<D.N; i++) ybar_all += D.y[i];
+        ybar_all /= (double)D.N;
+        for(int j=0; j<D.K; j++){
+            double sx = 0; for(long i=0; i<D.N; i++) sx += D.X[(size_t)j*D.N + i];
+            xbar[j] = sx / (double)D.N;
+        }
+        double *Xa = malloc((size_t)D.N * Kc * sizeof(double));
+        for(int j=0; j<D.K; j++)
+            for(long i=0; i<D.N; i++) Xa[(size_t)j*D.N + i] = Xw[(size_t)j*D.N + i] + xbar[j];
+        for(long i=0; i<D.N; i++) Xa[(size_t)D.K*D.N + i] = 1.0;
+        int *om_c = calloc((size_t)Kc, sizeof(int));
+        memcpy(om_c, omitted, (size_t)D.K * sizeof(int));
+        double *b_c = calloc((size_t)Kc, sizeof(double));
+        double cons = ybar_all;
+        for(int j=0; j<D.K; j++){ b_c[j] = b[j]; if(!omitted[j]) cons -= xbar[j]*b[j]; }
+        b_c[D.K] = cons;
+        double *V_c;
+        if(se_kind == SE_CLUSTER && cid) V_c = cluster_V(Xa, D.N, Kc, om_c, resid, cid, n_cluster_groups);
+        else if(se_kind == SE_ROBUST)    V_c = robust_V(Xa, D.N, Kc, om_c, resid);
+        else { V_c = compute_XtXinv(Xa, D.N, Kc, om_c);
+               for(long k=0; k<(long)Kc*Kc; k++) V_c[k] *= sigma_e2; }
+        char (*xn_c)[33] = malloc((size_t)Kc * sizeof *xn_c);
+        memcpy(xn_c, D.xnames, (size_t)D.K * sizeof *xn_c);
+        snprintf(xn_c[D.K], 33, "_cons");
+        free(b); free(V); free(omitted); free(xnames_out); free(Xa); free(xbar);
+        b_out = b_c; V_out = V_c; omitted_out = om_c; xnames_out = xn_c;
+        K_out = Kc; has_cons_out = 1;
     }
 
     /* Populate Estimates and print. */
@@ -2325,6 +2393,32 @@ int do_hausman(Cmd *c)
 {
     Estimates *fe = c->ws->fe_est;
     Estimates *re = c->ws->re_est;
+    /* hausman NAME1 NAME2: the two models are the ones stored under those
+     * names with `estimates store`, the consistent one first.  Without
+     * names, the last fe and the last re fit are used.  (The names were
+     * read and ignored before v1.6.66, so a robust fe fit run after
+     * `estimates store fe` took the stored model's place.) */
+    {
+        char n1[64] = "", n2[64] = "", extra[8] = "";
+        int nn = sscanf(c->varlist, "%63s %63s %7s", n1, n2, extra);
+        if(nn == 1 || nn >= 3){
+            fprintf(stderr,"hausman: give two stored models (hausman fe re) or none\n");
+            return 198;
+        }
+        if(nn == 2){
+            Estimates *a = NULL, *b = NULL;
+            for(StoredEst *st = c->ws->stored_est; st; st = st->next){
+                if(!strcmp(st->name, n1)) a = st->est;
+                if(!strcmp(st->name, n2)) b = st->est;
+            }
+            if(!a || !b){
+                fprintf(stderr,"hausman: no stored estimates named %s (estimates store %s after the fit)\n",
+                        !a ? n1 : n2, !a ? n1 : n2);
+                return 111;
+            }
+            fe = a; re = b;
+        }
+    }
     if(!fe || !re){
         fprintf(stderr,"hausman: need both xtreg ,fe and xtreg ,re results\n");
         if(!fe) fprintf(stderr,"        (fe estimates not found — run `xtreg y x, fe` first)\n");
@@ -2590,9 +2684,10 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
                 }
                 B[(size_t)i*D.K + j] = s;
             }
-            /* HC1: scale by N/(N-K) */
+            /* Maximum-likelihood sandwich: scale by N/(N-1).  (The
+             * linear-regression factor N/(N-K) was used before v1.6.66.) */
             long Nl = D.N;
-            double hc1 = (double)Nl / (double)(Nl - Kr);
+            double hc1 = (double)Nl / (double)(Nl - 1);
             for(long k=0; k<(long)D.K*D.K; k++) B[k] *= hc1;
         } else {
             /* cluster: build cluster ids */
@@ -2640,10 +2735,10 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
                 B[(size_t)i*D.K + j] = s;
             }
             free(u);
-            /* CR1 finite-sample adjustment: (G/(G-1)) · ((N-1)/(N-K)) */
-            long Nl = D.N;
-            double adj = (double)n_cluster_groups/(n_cluster_groups-1) *
-                         (double)(Nl-1)/(Nl - Kr);
+            /* Maximum-likelihood clustered sandwich: scale by G/(G-1).
+             * (The linear-regression factor with (N-1)/(N-K) was used
+             * before v1.6.66.) */
+            double adj = (double)n_cluster_groups/(n_cluster_groups-1);
             for(long k=0; k<(long)D.K*D.K; k++) B[k] *= adj;
         }
         /* V = A B A,  A = fit.V_classical */
@@ -3369,8 +3464,17 @@ int do_ivregress(Cmd *c)
         resid[i] = D.y[i] - xb;
         rss += resid[i] * resid[i];
     }
+    /* Finite-sample corrections.  By default there are none: the residual
+     * variance is RSS/N, the robust and clustered sandwiches carry no
+     * factor, and the table reports z.  With the option `small` the
+     * variance is RSS/(N-K), the robust form is scaled by N/(N-K), the
+     * clustered form by G/(G-1) * (N-1)/(N-K), and the table reports t.
+     * (Before v1.6.66 tea always applied the small-sample factors while
+     * reporting z; the first comparison with Stata showed its default is
+     * the uncorrected form.) */
+    bool small = opt_present(c->options, "small");
     long df_r = N - K;
-    double sigma2 = df_r > 0 ? rss / df_r : 0;
+    double sigma2 = small ? (df_r > 0 ? rss / df_r : 0) : rss / (double)N;
 
     /* SE: classical, robust, or cluster.  All use X̂ (fitted) in the
      * outer (X̂'X̂)^{-1} part, and residuals from original X in the
@@ -3409,7 +3513,7 @@ int do_ivregress(Cmd *c)
                     s += D.X[(size_t)i*N + n] * resid[n] * resid[n] * D.X[(size_t)jj*N + n];
                 B[(size_t)i*K + jj] = s;
             }
-            double hc1 = (double)N / (double)(N - K);
+            double hc1 = small ? (double)N / (double)(N - K) : 1.0;
             for(long k = 0; k < (long)K*K; k++) B[k] *= hc1;
         } else {
             /* cluster */
@@ -3465,8 +3569,9 @@ int do_ivregress(Cmd *c)
                 B[(size_t)i*K + jj] = s;
             }
             free(u);
-            double adj = (double)n_cluster_groups / (n_cluster_groups - 1)
-                       * (double)(N - 1) / (N - K);
+            double adj = small ? (double)n_cluster_groups / (n_cluster_groups - 1)
+                                 * (double)(N - 1) / (N - K)
+                               : 1.0;
             for(long k = 0; k < (long)K*K; k++) B[k] *= adj;
             free(cid);
         }
@@ -3495,7 +3600,7 @@ int do_ivregress(Cmd *c)
     double tss = 0;
     for(long i = 0; i < N; i++){ double d = D.y[i] - ybar; tss += d * d; }
     double r2 = (tss > 0) ? 1.0 - rss / tss : 0;
-    double rmse = (df_r > 0) ? sqrt(rss / df_r) : 0;
+    double rmse = sqrt(sigma2);
 
     /* Populate Estimates. */
     Estimates *e = est_new();
@@ -3535,15 +3640,19 @@ int do_ivregress(Cmd *c)
         const char *selab = se_kind==SE_ROBUST?"Robust SE":
                             se_kind==SE_CLUSTER?"Cluster SE":"Std. error";
         printf("------------------------------------------------------------------------------\n");
-        printf("%12s |   Estimate  %-10s      z p-value   lower 95%%   upper 95%%\n",
-               e->depvar, selab);
+        printf("%12s |   Estimate  %-10s      %c p-value   lower 95%%   upper 95%%\n",
+               e->depvar, selab, small ? 't' : 'z');
         printf("-------------+----------------------------------------------------------------\n");
-        double zcrit = tea_invnormal(0.975);
+        extern double tea_ttail(double, double);
+        double zcrit = (small && df_r > 0) ? tea_invt(0.975, (double)df_r)
+                                           : tea_invnormal(0.975);
         for(int k = 0; k < K; k++){
             double v = V[(size_t)k*K + k];
             double se = v > 0 ? sqrt(v) : 0;
             double z = se > 0 ? b[k]/se : 0;
-            double pv = se > 0 ? 2.0*(1.0 - tea_normal_cdf(fabs(z))) : 1.0;
+            double pv = se <= 0 ? 1.0
+                      : (small && df_r > 0) ? 2.0*tea_ttail((double)df_r, fabs(z))
+                                            : 2.0*(1.0 - tea_normal_cdf(fabs(z)));
             double lo = b[k] - zcrit*se;
             double hi = b[k] + zcrit*se;
             printf("%12s | %10s  %10s %7.2f %5.3f   %10s  %10s\n", D.xnames[k], gfit(b[k],9), gfit(se,9), z, pv, gfit(lo,9), gfit(hi,9));

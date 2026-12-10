@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 390 pins, a second or two.
+2. `compare.do` in tea: about 460 pins, a few seconds.
 3. `compare.do` in Stata, batch mode.  Stata writes `compare.log` in the
    working folder.  (`stata-mp` or `stata` in place of `stata-se` as
    installed; from the Stata window, `do compare.do` with a log open does
@@ -61,8 +61,22 @@ A pin that differs is one of three things, and only the log can say which:
   quantity (a degrees-of-freedom correction, a percentile rule);
 - a result tea does not store, which shows as `.` on tea's side.
 
-Known before the first run: tea's `xtreg, fe` reports no `_cons`, so
-`b4.fe.b._cons` and `b4.fe.se._cons` are `.` in tea's log.
+## What has been confirmed
+
+`stata19.pins` holds the results confirmed in Stata so far (385, from the
+run of 2026-12-09 in StataNow 19.5).  `make compare-test` runs
+`compare.do` in tea and checks each of them; it is part of `make gate`
+and of CI, so tea cannot drift from a confirmed result unnoticed.
+
+Pins that `compare.do` prints and `stata19.pins` does not list have not
+been through Stata yet.  After a new run, add the ones that agree (or
+that Stata settles) to `stata19.pins`.  Only the `PIN` lines of a log
+belong there: a Stata log opens with the license holder and serial
+number, which should not go into the repository.
+
+Expected on the next run: the standard-error pins of block d4 (`arima`)
+may differ, since tea uses the observed information there; coefficients
+and likelihoods should agree.
 
 The time-series and state-space estimators have their own, older check
 scripts (`tools/stata_check_*.do`), which run in Stata only and are read

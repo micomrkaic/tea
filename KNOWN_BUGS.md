@@ -516,10 +516,13 @@ OLS (θ=0) and FE (θ=1).
   β = 0.220.  σ_u/σ_e/ρ = 0.97/5.37/0.032 — most variance within-
   panel.  θ varies 0.19-0.39 across 210 countries.
 
-**v1 limitations**:
-- Uses σ_u² = max(0, σ²_BE - σ_e²/T̄) with T̄ = N/n for unbalanced.
-  Stata's exact Swamy-Arora uses a slightly different T̄ correction;
-  for balanced panels the estimators agree.
+**v1 limitations** (closed in v1.6.66):
+- Until v1.6.65, σ_u² was max(0, var(α̂_i) - σ_e²/T̄), the variance of
+  the fitted fixed effects, which is not Swamy-Arora and did not agree
+  with Stata even on balanced panels (fifth digit of the coefficients).
+  Since v1.6.66 it is the between-regression residual variance with the
+  harmonic mean of T; the Grunfeld results match Stata to ten digits.
+  Unbalanced panels have not been through the comparison yet.
 
 ### `hausman` — FE vs RE specification test (NEW)
 
