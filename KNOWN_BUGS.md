@@ -780,9 +780,11 @@ tea does not have:
 
 - **Notes** — Stata's `note: text` on a dataset or variable.  Not yet
   read or written.
-- **strL strings > 2045 bytes** — currently strings longer than the
-  str# limit are truncated at 2045 on write.  Real-world risk is
-  essentially zero for econ data; will add when needed.
+- **strL strings > 2045 bytes** — a string longer than the str# limit
+  cannot be written to `.dta`: `save` stops with an error (code 198) and
+  writes nothing usable.  It does not truncate (this entry said it did;
+  checked 2026-12-10, v1.6.76).  The data stay intact in memory and can
+  be saved in tea's own format or exported to CSV.
 - **`.dta` fweight metadata writes are silently dropped** — readstat
   1.1.9 accepts `readstat_writer_set_fweight_variable` but does not
   serialize the resulting Stata `_fweight` characteristic.  Tea's

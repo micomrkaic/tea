@@ -5,9 +5,9 @@ Dataset in memory
   variables:    3
 -------------------------------------------------------------
 variable         type     format     label
-name             str      %9.0g      
+name             str      %9s        
 x                double   %9.0g      
-note             str      %9.0g      
+note             str      %9s        
 -------------------------------------------------------------
      +          +          +             +
      | name     | x        | note        |

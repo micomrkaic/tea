@@ -2860,6 +2860,7 @@ static void unquote_str(char *s){
     if(L>=2 && s[0]=='"' && s[L-1]=='"'){ memmove(s,s+1,L-2); s[L-2]=0; }
 }
 static void csv_quote_write(FILE *fp, const char *s, char delim);
+void csv_quote_write_text(FILE *fp, const char *s);
 static int  parse_a1(const char *s, long *col, long *row);
 static int  csv_slice_range(const char *path, long r1, long c1, long r2, long c2);
 
@@ -3189,6 +3190,7 @@ static int csv_slice_range(const char *path, long r1, long c1, long r2, long c2)
     if(!out){ fclose(in); return 603; }
     long row = 1, col = 1;
     int inq = 0, out_started = 0, row_kept_any = 0;
+    int fquoted = 0;      /* the field was in quotes: keep it so (a text cell) */
     int keep_row = (r1 <= 1) && (r2 == 0 || 1 <= r2);
     int keep_col = (c1 <= 1) && (c2 == 0 || 1 <= c2);
     int ch;
@@ -3199,10 +3201,12 @@ static int csv_slice_range(const char *path, long r1, long c1, long r2, long c2)
     #define FLUSH_FIELD() do{ \
         if(keep_row && keep_col){ \
             if(out_started) fputc(',', out); \
-            fbuf[flen]=0; csv_quote_write(out, fbuf, ','); \
+            fbuf[flen]=0; \
+            if(fquoted) csv_quote_write_text(out, fbuf); \
+            else csv_quote_write(out, fbuf, ','); \
             out_started = 1; row_kept_any = 1; \
         } \
-        flen = 0; \
+        flen = 0; fquoted = 0; \
     }while(0)
     while((ch = fgetc(in)) != EOF){
         if(inq){
@@ -3217,7 +3221,7 @@ static int csv_slice_range(const char *path, long r1, long c1, long r2, long c2)
             FPUT(ch);
             continue;
         }
-        if(ch=='"'){ inq = 1; continue; }
+        if(ch=='"'){ inq = 1; fquoted = 1; continue; }
         if(ch==','){
             FLUSH_FIELD();
             col++;
@@ -3272,6 +3276,15 @@ static void csv_quote_write(FILE *fp, const char *s, char delim)
 
 void csv_quote_write_pub(FILE *fp, const char *s, char delim);
 void csv_quote_write_pub(FILE *fp, const char *s, char delim){ csv_quote_write(fp, s, delim); }
+/* A text cell of a workbook: always in quotes, so that the reader knows
+ * the cell is text even when it looks like a number ("004"). */
+void csv_quote_write_text(FILE *fp, const char *s);
+void csv_quote_write_text(FILE *fp, const char *s){
+    if(!*s) return;
+    fputc('"', fp);
+    for(; *s; s++){ if(*s == '"') fputc('"', fp); fputc(*s, fp); }
+    fputc('"', fp);
+}
 
 /* shortest decimal text that reads back as exactly the same double */
 static void num_roundtrip(double x, char *out, size_t n){
@@ -3289,8 +3302,14 @@ static void num_roundtrip(double x, char *out, size_t n){
  * A plain number is never passed through a display format: the file
  * gets the value, not a rounded picture of it. */
 static int export_cell(Variable *v, size_t i, bool nolabel,
-                       double *num, char *buf, size_t n){
-    if(v->type == VT_STR){ snprintf(buf, n, "%s", v->str[i] ? v->str[i] : ""); return 2; }
+                       double *num, char *buf, size_t n, const char **text){
+    /* *text: where the cell's text is when 2 is returned.  A string
+     * variable's value is handed over as it is, whatever its length:
+     * copied into buf it was cut at the size of buf, and a string longer
+     * than 2099 characters lost its tail in the exported file with no
+     * message (found 2026-12-10, fixed in v1.6.76). */
+    *text = buf;
+    if(v->type == VT_STR){ *text = v->str[i] ? v->str[i] : ""; return 2; }
     double x = v->num[i];
     if(sv_is_miss(x)){
         int code = sv_miss_code(x);
@@ -3331,8 +3350,9 @@ static int export_xlsx_cell(void *ctx, long row, int col,
         }
         row -= 1;
     }
-    int kind = export_cell(v, g->rows[row], g->nolabel, num, g->buf, sizeof g->buf);
-    if(kind == 2){ *str = g->buf; return XLSX_STR; }
+    const char *text = g->buf;
+    int kind = export_cell(v, g->rows[row], g->nolabel, num, g->buf, sizeof g->buf, &text);
+    if(kind == 2){ *str = text; return XLSX_STR; }
     return kind == 1 ? XLSX_NUM : XLSX_EMPTY;
 }
 
@@ -3441,9 +3461,10 @@ static int do_export(Cmd *c){
         char b[2100];
         for(size_t k = 0; k < nsel; k++) for(int j = 0; j < nv; j++){
             double x = 0;
-            int kind = export_cell(&c->f->vars[vv[j]], rows[k], nolabel, &x, b, sizeof b);
-            if(kind == 1) num_roundtrip(x, b, sizeof b);
-            if(kind != 0) csv_quote_write(fp, b, delim);
+            const char *text = b;
+            int kind = export_cell(&c->f->vars[vv[j]], rows[k], nolabel, &x, b, sizeof b, &text);
+            if(kind == 1){ num_roundtrip(x, b, sizeof b); text = b; }
+            if(kind != 0) csv_quote_write(fp, text, delim);
             fputc(j + 1 < nv ? delim : '\n', fp);
         }
         if(ferror(fp)) rc = 603;
@@ -3624,103 +3645,206 @@ static void sanitize_colname_excel(const char *in, int col, int casemode, char *
     snprintf(out,outsz,"%s",buf);
 }
 
+/* A cell of a delimited file as a number: an optional sign, digits with
+ * an optional decimal point, an optional exponent, blanks around it, and
+ * nothing else.  strtod alone also takes "inf", "nan", hexadecimal and
+ * numbers too large for a double; a column holding one of those is text. */
+static int csv_cell_number(const char *s, double *x){
+    const char *p = s;
+    while(*p == ' ' || *p == '\t') p++;
+    const char *start = p;
+    if(*p == '+' || *p == '-') p++;
+    int digits = 0;
+    while(isdigit((unsigned char)*p)){ p++; digits++; }
+    if(*p == '.'){ p++; while(isdigit((unsigned char)*p)){ p++; digits++; } }
+    if(!digits) return 0;
+    if(*p == 'e' || *p == 'E'){
+        const char *q = p + 1;
+        if(*q == '+' || *q == '-') q++;
+        if(!isdigit((unsigned char)*q)) return 0;
+        while(isdigit((unsigned char)*q)) q++;
+        p = q;
+    }
+    const char *end = p;
+    while(*p == ' ' || *p == '\t') p++;
+    if(*p) return 0;
+    char *e; double v = strtod(start, &e);
+    if(e != end || !isfinite(v)) return 0;
+    *x = v; return 1;
+}
+
+/* The reader behind import delimited and import excel.
+ *
+ * A column is numeric if every cell that is not empty is a number, and a
+ * string otherwise, holding the text of each cell exactly as it stands in
+ * the file.  Until v1.6.76 a column was read as numbers until the first
+ * cell that was not one, and the cells already read were then written
+ * back from the numbers: codes "001", "002", "A01" came out as "1", "2",
+ * "A01", a zip code "02138" as "2138", a nine-digit identifier as
+ * "1.23457e+08".  No message.  Now the file is read a second time when a
+ * column turns out to be text after numbers have been read into it, with
+ * that column a string from the first row.  (When the cells before the
+ * first text are all empty nothing is lost and one reading is enough.)
+ *
+ * import excel: the native .xlsx reader writes a text cell in quotes, and
+ * a quoted cell makes its column a string whatever it looks like, since
+ * that is what the workbook says it is ("004" typed as text stays "004").
+ *
+ * A row with more fields than the header gets extra variables (v<col>),
+ * as in Stata, unless the extra fields are empty; they used to be dropped.
+ * There is no limit on the number of columns (it was 512, silently). */
 static int load_csv_into(Frame *f,const char *fn,char delim,int mode,int casemode){
     FILE *fp=fopen(fn,"r"); if(!fp)return 601;
-    { struct stat st; size_t fsz = fstat(fileno(fp),&st)==0 ? (size_t)st.st_size : 0;
-      progress_begin("importing", fsz); }
+    struct stat st; size_t fsz = fstat(fileno(fp),&st)==0 ? (size_t)st.st_size : 0;
     /* Buffer for one logical record (may span multiple physical lines if a
      * quoted field contains embedded newlines). */
     size_t bufcap = 1<<16;
     char *line = malloc(bufcap);
     char chunk[1<<16];
-    int row=0, ncol=0;
     int rc = 0;
-    while(1){
-        /* Read until quotes balance — that completes a logical CSV record. */
-        size_t len = 0; int inq = 0;
-        line[0] = 0;
-        int got_anything = 0;
-        while(fgets(chunk, sizeof chunk, fp)){
-            got_anything = 1;
-            size_t clen = strlen(chunk);
-            /* grow line buffer if needed */
-            while(len + clen + 1 > bufcap){
-                bufcap *= 2;
-                line = realloc(line, bufcap);
-            }
-            memcpy(line + len, chunk, clen + 1);
-            len += clen;
-            /* update quote state across the newly appended chunk */
-            for(size_t i = len - clen; i < len; i++){
-                if(line[i] == '"') inq = !inq;
-            }
-            if(!inq) break;     /* record complete */
-            /* else: quoted field continues on next physical line; keep reading */
-        }
-        if(!got_anything) break;
-        progress_step(len + 1);            /* +1: the stripped newline */
-        /* strip trailing CR/LF from the assembled record (but only at the very end —
-         * newlines inside quotes must stay as part of the field value) */
-        while(len > 0 && (line[len-1] == '\n' || line[len-1] == '\r')){
-            line[--len] = 0;
-        }
-        /* split, respecting quotes: don't break on delim inside "..." */
-        char *flds[512]; int nf=0; char *p=line; inq=0;
-        flds[nf++]=p;
-        for(char *d=p; *d; d++){
-            if(*d=='"') inq=!inq;
-            else if(*d==delim && !inq){ *d=0; if(nf<512) flds[nf++]=d+1; }
-        }
-        if(row==0){
-            ncol=nf;
-            if(mode==CSV_XL_NOHEADER){
-                /* Stata `import excel` WITHOUT firstrow: columns are named
-                 * by their Excel letter and row 1 is DATA — fall through
-                 * to the data path below with this same record. */
-                for(int j=0;j<nf;j++){ char nm[8]; excel_colletter(j,nm,sizeof nm); var_add(f,nm,VT_NUM); }
-                row++;   /* row 1 = first data row; no continue */
-            } else {
-                for(int j=0;j<nf;j++){
-                    csv_unquote(flds[j]);
-                    char nm[64];
-                    if(mode==CSV_XL_FIRSTROW) sanitize_colname_excel(flds[j], j, casemode, nm, sizeof nm);
-                    else sanitize_colname_delim(flds[j], j, casemode, nm, sizeof nm);
-                    char unique[64]; snprintf(unique, sizeof unique, "%s", nm);
-                    /* duplicate header: excel mode falls back to the column
-                     * letter, delimited mode to v<col+1> (both Stata's rule);
-                     * the _2/_3 suffix loop below remains as a backstop
-                     * (e.g. a header that literally spells another column's
-                     * fallback name). */
-                    if(var_find(f, unique) >= 0){
-                        if(mode==CSV_XL_FIRSTROW) excel_colletter(j, unique, sizeof unique);
-                        else snprintf(unique, sizeof unique, "v%d", j+1);
-                    }
-                    char base[64]; snprintf(base, sizeof base, "%s", unique);
-                    int suffix = 2;
-                    while(var_find(f, unique) >= 0){
-                        snprintf(unique, sizeof unique, "%s_%d", base, suffix++);
-                    }
-                    var_add(f, unique, VT_NUM);
+    int fcap = 64; char **flds = malloc((size_t)fcap * sizeof *flds);
+    unsigned char *is_text = NULL;   /* columns known to be text (second reading) */
+    int ntext = 0;
+    long *nnum = NULL; int nnumcap = 0;   /* numbers read into each column so far */
+    #define COLFLAG(arr, cap, j, type) do{ \
+        if((j) >= (cap)){ int nc_ = (cap) ? (cap) : 64; while(nc_ <= (j)) nc_ *= 2; \
+            (arr) = realloc((arr), (size_t)nc_ * sizeof(type)); \
+            memset((arr) + (cap), 0, (size_t)(nc_ - (cap)) * sizeof(type)); (cap) = nc_; } }while(0)
+    for(int pass = 0; pass < 2; pass++){
+        int row=0, ncol=0, again=0;
+        if(nnum) memset(nnum, 0, (size_t)nnumcap * sizeof(long));
+        progress_begin("importing", fsz);
+        while(1){
+            /* Read until quotes balance — that completes a logical CSV record. */
+            size_t len = 0; int inq = 0;
+            line[0] = 0;
+            int got_anything = 0;
+            while(fgets(chunk, sizeof chunk, fp)){
+                got_anything = 1;
+                size_t clen = strlen(chunk);
+                /* grow line buffer if needed */
+                while(len + clen + 1 > bufcap){
+                    bufcap *= 2;
+                    line = realloc(line, bufcap);
                 }
-                row++; continue;
+                memcpy(line + len, chunk, clen + 1);
+                len += clen;
+                /* update quote state across the newly appended chunk */
+                for(size_t i = len - clen; i < len; i++){
+                    if(line[i] == '"') inq = !inq;
+                }
+                if(!inq) break;     /* record complete */
+                /* else: quoted field continues on next physical line; keep reading */
             }
+            if(!got_anything) break;
+            progress_step(len + 1);            /* +1: the stripped newline */
+            /* strip trailing CR/LF from the assembled record (but only at the very end —
+             * newlines inside quotes must stay as part of the field value) */
+            while(len > 0 && (line[len-1] == '\n' || line[len-1] == '\r')){
+                line[--len] = 0;
+            }
+            /* split, respecting quotes: don't break on delim inside "..." */
+            int nf=0; char *p=line; inq=0;
+            flds[nf++]=p;
+            for(char *d=p; *d; d++){
+                if(*d=='"') inq=!inq;
+                else if(*d==delim && !inq){
+                    *d=0;
+                    if(nf == fcap){ fcap *= 2; flds = realloc(flds, (size_t)fcap * sizeof *flds); }
+                    flds[nf++]=d+1;
+                }
+            }
+            if(row==0){
+                ncol=nf;
+                if(mode==CSV_XL_NOHEADER){
+                    /* Stata `import excel` WITHOUT firstrow: columns are named
+                     * by their Excel letter and row 1 is DATA — fall through
+                     * to the data path below with this same record. */
+                    for(int j=0;j<nf;j++){
+                        char nm[8]; excel_colletter(j,nm,sizeof nm);
+                        var_add(f,nm,(j < ntext && is_text[j]) ? VT_STR : VT_NUM);
+                    }
+                    row++;   /* row 1 = first data row; no continue */
+                } else {
+                    for(int j=0;j<nf;j++){
+                        csv_unquote(flds[j]);
+                        char nm[64];
+                        if(mode==CSV_XL_FIRSTROW) sanitize_colname_excel(flds[j], j, casemode, nm, sizeof nm);
+                        else sanitize_colname_delim(flds[j], j, casemode, nm, sizeof nm);
+                        char unique[64]; snprintf(unique, sizeof unique, "%s", nm);
+                        /* duplicate header: excel mode falls back to the column
+                         * letter, delimited mode to v<col+1> (both Stata's rule);
+                         * the _2/_3 suffix loop below remains as a backstop
+                         * (e.g. a header that literally spells another column's
+                         * fallback name). */
+                        if(var_find(f, unique) >= 0){
+                            if(mode==CSV_XL_FIRSTROW) excel_colletter(j, unique, sizeof unique);
+                            else snprintf(unique, sizeof unique, "v%d", j+1);
+                        }
+                        char base[64]; snprintf(base, sizeof base, "%s", unique);
+                        int suffix = 2;
+                        while(var_find(f, unique) >= 0){
+                            snprintf(unique, sizeof unique, "%s_%d", base, suffix++);
+                        }
+                        var_add(f, unique, (j < ntext && is_text[j]) ? VT_STR : VT_NUM);
+                    }
+                    row++; continue;
+                }
+            }
+            /* more fields than columns: new variables, unless the extra
+             * fields are all empty (a trailing delimiter) */
+            if(nf > ncol){
+                int last = nf;
+                while(last > ncol && (flds[last-1][0]==0 || !strcmp(flds[last-1],"\"\""))) last--;
+                for(int j = ncol; j < last; j++){
+                    char nm[64];
+                    if(mode==CSV_DELIM) snprintf(nm, sizeof nm, "v%d", j+1);
+                    else excel_colletter(j, nm, sizeof nm);
+                    char unique[64]; snprintf(unique, sizeof unique, "%s", nm);
+                    int suffix = 2;
+                    while(var_find(f, unique) >= 0) snprintf(unique, sizeof unique, "%s_%d", nm, suffix++);
+                    var_add(f, unique, (j < ntext && is_text[j]) ? VT_STR : VT_NUM);
+                }
+                if(last > ncol) ncol = last;
+            }
+            frame_set_nobs(f,(size_t)row);
+            for(int j=0;j<ncol&&j<nf;j++){
+                int quoted = (flds[j][0] == '"');
+                csv_unquote(flds[j]);
+                Variable *v=&f->vars[j]; double x=0;
+                int empty=(flds[j][0]==0);
+                /* a quoted cell of a workbook is a text cell */
+                int text = !empty && ((mode!=CSV_DELIM && quoted) || !csv_cell_number(flds[j], &x));
+                if(v->type==VT_STR){ str_set(v,row-1,flds[j]); continue; }
+                if(empty){ v->num[row-1]=SV_MISS; continue; }
+                if(!text){ v->num[row-1]=x; COLFLAG(nnum, nnumcap, j, long); nnum[j]++; continue; }
+                /* text in a column read as numbers so far */
+                COLFLAG(nnum, nnumcap, j, long);
+                if(nnum[j] > 0){
+                    /* numbers have been read into it: their text is gone.
+                     * Read the file again with this column a string. */
+                    COLFLAG(is_text, ntext, j, unsigned char);
+                    is_text[j] = 1; again = 1;
+                    continue;
+                }
+                /* nothing but empty cells before: nothing to lose */
+                char **ns=malloc((size_t)row*sizeof(char*));
+                for(int r=0;r<row;r++) ns[r]=calloc(1,1);
+                free(v->num);v->num=NULL;v->str=ns;v->type=VT_STR;
+                v->cap=(size_t)row;  /* swapped storage: capacity is the new alloc */
+                strcpy(v->format, "%9s");
+                str_set(v,row-1,flds[j]);
+            }
+            row++;
         }
-        frame_set_nobs(f,(size_t)row);
-        for(int j=0;j<ncol&&j<nf;j++){
-            csv_unquote(flds[j]);
-            Variable *v=&f->vars[j]; char *e; double x=strtod(flds[j],&e);
-            int empty=(flds[j][0]==0);
-            if(empty){ if(v->type==VT_STR)str_set(v,row-1,""); else v->num[row-1]=SV_MISS; }
-            else if(*e==0){ if(v->type==VT_STR)str_set(v,row-1,flds[j]); else v->num[row-1]=x; }
-            else { if(v->type==VT_NUM){ char **ns=malloc((size_t)row*sizeof(char*));
-                    for(int r=0;r<row-1;r++){ char tb[64]; if(sv_is_miss(v->num[r]))tb[0]=0; else snprintf(tb,64,"%g",v->num[r]); ns[r]=strdup(sv_is_miss(v->num[r])?"":tb);}
-                    ns[row-1]=strdup(""); free(v->num);v->num=NULL;v->str=ns;v->type=VT_STR;
-                    v->cap=(size_t)row;  /* swapped storage: capacity is the new alloc */ }
-                str_set(v,row-1,flds[j]); } }
-        row++;
+        progress_end();
+        if(!again) break;
+        if(pass == 1){ rc = 198; break; }   /* cannot happen: the second reading knows every text column */
+        frame_clear(f);
+        rewind(fp);
     }
-    free(line);
-    progress_end();
+    #undef COLFLAG
+    free(line); free(flds); free(is_text); free(nnum);
     fclose(fp); frame_unsort(f); return rc;
 }
 /* Case-insensitive end-of-string match.  Used for file extension dispatch

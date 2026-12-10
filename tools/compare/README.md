@@ -79,7 +79,7 @@ A pin that differs is one of three things, and only the log can say which:
 ## What has been confirmed
 
 `stata19.pins` holds the results confirmed in Stata so far: 1093 of the
-1095 that `compare.do` prints, from nine runs in StataNow 19.5 on
+1139 that `compare.do` prints, from nine runs in StataNow 19.5 on
 2026-12-09 and 2026-12-10.  `make compare-test` runs `compare.do` in tea
 and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
@@ -89,7 +89,11 @@ program writes it; `pins.py` says whether the two logs agree on it.
 (They did on 2026-12-10.  The blank tea puts in front of a one-digit
 day is still to be seen in a run made before the 10th of a month.)
 
-The two pins not there are a known difference: `regress invest value
+Block k (44 pins, v1.6.76) is not there yet: how `import delimited` and
+`import excel` decide that a column is text, and what they leave in it.
+Some of tea's answers there are guesses until Stata has been asked.
+
+The other two pins not there are a known difference: `regress invest value
 capital dvc` with `dvc = value - capital` (f11.dvc.a, f11.dvc.b) omits
 `dvc` in Stata and `capital` in tea.  What is left of the two after
 `value` is in is the same number in exact arithmetic; the two programs'
