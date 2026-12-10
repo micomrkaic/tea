@@ -73,6 +73,8 @@ int  cmd_dispatch(Cmd *c);
  * returns count; caller frees the los and his arrays. Requires sorted by byvars. */
 int  by_groups(Frame *f, int *byvars, int nby, size_t **los, size_t **his);
 
+/* told when the rows of a frame move or go (see cmd.c) */
+extern void (*g_frame_rows_hook)(Frame *f, const size_t *from, size_t n);
 /* physical stable sort of all columns by keys (asc), used by sort/by. */
 void frame_physical_sort(Frame *f, int *keys, int nkeys, const int *desc);
 /* sort for one command and undo it afterwards (see cmd.c) */

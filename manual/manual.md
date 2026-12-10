@@ -256,7 +256,13 @@ Four comment forms are supported:
 ## Macros
 
 Local macros are referenced as “`` `name' ``” (back-tick … tick); global
-macros as `$name`.
+macros as `$name`.  Stored results can be written the same way,
+`` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro
+functions that read something: `` `: variable label x' ``, `` `: value
+label x' ``, `` `: label lbl 2' ``, `` `: type x' ``, `` `: format x' ``,
+`` `: sortedby' ``, `` `: word count ...' ``, `` `: word 2 of ...' ``,
+`` `: length local m' `` and `` `: display %9.2f expr' `` (also as
+`local name : ...` and `global name : ...`).
 
     local x = 5
     display "x = `x'"             // x = 5
@@ -473,6 +479,10 @@ expression:
     egen row_total    = rowtotal(x1 x2 x3 x4)
     egen has_any      = anyvalue(x), values(1 5 9)
 
+`duplicates tag id year, generate(dup)` counts, for each row, the other
+rows with the same values; `duplicates drop id year, force` drops them
+(`force` is required with a list of variables, as in Stata).
+
 The full list of functions: `mean`, `sum`, `total`, `count`, `min`,
 `max`, `sd`, `var`, `median`, `group`, `rank`, `rowtotal`, `rowmean`,
 `rowmin`, `rowmax`, `rowmiss`, `rownonmiss`, `tag`, `seq`, `anyvalue`,
@@ -503,6 +513,12 @@ The full list of functions: `mean`, `sum`, `total`, `count`, `min`,
 
     label define region 1 "North" 2 "South" 3 "East" 4 "West"
     label values region region
+    label define region 5 "Centre", add          // add to a set that exists
+    label define region 1 "N", modify            // change one of its texts
+    label define region 1 "Up" 2 "Down", replace // start the set afresh
+
+A set that exists cannot be defined again without `add`, `modify` or
+`replace` (code 110), as in Stata.
 
 # Exploring data
 
@@ -600,7 +616,7 @@ counts; aweights are scaled to add up to the number of observations.
 ## `correlate` and `pwcorr`
 
     correlate v1 v2 v3 [, means covariance]
-    pwcorr v1 v2 v3 [, sig obs]
+    pwcorr v1 v2 v3 [if] [in] [, sig obs star(#) print(#)]
 
 `correlate` uses listwise deletion (one common sample for the whole
 matrix, Stata's behavior); `pwcorr` computes each pair on its own
@@ -781,12 +797,38 @@ the "Factor variables" chapter):
 `tea`’s time-series operators are *gap-aware*: if a country has data for
 1995 but not 1996, `L.y` for 1997 returns missing (not the 1995 value).
 
-## `xtdescribe`
+The declaration lasts until one of its variables is dropped: through
+`sort`, `drop`, `rename`, `order`, `merge`, and through `save` and `use`
+(a file saved by Stata brings its `xtset` too).  `collapse` and `reshape`
+make a new dataset and end it.  The panel and time-series commands need
+the rows in panel and time order; when a `sort` has changed it they put
+the rows back and say so:
+
+    sort gdp
+    xtreg y x, fe
+    (data sorted by country year, the order xtset declared)
+
+`xtset` by itself shows the declaration and returns `r(panelvar)` and
+`r(timevar)`.
+
+## `xtdescribe` and `xtsum`
 
     xtdescribe
+    xtsum gdp pop [if] [in]
 
-Reports number of panels, observations per panel (min/avg/max), and
-sample pattern. Useful for checking whether a panel is balanced.
+`xtdescribe` reports number of panels, observations per panel
+(min/avg/max), and sample pattern.  `xtsum` gives each variable's mean,
+standard deviation, minimum and maximum three ways: overall, between
+(the panel means) and within (deviations from the panel mean, with the
+overall mean added back).
+
+## `ipolate`
+
+    ipolate y x, generate(y_i)             // linear interpolation of y on x
+    ipolate y x, generate(y_e) epolate     // and extrapolation past the ends
+    by country: ipolate y year, gen(y_i)   // within each group
+
+Rows with the same `x` count as one point at the mean of their `y`.
 
 # Factor variables
 
@@ -955,7 +997,8 @@ combinations:
 ## Fixed effects
 
     xtset country year
-    xtreg y x1 x2, fe                              // within (default for xtreg)
+    xtreg y x1 x2, fe                              // within
+    xtreg y x1 x2                                  // no option: random effects, as in Stata
     xtreg y x1 x2, fe vce(cluster country)
 
 Output includes:
@@ -2181,8 +2224,9 @@ A quick reference for Stata users adapting to `tea`.
 
 - `i.country#c.L.gdp` doesn’t parse; pre-compute the lag.
 
-- Graphs are SVG files, not `.gph`; there is no `graph export` — use
-  `saving(name.svg)`.
+- Graphs are SVG files, not `.gph`.  `graph export name.svg` writes the
+  last graph; asked for `name.png` or `name.pdf`, tea writes `name.svg`
+  and says so.
 
 - `program define`, `syntax`, and Mata are absent.
 

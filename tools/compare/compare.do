@@ -1772,4 +1772,168 @@ capture noisily display "PIN l3.pos " strpos("`h'", "c900")
 global gh "`h'"
 capture noisily display "PIN l3.global " strlen("$gh")
 
+* ---------------------------------------------------------------------------
+* M. What the fertility replication turned up (v1.6.79)
+* ---------------------------------------------------------------------------
+* M1. ipolate: within groups, with epolate, rows with the same x
+clear
+set obs 14
+gen g = 1 + (_n>7)
+gen x = _n - 7*(g-1)
+replace x = 5 if x==7
+gen y = .
+replace y = 10 if x==2 & g==1
+replace y = 40 if x==5 & g==1 & _n==5
+replace y = 50 if x==5 & g==1 & _n==7
+replace y = 7  if x==3 & g==2
+replace y = 9.5 if x==6 & g==2
+sort g x
+by g: ipolate y x, gen(yi)
+by g: ipolate y x, gen(ye) epolate
+ipolate y x, generate(yall)
+forvalues i = 1/14 {
+    display "PIN m1.yi.`i' " %21.15g yi[`i']
+    display "PIN m1.ye.`i' " %21.15g ye[`i']
+    display "PIN m1.yall.`i' " %21.15g yall[`i']
+}
+capture ipolate y x, gen(yi)
+display "PIN m1.exists.rc " _rc
+* M2. duplicates tag; isid and duplicates on strings longer than 160
+clear
+set obs 6
+gen id = 1 + (_n>2) + (_n>3)
+duplicates tag id, generate(tg)
+display "PIN m2.tag " tg[1] tg[2] tg[3] tg[4] tg[5] tg[6]
+gen str s = "a"
+replace s = 200*"x" + "1" in 1
+replace s = 200*"x" + "2" in 2
+replace s = 200*"x" + "3" in 3
+replace s = "b" in 4
+replace s = "c" in 5
+capture isid s
+display "PIN m2.isid.long.rc " _rc
+capture duplicates drop s
+display "PIN m2.dupdrop.noforce.rc " _rc
+quietly duplicates drop s, force
+display "PIN m2.dupdrop.long.N " _N
+* M3. label define: a set that exists needs replace, modify or add
+capture label drop yn
+label define yn 0 "no" 1 "yes"
+capture label define yn 2 "maybe"
+display "PIN m3.exists.rc " _rc
+label define yn 2 "maybe", add
+label define yn 1 "YES", modify
+display "PIN m3.modify `: label yn 1' `: label yn 2' `: label yn 7'"
+label define yn 5 "five", replace
+display "PIN m3.replace `: label yn 5' `: label yn 1'"
+* M4. extended macro functions inside a line
+use grunfeld, clear
+label var invest "Gross investment"
+gen byte big = invest > 100
+label define bg 0 "small" 1 "large"
+label values big bg
+display "PIN m4.varlabel `: var label invest'"
+display "PIN m4.variable.label `: variable label invest'"
+display "PIN m4.value.label `: value label big'"
+display "PIN m4.label.var `: label (big) 1'"
+sort big firm year
+display "PIN m4.sortedby `: sortedby'"
+local lst a b "c d" e
+display "PIN m4.word.count `: word count `lst''"
+display "PIN m4.word.of `: word 3 of `lst''"
+display "PIN m4.length `: length local lst'"
+display "PIN m4.display [`: display %6.2f 3.14159']"
+global m4g : word 2 of `lst'
+display "PIN m4.global $m4g"
+* M5. stored results written as macros
+quietly summarize invest
+display "PIN m5.rN `r(N)'"
+display "PIN m5.unset [`r(nosuch)']"
+quietly regress invest value
+display "PIN m5.ecmd `e(cmd)' `e(depvar)' `e(N)' `e(df_r)'"
+* M6. xtset lasts: through a sort, a dropped variable, a rename
+use grunfeld, clear
+quietly xtset firm year
+display "PIN m6.r.panelvar `r(panelvar)' `r(timevar)'"
+quietly xtreg invest value capital, fe
+display "PIN m6.ref " %21.15g _b[value]
+sort invest
+capture quietly xtreg invest value capital, fe
+display "PIN m6.sorted.rc " _rc
+capture noisily display "PIN m6.sorted.b " %21.15g _b[value]
+capture noisily display "PIN m6.sorted.Ng " e(N_g)
+gen z = 1
+drop z
+capture quietly xtreg invest value capital, fe
+display "PIN m6.dropvar.rc " _rc
+rename firm id
+capture quietly xtreg invest value capital, fe
+display "PIN m6.rename.rc " _rc
+capture noisily display "PIN m6.rename.b " %21.15g _b[value]
+rename id firm
+* xtreg with none of fe, re, be
+capture quietly xtreg invest value capital
+display "PIN m6.default.rc " _rc
+capture noisily display "PIN m6.default.b " %21.15g _b[value]
+capture noisily display "PIN m6.default.cons " %21.15g _b[_cons]
+* M7. e(sample) follows the rows
+use grunfeld, clear
+quietly regress invest value capital if year > 1940
+sort invest
+quietly count if e(sample) & year <= 1940
+display "PIN m7.sort " r(N)
+quietly drop if firm == 1
+quietly count if e(sample)
+display "PIN m7.drop " r(N)
+quietly count if e(sample) & year <= 1940
+display "PIN m7.drop.out " r(N)
+* M8. xtsum on a panel with holes; pwcorr with if
+use grunfeld, clear
+quietly xtset firm year
+quietly drop if firm == 3 & year > 1940
+quietly drop if firm == 7 & year < 1950
+quietly xtsum invest
+display "PIN m8.xtsum.N " r(N) " " r(n)
+display "PIN m8.xtsum.Tbar " %21.15g r(Tbar)
+display "PIN m8.xtsum.mean " %21.15g r(mean)
+display "PIN m8.xtsum.sd " %21.15g r(sd)
+display "PIN m8.xtsum.sd_b " %21.15g r(sd_b)
+display "PIN m8.xtsum.sd_w " %21.15g r(sd_w)
+display "PIN m8.xtsum.min_b " %21.15g r(min_b)
+display "PIN m8.xtsum.max_b " %21.15g r(max_b)
+display "PIN m8.xtsum.min_w " %21.15g r(min_w)
+display "PIN m8.xtsum.max_w " %21.15g r(max_w)
+quietly pwcorr invest value if year > 1940
+display "PIN m8.pwcorr.two " %21.15g r(rho) " " r(N)
+quietly pwcorr invest value capital if year > 1940, sig
+display "PIN m8.pwcorr.three " %21.15g r(rho) " " r(N)
+* M9. /// inside a block; rename with an abbreviated name
+foreach v in invest value {
+    quietly summarize `v' ///
+        if year > 1940
+    display "PIN m9.block.`v' " r(N)
+}
+capture rename inv investment
+display "PIN m9.rename.abbrev.rc " _rc
+capture rename investment invest
+* M10. the xtset a .dta file carries.  Stata saves a file here; tea, run
+* afterwards in the same folder, reads it.  (tea prints the pin only when
+* the file is there, so the first run in an empty folder shows it as a pin
+* of the reference alone: run the two programs once more.)
+local istea = "`c(tea_version)'" != ""
+use grunfeld, clear
+quietly xtset firm year
+if !`istea' {
+    quietly save m10_from_stata, replace
+    display "PIN m10.xtset.read firm year"
+}
+if `istea' {
+    capture confirm file m10_from_stata.dta
+    if !_rc {
+        use m10_from_stata, clear
+        capture quietly xtset
+        display "PIN m10.xtset.read `r(panelvar)' `r(timevar)'"
+    }
+}
+
 display "PIN z.done 1"

@@ -336,7 +336,16 @@ static int display_directive(const char *tok, const char *name, char *arg, size_
     return 1;
 }
 
-static int do_display(Interp *ip, const char *args, bool quiet){
+/* a number through a %w.dg / %w.df[c] format, for list (commands.c).
+ * Returns 0, or nonzero when the format is not one of these. */
+int tea_display_format(const char *fmt, double x, char *out, size_t n);
+int tea_display_format(const char *fmt, double x, char *out, size_t n){
+    EVal v; memset(&v, 0, sizeof v); v.num = x;
+    char msg[160];
+    return display_format(fmt, &v, out, n, msg, sizeof msg);
+}
+
+static int do_display_x(Interp *ip, const char *args, bool quiet, char **capture){
     DTok *T = NULL; int nt = display_split(args, &T);
     DBuf out = {0}; db_put(&out, "", 0);
     int rc = 0, no_newline = 0; long dup = 1;
@@ -444,6 +453,7 @@ static int do_display(Interp *ip, const char *args, bool quiet){
 disp_done:
     #undef DISP_FAIL
     if(rc) ierr("display: %s\n", msg);
+    else if(capture){ *capture = out.s; out.s = NULL; }
     else if(!quiet){
         printf(no_newline ? "%s" : "%s\n", out.s);
         fflush(stdout);
@@ -453,6 +463,138 @@ disp_done:
     for(int i = 0; i < nt; i++) free(T[i].text);
     free(T); free(out.s);
     return rc;
+}
+static int do_display(Interp *ip, const char *args, bool quiet){
+    return do_display_x(ip, args, quiet, NULL);
+}
+
+/* ---- extended macro functions ---------------------------------------- */
+/* The functions that read something and give text back, shared by
+ *     local name : fcn ...      global name : fcn ...      `: fcn ...'
+ * (subinstr, which names a macro to work on, is handled by `local').
+ * Returns 1 with *out set (caller frees), 0 when fcn is not one of these,
+ * -1 with a message in err. */
+static int ext_word(const char **pp, char *w, size_t n){
+    const char *p = *pp; size_t k = 0;
+    while(*p == ' ' || *p == '\t') p++;
+    while(*p && *p != ' ' && *p != '\t'){ if(k + 1 < n) w[k++] = *p; p++; }
+    w[k] = 0; *pp = p;
+    return k > 0;
+}
+static int ext_var(Interp *ip, const char *nm, const char *what, char *err, size_t nerr){
+    Frame *f = ip->ws->cur;
+    int vi = f ? var_find_abbrev(f, nm) : -1;
+    if(vi == -2){ snprintf(err, nerr, ": %s: %s is an ambiguous abbreviation", what, nm); return -1; }
+    if(vi < 0){ snprintf(err, nerr, ": %s: variable %s not found", what, nm[0] ? nm : "(none given)"); return -1; }
+    return vi;
+}
+static int ext_simple(Interp *ip, const char *spec, char **out, char *err, size_t nerr){
+    const char *p = spec; char fcn[32], w2[64];
+    *out = NULL;
+    if(!ext_word(&p, fcn, sizeof fcn)) return 0;
+    Frame *f = ip->ws->cur;
+    size_t fl = strlen(fcn);
+    /* variable label VAR   (variable may be shortened to var) */
+    int is_variable = fl >= 3 && !strncmp(fcn, "variable", fl);
+    if(is_variable || !strcmp(fcn, "value")){
+        const char *q = p;
+        if(!ext_word(&q, w2, sizeof w2) || strncmp(w2, "label", strlen(w2)) || strlen(w2) < 1){
+            snprintf(err, nerr, ": %s must be followed by `label', as in  : %s label varname", fcn, fcn); return -1; }
+        char vn[64]; if(!ext_word(&q, vn, sizeof vn)) vn[0] = 0;
+        int vi = ext_var(ip, vn, is_variable ? "variable label" : "value label", err, nerr);
+        if(vi < 0) return -1;
+        *out = strdup(is_variable ? f->vars[vi].vlabel : f->vars[vi].vallab);
+        return 1;
+    }
+    if(!strcmp(fcn, "type") || !strcmp(fcn, "format")){
+        char vn[64]; if(!ext_word(&p, vn, sizeof vn)) vn[0] = 0;
+        int vi = ext_var(ip, vn, fcn, err, nerr);
+        if(vi < 0) return -1;
+        Variable *v = &f->vars[vi];
+        if(!strcmp(fcn, "format")){ *out = strdup(v->format); return 1; }
+        if(v->type == VT_NUM){ *out = strdup("double"); return 1; }
+        size_t mx = 1;
+        for(size_t i = 0; i < f->nobs; i++){ size_t L = v->str[i] ? strlen(v->str[i]) : 0; if(L > mx) mx = L; }
+        char b[32]; snprintf(b, sizeof b, "str%zu", mx); *out = strdup(b);
+        return 1;
+    }
+    if(!strcmp(fcn, "label")){
+        /* : label LABELNAME #     : label (VARNAME) #
+         * the text for the value; the number itself when it has no text */
+        char ln[64]; if(!ext_word(&p, ln, sizeof ln)){ snprintf(err, nerr, ": label needs a label name and a value"); return -1; }
+        char lname[64];
+        if(ln[0] == '('){
+            size_t L = strlen(ln);
+            if(L < 3 || ln[L-1] != ')'){ snprintf(err, nerr, ": label (varname) #: write the variable name in parentheses"); return -1; }
+            ln[L-1] = 0;
+            int vi = ext_var(ip, ln + 1, "label", err, nerr);
+            if(vi < 0) return -1;
+            snprintf(lname, sizeof lname, "%s", f->vars[vi].vallab);
+        } else snprintf(lname, sizeof lname, "%s", ln);
+        while(*p == ' ') p++;
+        char *e = NULL; double val = strtod(p, &e);
+        if(e == p){ snprintf(err, nerr, ": label %s: a number is needed after the label name", ln); return -1; }
+        const char *txt = lname[0] ? vlabel_lookup(ip->ws, lname, val) : NULL;
+        if(txt) *out = strdup(txt);
+        else { char b[40]; snprintf(b, sizeof b, "%.12g", val); *out = strdup(b); }
+        return 1;
+    }
+    if(!strcmp(fcn, "sortedby")){
+        size_t cap2 = 64, w = 0; char *b = malloc(cap2); b[0] = 0;
+        for(int k = 0; f && k < f->nsort; k++){
+            const char *nm = f->vars[f->sortvars[k]].name; size_t L = strlen(nm);
+            if(w + L + 2 > cap2){ cap2 = (w + L + 2) * 2; b = realloc(b, cap2); }
+            if(w) b[w++] = ' ';
+            memcpy(b + w, nm, L); w += L; b[w] = 0;
+        }
+        *out = b; return 1;
+    }
+    if(!strcmp(fcn, "length")){
+        /* : length local NAME    : length global NAME */
+        char scope[16], nm[128];
+        if(!ext_word(&p, scope, sizeof scope) || (strcmp(scope, "local") && strcmp(scope, "global")) || !ext_word(&p, nm, sizeof nm)){
+            snprintf(err, nerr, ": length must be followed by local NAME or global NAME"); return -1; }
+        const char *v = !strcmp(scope, "local") ? mac_get(ip->locals, nm) : mac_get(ip->globals, nm);
+        char b[32]; snprintf(b, sizeof b, "%zu", v ? strlen(v) : (size_t)0); *out = strdup(b);
+        return 1;
+    }
+    if(!strcmp(fcn, "display") || !strcmp(fcn, "di")){
+        char *txt = NULL;
+        int rc = do_display_x(ip, p, true, &txt);
+        if(rc || !txt){ free(txt); snprintf(err, nerr, ": display: the expression could not be displayed"); return -1; }
+        *out = txt; return 1;
+    }
+    if(!strcmp(fcn, "word")){
+        /* : word count STRING      the number of words
+         * : word # of STRING       the #th word (empty past the end)
+         * A word is a run of non-blanks, or a "quoted string". */
+        long want = -1;          /* -1: count */
+        while(*p == ' ') p++;
+        if(!strncmp(p, "count", 5) && (p[5] == ' ' || p[5] == 0)) p += 5;
+        else {
+            char *e2 = NULL; want = strtol(p, &e2, 10);
+            if(e2 == p || want < 1){
+                snprintf(err, nerr, ": word needs `count' or a word number, as in  : word 2 of `list'"); return -1; }
+            p = e2; while(*p == ' ') p++;
+            if(strncmp(p, "of", 2) || (p[2] != ' ' && p[2] != 0)){
+                snprintf(err, nerr, ": word %ld must be followed by `of'", want); return -1; }
+            p += 2;
+        }
+        long nw = 0; char *found = NULL;
+        while(*p){
+            while(*p == ' ' || *p == '\t') p++;
+            if(!*p) break;
+            const char *st; size_t wl;
+            if(*p == '"'){ p++; st = p; while(*p && *p != '"') p++; wl = (size_t)(p - st); if(*p == '"') p++; }
+            else { st = p; while(*p && *p != ' ' && *p != '\t') p++; wl = (size_t)(p - st); }
+            nw++;
+            if(nw == want && !found){ found = malloc(wl + 1); memcpy(found, st, wl); found[wl] = 0; }
+        }
+        if(want < 0){ char b[32]; snprintf(b, sizeof b, "%ld", nw); found = strdup(b); }
+        *out = found ? found : strdup("");
+        return 1;
+    }
+    return 0;
 }
 
 /* macro expansion: `local' , $glob/${glob}, r(name)/e(name), `=expr'
@@ -588,6 +730,14 @@ static int expand_error(Interp *ip){
     return 198;
 }
 
+/* r(name), e(name) or s(name), nothing else */
+static int stored_result_name(const char *t){
+    size_t L = strlen(t);
+    if(L < 4 || t[L-1] != ')') return 0;
+    for(size_t i = 2; i + 1 < L; i++) if(!(isalnum((unsigned char)t[i]) || t[i] == '_')) return 0;
+    return 1;
+}
+
 char *macro_expand(Interp *ip,const char *line){
     size_t cap=strlen(line)*2+64,len=0; char *out=malloc(cap);
     #define PUT(s) do{ const char*_s=(s); size_t _l=strlen(_s); \
@@ -605,19 +755,33 @@ char *macro_expand(Interp *ip,const char *line){
         if(*p == '"'){ if(!cq) in_dquote = !in_dquote; char c2[2]={*p,0}; PUT(c2); p++; continue; }
         if(*p=='`'){
             const char *q=p+1; int d=1; while(*q&&d){ if(*q=='`')d++; else if(*q=='\'')d--; if(d)q++; }
-            char inner[1024]; snprintf(inner,sizeof inner,"%.*s",(int)(q-p-1),p+1);
+            /* the text between the quotes, of whatever length (it was
+             * cut at 1,023 characters until v1.6.78) */
+            size_t il=(size_t)(q-p-1); char *inner=malloc(il+1); memcpy(inner,p+1,il); inner[il]=0;
+            /* `r(mean)' is looked up under that name: expanding the
+             * inside first would turn it into its own value */
+            int is_res = (inner[0]=='r' || inner[0]=='e' || inner[0]=='s') && inner[1]=='(' && stored_result_name(inner);
             g_expand_depth++;
-            char *ix=macro_expand(ip,inner);   /* nested */
+            char *ix = is_res ? strdup(inner) : macro_expand(ip,inner);   /* nested */
             g_expand_depth--;
+            free(inner);
             const char *cname; size_t clen;
             if(ix[0] == ':'){
-                /* `: word count ...' written inside a line.  tea has the
-                 * extended macro functions only in  local name : ...  ;
-                 * here the text expanded to nothing, as an undefined macro
-                 * does, and the line went on without it. */
-                if(!g_expand_err[0])
-                    snprintf(g_expand_err, sizeof g_expand_err,
-                        "`%.60s': tea has extended macro functions only in the form  local name : ...", ix);
+                /* `: fcn ...' written inside a line: an extended macro
+                 * function, replaced by its result.  (Until v1.6.76 this
+                 * expanded to nothing, as an undefined macro does; from
+                 * v1.6.77 it was an error; the functions that only read
+                 * something work here from v1.6.79.) */
+                char *res = NULL; char xerr[300] = "";
+                int xr = ext_simple(ip, ix + 1, &res, xerr, sizeof xerr);
+                if(xr == 1){ PUT(res); free(res); }
+                else if(!g_expand_err[0]){
+                    if(xr < 0) snprintf(g_expand_err, sizeof g_expand_err, "`%.60s'%s", ix, xerr);
+                    else snprintf(g_expand_err, sizeof g_expand_err,
+                        "`%.60s': not an extended macro function tea has inside a line "
+                        "(it has: variable label, value label, label, type, format, sortedby, "
+                        "word, length, display)", ix);
+                }
             }
             else if(c_whole(ix, &cname, &clen)){
                 /* `c(name)': the value itself, a string without quotes.
@@ -634,6 +798,26 @@ char *macro_expand(Interp *ip,const char *line){
             else if(ix[0]=='='){
                 char vb[256]; char *cx = c_subst(ip, ix+1);
                 eval_scalar(ip,cx,vb,sizeof vb); free(cx); PUT(vb);
+            }
+            else if(is_res){
+                /* `r(mean)', `e(cmd)': a stored result, as text.  (These
+                 * expanded to nothing until v1.6.78, as an undefined
+                 * macro does: display "`e(cmd)'" printed an empty line.)
+                 * A result nobody stored is empty, as in Stata. */
+                const char *v = mac_get(ip->rret, ix);
+                if(v){
+                    size_t L = strlen(v);
+                    if(L >= 2 && v[0] == '"' && v[L-1] == '"'){ char *t = malloc(L); memcpy(t, v+1, L-2); t[L-2] = 0; PUT(t); free(t); }
+                    else PUT(v);
+                } else if(ix[0] == 'e' && strcmp(ix, "e(sample)")){
+                    /* the results kept with the estimates themselves */
+                    EVal ev; const char *perr = NULL;
+                    if(eval_value(ip, ix, &ev, &perr) == 0){
+                        if(ev.is_str || !sv_is_miss(ev.num)){
+                            char vb[512]; value_text(&ev, vb, sizeof vb); PUT(vb); }
+                        eval_free(&ev);
+                    }
+                }
             }
             else { const char *v=mac_get(ip->locals,ix); PUT(v?v:""); }
             free(ix); p=(*q?q+1:q);
@@ -779,6 +963,7 @@ int run_line(Interp *ip,const char *raw){
         g_tea_last_rc = ip->rc = 1;   /* mirror for the _rc evaluator */
         return 1;
     }
+    frame_ts_sync(ip->ws->cur);   /* xtset's variables, looked up by name */
     tea_more_reset();   /* every input line starts a fresh pager budget —
                          * native statements included (they never reach
                          * run_command, which the pty gate caught) */
@@ -1031,38 +1216,24 @@ int run_line(Interp *ip,const char *raw){
                 free(out2);
                 free(ex);free(byv);free(sortk); RL_DONE(); return 0;
             }
-            if(!strcmp(fcn,"word")){
-                /* : word count STRING      the number of words
-                 * : word # of STRING       the #th word (empty past the end)
-                 * A word is a run of non-blanks, or a "quoted string". */
-                long want = -1;          /* -1: count */
-                if(!strncmp(p,"count",5) && (p[5]==' '||p[5]==0)){ p+=5; }
-                else {
-                    char *e2=NULL; want = strtol(p,&e2,10);
-                    if(e2==p || want<1){
-                        fprintf(stderr,"local %s: word needs `count' or a word number, as in  : word 2 of `list'\n",nm);
-                        free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198; }
-                    p=e2; while(*p==' ')p++;
-                    if(strncmp(p,"of",2) || (p[2]!=' ' && p[2]!=0)){
-                        fprintf(stderr,"local %s: word %ld must be followed by `of'\n",nm,want);
-                        free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198; }
-                    p+=2;
+            {
+                /* every other function: the ones that read something */
+                char *res = NULL; char xerr[300] = "";
+                char *spec = malloc(strlen(fcn) + strlen(p) + 2);
+                sprintf(spec, "%s %s", fcn, p);
+                int xr = ext_simple(ip, spec, &res, xerr, sizeof xerr);
+                free(spec);
+                if(xr == 1){
+                    mac_set(&ip->locals, nm, res); free(res);
+                    free(ex);free(byv);free(sortk); RL_DONE(); return 0;
                 }
-                long nw=0; char found[2048]="";
-                while(*p){
-                    while(*p==' '||*p=='\t')p++;
-                    if(!*p) break;
-                    char w3[2048]; size_t wl=0;
-                    if(*p=='"'){ p++; while(*p && *p!='"'){ if(wl<sizeof w3-1) w3[wl++]=*p; p++; } if(*p=='"')p++; }
-                    else while(*p && *p!=' ' && *p!='\t'){ if(wl<sizeof w3-1) w3[wl++]=*p; p++; }
-                    w3[wl]=0; nw++;
-                    if(nw==want) snprintf(found,sizeof found,"%s",w3);
+                if(xr < 0){
+                    ierr("local %s %s\n", nm, xerr);
+                    free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
                 }
-                if(want<0) snprintf(found,sizeof found,"%ld",nw);
-                mac_set(&ip->locals,nm,found);
-                free(ex);free(byv);free(sortk); RL_DONE(); return 0;
             }
-            fprintf(stderr,"local %s: extended macro function `%s' not supported (tea has: subinstr, word)\n",nm,fcn);
+            fprintf(stderr,"local %s: extended macro function `%s' not supported (tea has: subinstr, word, variable label,\n"
+                    "    value label, label, type, format, sortedby, length, display)\n",nm,fcn);
             free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
         }
         int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
@@ -1094,7 +1265,22 @@ int run_line(Interp *ip,const char *raw){
     if(!strncmp(t,"global ",7)){
         char *p=t+7; while(*p==' ')p++; char nm[128]; int n=0;
         while(*p&&!isspace((unsigned char)*p)&&*p!='='&&n<127)nm[n++]=*p++; nm[n]=0;
-        while(*p==' ')p++; int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
+        while(*p==' ')p++;
+        if(*p==':'){
+            /* global name : fcn ...   (the text ": fcn ..." itself was
+             * stored, without a message, until v1.6.78) */
+            char *res = NULL; char xerr[300] = "";
+            int xr = ext_simple(ip, p + 1, &res, xerr, sizeof xerr);
+            if(xr == 1){
+                mac_set(&ip->globals, nm, res); free(res);
+                free(ex);free(byv);free(sortk); RL_DONE(); return 0;
+            }
+            if(xr < 0) ierr("global %s %s\n", nm, xerr);
+            else ierr("global %s: that extended macro function is not one tea has for globals\n"
+                      "    (it has: word, variable label, value label, label, type, format, sortedby, length, display)\n", nm);
+            free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
+        }
+        int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
         size_t vcap = strlen(p) + 64; char *val = malloc(vcap);
         if(isexp){
             EVal ev; const char *perr=NULL; int erc=eval_value(ip,p,&ev,&perr);
@@ -1682,6 +1868,8 @@ struct TeaSession {
     bool    pending;     /* block balanced; held in case `else` follows */
     int     cdepth;      /* block-comment nesting depth */
     char    cjoin[16384];/* pre-comment fragment awaiting the closing */
+    char    bcont[16384];/* inside a block: a line that ended in ///, waiting
+                          * for the line that continues it */
     Lines   L;
 };
 
@@ -1777,7 +1965,40 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
 
     if(s->in_block){
         const char *cs=raw; while(*cs==' ')cs++;
-        if(*cs=='*'){ if(need_more)*need_more=true; return 0; }
+        if(*cs=='*' && !s->bcont[0]){ if(need_more)*need_more=true; return 0; }
+        /* A line ending in /// continues on the next one, inside a block as
+         * outside.  Until v1.6.78 the lines of a block were taken as they
+         * stood, so
+         *     if _rc {
+         *       import excel "f.xlsx", ///
+         *         sheet("Data") firstrow clear
+         *     }
+         * ran `import excel "f.xlsx", ///' and then a line of options.
+         * The // comment goes here too, so that a brace in a comment is
+         * not counted. */
+        char bl[16384]; int bi=0, binq=0, bcontd=0;
+        for(int k=0; raw[k] && bi<(int)sizeof bl-1; k++){
+            if(raw[k]=='"') binq=!binq;
+            if(!binq && raw[k]=='/' && raw[k+1]=='/' && (k==0 || raw[k-1]==' ' || raw[k-1]=='\t')){
+                if(raw[k+2]=='/') bcontd=1;
+                break;
+            }
+            bl[bi++]=raw[k];
+        }
+        bl[bi]=0;
+        if(bcontd){
+            size_t have=strlen(s->bcont);
+            snprintf(s->bcont+have, sizeof s->bcont-have, "%s%s", have?" ":"", bl);
+            if(need_more)*need_more=true;
+            return 0;
+        }
+        if(s->bcont[0]){
+            char joined[16384];
+            snprintf(joined, sizeof joined, "%s %s", s->bcont, bl);
+            s->bcont[0]=0;
+            snprintf(bl, sizeof bl, "%s", joined);
+        }
+        raw = bl;
         for(const char *p=raw;*p;p++){ if(*p=='{')s->inblk++; else if(*p=='}')s->inblk--; }
         add_line(&s->L,raw);
         if(s->inblk>0){ if(need_more)*need_more=true; return 0; }

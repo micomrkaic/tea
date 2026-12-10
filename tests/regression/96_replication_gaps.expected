@@ -1,0 +1,291 @@
+=== 9a. a file with Stata's own xtset characteristics ===
+(5 vars, 200 obs)
+panel id: firm
+    time: year
+(3 vars, 12 obs)
+panel id: id
+    time: t
+id t
+=== 1. /// in a block ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+invest 140
+value 140
+a b
+=== 2. rename, abbreviated ===
+
+Dataset in memory
+  observations: 200
+  variables:    5
+-------------------------------------------------------------
+variable         type     format     label
+firm             double   %9.0g      Firm number (1-10)
+year             double   %9.0g      Year
+investment       double   %9.0g      Gross investment (millions of 1947 dollars)
+v                double   %9.0g      Market value of the firm (millions)
+k                double   %9.0g      Capital stock (millions)
+-------------------------------------------------------------
+line 44: rename: nosuch not found
+111
+=== 3. duplicates tag, long keys ===
+number of observations set to 6
+(6 values changed)
+(6 values changed)
+(5 observations with duplicates)
++          +          +          +
+| id       | x        | tg       |
+| 1        | 1        | 1        |
+| 1        | 2        | 1        |
+| 2        | 3        | 0        |
+| 3        | 4        | 2        |
+| 3        | 5        | 2        |
+| 3        | 6        | 2        |
+line 55: duplicates tag: tg already exists
+110
+line 57: duplicates tag: generate(newvar) is required
+198
+(6 values changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
+Duplicate check on the varlist
+  total observations: 6
+  surplus (would drop): 3
+line 64: variables do not uniquely identify the observations
+459
+(observations now 2)
+isid rc 0
+=== 4. label define options ===
+line 72: label define: yn already defined (use the replace, modify or add option)
+110
+yn:
+          2 maybe
+          1 YES
+          0 no
+yn:
+          5 five
+=== 5. ipolate ===
+number of observations set to 12
+(12 values changed)
+(12 values changed)
+(12 values changed)
+(1 value changed)
+(1 value changed)
+(1 value changed)
+(7 missing values generated)
+(5 missing values generated)
+(4 missing values generated)
+(6 missing values generated)
++          +          +          +          +          +          +          +
+| g        | x        | y        | yi       | ye       | yall     | y1       |
+| 1        | 1        | .        | .        | 0        | .        | 0        |
+| 1        | 2        | 10       | 10       | 10       | 10       | 10       |
+| 1        | 3        | .        | 20       | 20       | 7        | 20       |
+| 1        | 4        | .        | 30       | 30       | 23.5     | 30       |
+| 1        | 5        | 40       | 40       | 40       | 40       | 40       |
+| 1        | 6        | .        | .        | 50       | .        | 50       |
+| 2        | 1        | .        | .        | .        | .        | .        |
+| 2        | 2        | .        | .        | .        | 10       | .        |
+| 2        | 3        | 7        | 7        | 7        | 7        | .        |
+| 2        | 4        | .        | .        | .        | 23.5     | .        |
+| 2        | 5        | .        | .        | .        | 40       | .        |
+| 2        | 6        | .        | .        | .        | .        | .        |
+line 95: ipolate: yi already exists
+110
+line 97: ipolate: two variables are needed, as in  ipolate y x, generate(newvar)
+102
+line 99: ipolate: generate(newvar) is required
+198
+=== 6. graph export ===
+(note: tea draws SVG only; /tmp/t96a.png was asked for, /tmp/t96a.svg was written instead)
+(file /tmp/t96b.svg written in SVG format)
+line 106: graph export: file /tmp/t96b.svg already exists (use the replace option)
+602
+=== 7. extended macro functions in a line; stored results ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+Gross investment / Market value of the firm (millions)
+(200 values changed)
+fl / Foreign / Domestic / 7
+double %9.0g
+foreign firm year
+4 [c d]
+b 11 [  3.14]
+
+Dataset in memory
+  observations: 200
+  variables:    2 (filtered)
+-------------------------------------------------------------
+variable         type     format     label
+invest           double   %9.0g      L5.Gross investment
+value            double   %9.0g      L5.Market value of the firm (millions)
+-------------------------------------------------------------
+line 130: `: var label nosuch': variable label: variable nosuch not found
+198
+line 132: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display)
+198
+line 134: global z: that extended macro function is not one tea has for globals
+    (it has: word, variable label, value label, label, type, format, sortedby, length, display)
+198
+200 0.93 []
+regress invest 200 198
+=== 8. list options and formats ===
++          +          +          +
+| firm     | year     | invest   |
+| 1        | 1935     | 317.6    |
+| 1        | 1936     | 391.8    |
+ firm      year      invest   
+ 1         1935      317.6    
+ 1         1936      391.8    
+   1. 1         1935     
+   2. 1         1936     
+number of observations set to 2
+(2 values changed)
+(2 values changed)
+     +             +           +
+     | a           | b         |
+   1.| 2000.333333 | 1,234,567 |
+   2.| 2000.666667 | 1,234,567 |
+=== 9b. xtset lasts ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+ref          0.11012380 10
+(200 values changed)
+after drop   0.11012380 10
+(data sorted by firm year, the order xtset declared)
+
+Panel regression, fixed effects (within)        Observations      =        200
+Panel variable: firm                            Number of panels  =         10
+
+R-squared:                                      Obs per panel:
+     Within  = 0.7668                           min               =         20
+     Between = 0.8194                           avg               =       20.0
+     Overall = 0.8060                           max               =         20
+
+                                                F(2, 188)         =     309.01
+corr(u_i, Xb) = -0.1517                         p-value (F)       =     0.0000
+
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      t p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |    .110124    .0118567    9.29 0.000     .0867345     .133513
+     capital |    .310065    .0173545   17.87 0.000      .275831       .3443
+       _cons |   -58.7439     12.4537   -4.72 0.000     -83.3109     -34.177
+-------------+----------------------------------------------------------------
+     sigma_u |    85.7325   
+     sigma_e |     52.768   
+         rho |     .72525   (share of variance from the panel effects u_i)
+------------------------------------------------------------------------------
+Test that the panel effects are jointly zero:  F(9, 188) = 49.18,  p = 0.0000
+after sort   0.11012380 10
+panel id: id
+    time: yr
+renamed      0.11012380 10
+(saved /tmp/t96xt.dta)
+(5 vars, 200 obs)
+panel id: id
+    time: yr
+line 177: xtset: panel variable not set; use xtset panelvar [timevar]
+459
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+xtreg: panel variable not set; use xtset first
+459
+=== 11. xtreg default ===
+  0.10978115
+  0.10978115
+xtreg: choose one of fe, re and be
+198
+=== 12. e(sample) follows the rows ===
+  0
+  0
+(observations now 180)
+  126
+  0
+(option u_i assumed; 81 observations)
+  0
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+  0
+=== 13. xtsum, pwcorr ===
+(observations now 186)
+(observations now 171)
+
+Variable         |      Mean   Std. dev.       Min        Max |    Observations
+-----------------+--------------------------------------------+----------------
+invest   overall |  157.0742   231.8674       0.93     1486.7 |     N =     171
+         between |             200.1452     3.0845     608.02 |     n =      10
+         within  |             113.6533  -193.2458   1035.754 | T-bar =    17.1
+                 |                                            |
+value    overall |  1098.299   1371.391      58.12     6241.7 |     N =     171
+         between |             1342.697     70.921   4333.845 |     n =      10
+         within  |             353.0859  -443.3461   3006.154 | T-bar =    17.1
+
+1342.696631 353.085939 17.1 10
+(data sorted by firm year, the order xtset declared)
+
+Variable         |      Mean   Std. dev.       Min        Max |    Observations
+-----------------+--------------------------------------------+----------------
+invest   overall |  166.4706   244.0599       0.93     1486.7 |     N =     144
+         between |              211.861   3.232941   649.4353 |     n =      10
+         within  |             116.3841  -225.2647   1003.735 | T-bar =    14.4
+
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(20 values changed)
+             |    invest     value   capital
+-------------+------------------------------
+      invest |    1.0000
+             |          
+             |       140
+             |
+       value |   0.8975*    1.0000
+             |    0.0000          
+             |       140       140
+             |
+     capital |   0.7583*   0.6215*    1.0000
+             |    0.0000    0.0000          
+             |       126       126       126
+0.897479 140
+line 220: pwcorr: the bonferroni and sidak adjustments are not in tea
+198
+=== 14. outreg2 ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(outreg2: column 1 written to /tmp/t96or.txt)
+(outreg2: column 2 written to /tmp/t96or.txt)
+(outreg2: column 3 written to /tmp/t96or.txt)
+		(1)	(2)	(3)
+		(1) FE		
+VARIABLES	LABELS	clustered	(2) RE	(3) OLS
+				
+value	Market value	0.110***	0.110***	0.116***
+		(0.015)	(0.010)	(0.006)
+1.post	post = 1	-20.770		6.907
+		(11.508)		(15.040)
+1.post#c.capital		0.007		
+		(0.103)		
+capital	Capital stock (millions)			0.225***
+				(0.029)
+Constant	Constant	-53.564*	-57.834**	
+		(24.550)	(28.899)	
+				
+Observations		200	200	200
+R-squared		0.773		0.813
+Number of firm		10	10	
+Firm FE		Yes	No	
+Within R2		0.773		
+N		200		
+Standard errors in parentheses				
+*** p<0.01, ** p<0.05, * p<0.1				
+A note.				
+outreg2: option tex is not one tea's outreg2 has
+    (it has: replace append ctitle() dec() bdec() adec() se label symbol() alpha() excel
+     keep() drop() nocons noaster nor2 noobs nonotes addstat() addtext() addnote())
+198
+outreg2: keep(): valeu is neither a coefficient of this model nor a variable
+111
+outreg2: keep() and drop() may not be combined
+198
+=== 15. ssc, net, use ===
+(ssc install estout skipped — tea has no package system; outreg2-style tables are built in)
+(net install xtscc skipped — tea has no package system; outreg2-style tables are built in)
+line 247: use: file /tmp/t96_nosuch.dta not found
+601
+=== 16. xtreg with more than 64 regressors and robust errors ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+  0.132971  -7.536280 200 10

@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1090 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1290 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -60,6 +60,15 @@ From an empty working folder (the commands write a few files there):
 | g1-g4 | `tabulate`: one and two variables, `chi2` `lrchi2` `V`, weights, `missing`, `generate()` |
 | h1-h8 | `merge` m:1, 1:m, 1:1, `keep()` `keepusing()` `assert()` `update` `replace`, the uniqueness checks; `reshape` wide and long, a string j, what it refuses |
 | i1-i4 | `var`: stored results, coefficients, lag lists, `dfk`, `small` |
+| j1 | `c()` values |
+| k1-k4 | `import delimited` and `import excel`: which columns are text; `display` with a format of the wrong kind |
+| l1-l3 | a missing value as a condition; strings where numbers are needed; long macros and literals |
+| m1-m10 | `ipolate`; `duplicates tag`, long strings in `isid` and `duplicates`; `label define` options; extended macro functions and stored results inside a line; `xtset` through `sort`, `drop`, `rename`; `xtreg` without `fe`/`re`; `e(sample)` after `sort` and `drop`; `xtsum`; `pwcorr`; the `xtset` of a file Stata saved |
+
+Block m10 needs both programs: Stata saves `m10_from_stata.dta` in the
+working folder and tea, run afterwards, reads it.  tea prints that pin
+only when the file is there, so the first run in an empty folder lists it
+under "only in the reference".
 
 Blocks e to i write three small files, `cmp_firms.dta`, `cmp_holes.dta`
 and `cmp_1935.dta`, in the working folder.
@@ -79,8 +88,9 @@ A pin that differs is one of three things, and only the log can say which:
 ## What has been confirmed
 
 `stata19.pins` holds the results confirmed in Stata so far: 1189 of the
-1195 that `compare.do` prints, from ten runs in StataNow 19.5 on
-2026-12-09 and 2026-12-10.  `make compare-test` runs `compare.do` in tea
+1290 or so that `compare.do` prints, from ten runs in StataNow 19.5 on
+2026-12-09 and 2026-12-10.  Block m (v1.6.79, 92 pins in tea) has not been run
+in Stata yet.  `make compare-test` runs `compare.do` in tea
 and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.
 

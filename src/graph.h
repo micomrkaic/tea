@@ -41,5 +41,6 @@ int do_graph(Cmd *c);      /* graph box | graph combine | graph drop|dir  */
 
 /* registry teardown (called from workspace/interp teardown paths) */
 void graph_registry_clear(void);
+void graph_set_current(const char *svg);   /* the graph `graph export' writes */
 
 #endif

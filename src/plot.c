@@ -20,12 +20,14 @@
  * one series per plot.  Output is deterministic text, so regression tests
  * are plain diffs against golden SVG files.
  */
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
 #include "plot.h"
+#include "graph.h"
 #include "tsop.h"
 #include "dataset.h"
 #include "expr.h"
@@ -346,10 +348,17 @@ static int finish_plot(Cmd *c, PlotSpec *sp)
     opt_value(c->options, "xtitle", sp->xtitle, sizeof sp->xtitle);
     opt_value(c->options, "ytitle", sp->ytitle, sizeof sp->ytitle);
 
+    char *body = NULL; size_t blen = 0;
+    FILE *m = open_memstream(&body, &blen);
+    if (!m) { tea_err("graph: out of memory\n"); return 909; }
+    plot_render_svg(sp, m);
+    fclose(m);
+    graph_set_current(body);
     FILE *o = fopen(fname, "w");
-    if (!o) { tea_err("cannot write %s\n", fname); return 603; }
-    plot_render_svg(sp, o);
+    if (!o) { tea_err("cannot write %s\n", fname); free(body); return 603; }
+    fwrite(body, 1, blen, o);
     fclose(o);
+    free(body);
     printf("(graph written to %s, n=%zu)\n", fname, sp->n);
 
     /* interactive REPL only: hand the file to the OS viewer.  Never in

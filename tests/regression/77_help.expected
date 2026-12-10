@@ -11,7 +11,8 @@ State-space models
 Panel data
   xtset panelvar timevar                       declare panel (gap-aware L./F./D./S.)
   xtdescribe                                   summarize panel structure
-  xtreg y x1 x2 ... [if] [in], fe [vce(robust|cluster v)]   panel FE OLS
+  xtsum [VARLIST] [if] [in]                    overall, between and within summary of panel data
+  xtreg y x1 x2 ... [if] [in], fe|re|be [vce(robust|cluster v)]   panel regression
   xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
   xtabond y [x..], lags(1) [twostep robust maxldep(#)] Arellano-Bond GMM
   hausman                                       FE vs RE specification test

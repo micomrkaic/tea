@@ -81,6 +81,9 @@ Frame *frame_create(Workspace *w, const char *name) {
 }
 
 void frame_clear(Frame *f) {
+    /* the rows are going: tell whoever keeps row flags (cmd.c) */
+    { extern void (*g_frame_rows_hook)(Frame *f, const size_t *from, size_t n);
+      if (g_frame_rows_hook) g_frame_rows_hook(f, NULL, 0); }
     for (int i = 0; i < f->nvar; i++) {
         Variable *v = &f->vars[i];
         if (v->type == VT_STR && v->str) {
@@ -93,6 +96,7 @@ void frame_clear(Frame *f) {
     f->nobs = 0;
     free(f->sortvars); f->sortvars = NULL; f->nsort = 0;
     f->ts_panel = f->ts_time = -1; f->ts_delta = 1; f->ts_fmt[0] = 0;
+    f->xt_panel[0] = f->xt_time[0] = 0;
 }
 
 /* move row src to slot dst (dst < src) — used for in-place compaction.
@@ -183,8 +187,43 @@ void frame_set_nobs(Frame *f, size_t n) {
 
 void frame_unsort(Frame *f) {
     free(f->sortvars); f->sortvars = NULL; f->nsort = 0;
-    /* panel order can no longer be trusted */
+    /* the variable numbers may have moved: forget them until the next
+     * statement looks the declared names up again (frame_ts_sync) */
     f->ts_panel = f->ts_time = -1;
+}
+
+void frame_ts_declare(Frame *f, int pv, int tv) {
+    f->ts_panel = pv; f->ts_time = tv;
+    snprintf(f->xt_panel, sizeof f->xt_panel, "%s", pv >= 0 ? f->vars[pv].name : "");
+    snprintf(f->xt_time,  sizeof f->xt_time,  "%s", tv >= 0 ? f->vars[tv].name : "");
+}
+
+void frame_ts_sync(Frame *f) {
+    if (!f) return;
+    int pv = f->xt_panel[0] ? var_find(f, f->xt_panel) : -1;
+    int tv = f->xt_time[0]  ? var_find(f, f->xt_time)  : -1;
+    /* a declared variable that is gone takes the declaration with it */
+    if ((f->xt_panel[0] && pv < 0) || (f->xt_time[0] && tv < 0)) {
+        f->xt_panel[0] = f->xt_time[0] = 0; pv = tv = -1;
+    }
+    f->ts_panel = pv; f->ts_time = tv;
+}
+
+static int ts_cell_cmp(const Variable *v, size_t a, size_t b) {
+    if (v->type == VT_STR) return strcmp(v->str[a] ? v->str[a] : "", v->str[b] ? v->str[b] : "");
+    double x = v->num[a], y = v->num[b];
+    return (x > y) - (x < y);
+}
+int frame_ts_sorted(const Frame *f) {
+    const Variable *pv = f->ts_panel >= 0 ? &f->vars[f->ts_panel] : NULL;
+    const Variable *tv = f->ts_time  >= 0 ? &f->vars[f->ts_time]  : NULL;
+    if (!pv && !tv) return 1;
+    for (size_t i = 1; i < f->nobs; i++) {
+        int c = pv ? ts_cell_cmp(pv, i - 1, i) : 0;
+        if (c > 0) return 0;
+        if (c == 0 && tv && ts_cell_cmp(tv, i - 1, i) > 0) return 0;
+    }
+    return 1;
 }
 
 void frame_set_sort(Frame *f, const int *idx, int n) {
