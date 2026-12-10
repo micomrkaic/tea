@@ -44,13 +44,13 @@ display "c(pi) as a macro: " %8.6f `c(pi)'
 display "c(tea_version) is not empty: " ("`c(tea_version)'" != "") "  as an expression: " (c(tea_version) != "")
 * a c() value tea does not have is an error (Stata gives an empty
 * string): macro form and expression form, and wherever macros expand
-capture noisily display "[`c(os)']"
+capture noisily display "[`c(username)']"
 display "macro form: rc = " _rc
-capture noisily display c(os)
+capture noisily display c(username)
 display "expression form: rc = " _rc
-capture local d "`c(current_date)'"
+capture local d "`c(hostname)'"
 display "under capture: rc = " _rc "  d = [`d']"
-capture noisily foreach w in a `c(pwd)' {
+capture noisily foreach w in a `c(rmsg)' {
     display "never"
 }
 display "foreach list: rc = " _rc
@@ -58,15 +58,30 @@ capture noisily forvalues i = 1/`c(maxvar)' {
     display "never"
 }
 display "forvalues range: rc = " _rc
-capture noisily bysort `c(os)': gen z = _n
+capture noisily bysort `c(username)': gen z = _n
 display "by prefix: rc = " _rc
-local nm os
+local nm username
 capture noisily display "`c(`nm')'"
 display "name from a macro: rc = " _rc
 if "`c(N)'" == "7" {
     display "a known c() value in an if condition"
 }
-display "c(os) inside a string is text"
+display "c(username) inside a string is text"
+* the c() values tea has besides N, k and pi (v1.6.75); the values
+* change from run to run, so only their shape is shown
+local cd "`c(current_date)'"
+display "current_date: length " strlen("`cd'") "  blanks " (substr("`cd'",3,1)==" ") (substr("`cd'",7,1)==" ") "  year from 2026 " (real(substr("`cd'",8,4)) >= 2026)
+display "  month is a month: " (strpos("JanFebMarAprMayJunJulAugSepOctNovDec", substr("`cd'",4,3)) > 0) "  same in an expression: " (c(current_date) == "`cd'")
+display "current_time: length " strlen(c(current_time)) "  colons " (substr("`c(current_time)'",3,1)==":") (substr("`c(current_time)'",6,1)==":")
+display "pwd: starts with a slash " (substr("`c(pwd)'",1,1)=="/") "  same in an expression: " ("`c(pwd)'" == c(pwd))
+display "os is one of three: " (c(os)=="Unix" | c(os)=="MacOSX" | c(os)=="Windows") "  dirsep: [`c(dirsep)'] [" c(dirsep) "]"
+local stamp = c(current_date) + " " + c(current_time)
+display "date and time joined: length " strlen("`stamp'")
+local nm dirsep
+display "name from a macro: [`c(`nm')']  in an =exp macro: `=strlen(c(dirsep))' `=c(N)+c(k)'"
+if c(dirsep) == "/" & "`c(os)'" != "" {
+    display "both forms in an if condition"
+}
 foreach v of varlist nosuch {
     display "never"
 }

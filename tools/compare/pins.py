@@ -110,6 +110,20 @@ def stale(path):
     return None
 
 
+def today(path):
+    """The text of the log's CURRENTDATE line (c(current_date) in brackets),
+    or None."""
+    try:
+        with open(path, errors="replace") as fh:
+            for raw in fh:
+                m = re.match(r"^CURRENTDATE \[(.*)\]\s*$", raw)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     tol, want_all = 1e-7, "--all" in sys.argv
@@ -173,6 +187,14 @@ def main():
                                       for k, v in sorted(blocks.items())))
     print("pins: %d agree, %d differ, %d only in tea, %d only in the reference (tolerance %g)"
           % (len(same), len(differ), len(only_tea), len(only_ref), tol))
+    d1, d2 = today(args[0]), today(args[1])
+    if d1 is not None and d2 is not None:
+        if d1 == d2:
+            print("c(current_date): [%s] in both logs" % d1)
+        else:
+            print("NOTE: c(current_date) is [%s] in %s and [%s] in %s "
+                  "(a difference, unless the logs were written on different days)"
+                  % (d1, args[0], d2, args[1]))
     if warn:
         print(warn)
     sys.exit(1 if differ or only_ref or (only_tea and not subset) else 0)
