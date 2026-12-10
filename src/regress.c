@@ -703,8 +703,13 @@ int do_regress(Cmd *c){
             }
             free(slope_idx);
         }
-        F_p = tea_pval_f(F, df_m, df_r);
+        /* with clustered standard errors the reference distributions
+         * have (number of clusters - 1) degrees of freedom */
+        F_p = tea_pval_f(F, df_m, (se_kind==SE_CLUSTER && G > 1) ? (double)(G - 1) : (double)df_r);
     }
+    /* e(df_r), and with it the t tests, confidence intervals, test and
+     * lincom: N - K, or clusters - 1.  rmse and sigma2 above keep N - K. */
+    if(se_kind==SE_CLUSTER && G > 1) df_r = (int)(G - 1);
 
     /* populate Estimates on the workspace */
     Estimates *e = est_new();
@@ -2184,6 +2189,14 @@ int do_xtreg(Cmd *c)
     }
     int df_r_out = (int)df_r;
     int df_m_out = df_m;
+    /* fixed effects with robust or clustered standard errors: tests and
+     * intervals use (clusters - 1) degrees of freedom.  vce(robust)
+     * clusters on the panel. */
+    long infer_clusters = se_kind == SE_CLUSTER ? n_cluster_groups : se_kind == SE_ROBUST ? G : 0;
+    if(!mode_re && !mode_be && infer_clusters > 1){
+        df_r_out = (int)(infer_clusters - 1);
+        if(isfinite(F) && df_m > 0) F_p = tea_pval_f(F, df_m, (double)df_r_out);
+    }
     double r2_w_out = r2_w;
     double r2_b_out = r2_b;
     double r2_o_out = r2_o;
@@ -2571,7 +2584,8 @@ int do_xtreg(Cmd *c)
             }
         }
         printf("------------------------------------------------------------------------------\n");
-        if(!mode_re && F_u > 0){
+        /* a classical F test: not reported under a robust variance */
+        if(!mode_re && F_u > 0 && se_kind == SE_CLASSICAL){
             printf("Test that the panel effects are jointly zero:  F(%ld, %ld) = %.2f,  p = %.4f\n",
                    G-1, (long)df_r_out, F_u, F_u_p);
         }
@@ -2599,10 +2613,12 @@ int do_xtreg(Cmd *c)
     if(se_kind == SE_CLUSTER){
         snprintf(bb,sizeof bb,"%ld",n_cluster_groups); mac_set(&c->ip->rret,"e(N_clust)",bb); }
     if(mode_re){
-        /* theta: its mean over the panels; its spread only when the
-         * panels differ in size (Stata stores no e(thta_*) for a
-         * balanced panel) */
-        snprintf(bb,sizeof bb,"%.10g",theta_avg); mac_set(&c->ip->rret,"e(theta)",bb);
+        /* theta: e(theta) when the panels are balanced (there is one);
+         * e(thta_min) .. e(thta_max) when they are not.  For unbalanced
+         * panels Stata's e(theta) is a matrix of those five numbers, so
+         * tea stores no scalar under that name. */
+        if(T_min == T_max){
+            snprintf(bb,sizeof bb,"%.10g",theta_avg); mac_set(&c->ip->rret,"e(theta)",bb); }
         if(T_min != T_max){
             snprintf(bb,sizeof bb,"%.10g",theta_min); mac_set(&c->ip->rret,"e(thta_min)",bb);
             snprintf(bb,sizeof bb,"%.10g",theta_p5);  mac_set(&c->ip->rret,"e(thta_5)",bb);
@@ -2627,6 +2643,11 @@ int do_xtreg(Cmd *c)
          * (2 slopes and 10 panels: 11), as Stata's does */
         if(se_kind == SE_CLASSICAL){
             snprintf(bb,sizeof bb,"%ld",(long)df_m_out + G - 1); mac_set(&c->ip->rret,"e(df_m)",bb); }
+        else {
+            /* Stata stores one less than the number of slopes here (1 for
+             * two regressors, run 4); the header's F keeps the number of
+             * slopes.  Only two regressors have been observed. */
+            snprintf(bb,sizeof bb,"%d",df_m_out > 0 ? df_m_out - 1 : 0); mac_set(&c->ip->rret,"e(df_m)",bb); }
         snprintf(bb,sizeof bb,"%.10g",corr_uXb); mac_set(&c->ip->rret,"e(corr)",bb);
         if(se_kind == SE_CLASSICAL){
             snprintf(bb,sizeof bb,"%.10g",F_u); mac_set(&c->ip->rret,"e(F_f)",bb); }

@@ -1007,3 +1007,57 @@ orders the new variables by j value; a failed `merge, assert()` returns
 2. `e(df_m)` after `xtreg, fe` with `vce(robust)` or `vce(cluster)` is
    left at the number of slopes; only the classical case was observed.
    Block e8 asks.
+
+## Fourth comparison with Stata (v1.6.70)
+
+Run 4, StataNow 19.5 SE against tea 1.6.69, stopped a third of the way
+through: 608 of the 979 results.  My mistake, in the do-file: a pin read
+`e(theta)` after `xtreg, re` on an unbalanced panel.  In Stata that is a
+matrix (the five numbers tea stores as `e(thta_*)`), `display` cannot
+format it, and the line was not under `capture`.  Every pin that reads a
+stored result is under `capture noisily` now, so one bad pin costs one
+pin.
+
+Of the 608 results reached, 593 agreed; 11 of the 15 differences are the
+ARIMA estimates again.  The other four:
+
+| Pin | tea 1.6.69 | Stata | Fix |
+|---|---|---|---|
+| `e8.fe_r.df_r` | 188 | 9 | `xtreg, fe vce(robust)`: tests on clusters - 1 df |
+| `e8.fe_r.df_m`, `e8.fe_cl.df_m` | 2 | 1 | `e(df_m)` is one less than the number of slopes there |
+| `e8.re_unbal.theta` | 0.8423 | a matrix | no scalar `e(theta)` for unbalanced panels |
+
+### Clustered standard errors: the degrees of freedom
+
+The first row is one instance of something tea had wrong everywhere.
+With clustered standard errors Stata's t tests, confidence intervals,
+model F, `test` and `lincom` use (clusters - 1) degrees of freedom, and
+`e(df_r)` is that number.  tea used N - K.  Its standard errors were
+right (they are confirmed pins) but its p-values and intervals were too
+tight: with 10 clusters, `_cons` in `regress invest value capital,
+vce(cluster firm)` has p = 0.066, where tea printed 0.038.
+
+Changed in `regress, vce(cluster)`, `xtreg, fe` with `vce(robust)` or
+`vce(cluster)`, and `areg, vce(cluster)`.  `e(rmse)` keeps N - K.  Under
+a robust variance `xtreg, fe` no longer prints the F test that the panel
+effects are zero, which is a classical test.
+
+I am confident of the rule for `regress` and `xtreg`; Stata showed it
+for `xtreg, fe vce(robust)` only.  Block e9 pins it for `regress`,
+`areg` and `test` (34 pins).
+
+### State of the comparison
+
+`stata19.pins`: 951 results.  `compare.do` prints 1012; the 61 not
+confirmed are the rest of e8 (4), e9 (34), f9 (21) and `g1.aw.*` (2).
+Blocks f to i did not run this time; all of them except f9 and `g1.aw.*`
+were confirmed in run 3 and are checked on every build.
+
+### Decisions that are yours
+
+1. `e(df_m)` after `xtreg, fe vce(robust)` is stored as slopes - 1
+   because Stata returned 1 for two slopes.  One observation; e9 asks
+   for one and three slopes.
+2. `e(theta)` is now missing for unbalanced panels (it was the mean
+   theta).  Use `e(thta_50)` or the others.
+3. Still open from run 3: the collinearity rule (f9 has not run).

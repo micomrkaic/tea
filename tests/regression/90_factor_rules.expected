@@ -71,6 +71,11 @@ margins: atmeans is for models without factor variables or interactions;
 atmeans with a factor variable: rc = 198
 margins: 2.era#c.capital is an interaction; ask for the effect of a variable in it
 dydx of an interaction: rc = 111
+regress, cluster: e(df_r) = 9  N_clust = 10  rmse =  94.4084
+  test value: F(1, 9)  p = 0.0000471
+xtreg fe, robust: e(df_r) = 9  e(df_m) = 1
+areg, cluster: e(df_r) = 9
+areg, robust: e(df_r) = 188
 areg: _cons =  -58.7439  se =  12.4537  r2 = 0.9441  df_r = 188
 (observations now 172)
 (observations now 163)

@@ -57,7 +57,7 @@ RE classical: see e(N), e(N_g), e(sigma_u), e(sigma_e), e(rho), e(theta)
   sigma_u = 0
   sigma_e = 0.8847227154
   rho = 0
-  theta = 0
+  theta = .
 
 === RE with vce(cluster) ===
 
