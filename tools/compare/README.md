@@ -79,7 +79,7 @@ A pin that differs is one of three things, and only the log can say which:
 ## What has been confirmed
 
 `stata19.pins` holds the results confirmed in Stata so far: 1083 of the
-1085 that `compare.do` prints, from seven runs in StataNow 19.5 on
+1085 that `compare.do` prints, from eight runs in StataNow 19.5 on
 2026-12-09 and 2026-12-10.  `make compare-test` runs `compare.do` in tea
 and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
 confirmed result unnoticed.

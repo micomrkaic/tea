@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Seven runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Eight runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -15,6 +15,8 @@
 #     (1.6.72 had been installed where the PATH does not look), so its
 #     count, 1034 agreed, says nothing about 1.6.72.  Stata's side is
 #     what it is: tea 1.6.73 reproduces 1083 of the 1085.
+#   Run 8, against tea 1.6.73: 1085 results, 1072 agreed; the 13 others
+#     are the 11 ARIMA estimates below and the 2 pins not here.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to

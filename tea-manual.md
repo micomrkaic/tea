@@ -284,6 +284,15 @@ Summarize stores results in `r()`:
     display r(mean)
     display r(sd)
 
+Of Stata's `c()` values tea has four: `c(N)` and `c(k)`, the numbers of
+observations and variables in memory, `c(pi)`, and `c(tea_version)`,
+which Stata does not have.  They work in expressions and as macros
+(“`` `c(N)' ``”).  Any other name is an error (code 198), in either
+form.  Stata expands an undefined “`` `c(name)' ``” to nothing and goes
+on; tea does not, because a do-file that reads “`` `c(current_date)' ``”
+or “`` `c(pwd)' ``” would otherwise run to the end with an empty string
+where the date or the folder should be.
+
 ## Control flow
 
     * Conditional

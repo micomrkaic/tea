@@ -115,6 +115,17 @@ This list is intentionally short — most things you might expect to be
 tea-extensions are actually documented Stata commands (`dir`/`ls`/`rm`
 are all official Stata, despite their Unix flavor).
 
+## Stricter than Stata, on purpose
+
+- **`c()` values tea does not have are an error** (code 198), both as
+  `c(name)` in an expression and as `` `c(name)' `` in a macro.  tea has
+  `c(N)`, `c(k)`, `c(pi)` and `c(tea_version)`.  Stata expands an
+  undefined `` `c(name)' `` to nothing and continues, and so did tea up
+  to v1.6.73: a do-file written for Stata that read
+  `` `c(current_date)' ``, `` `c(pwd)' `` or `` `c(os)' `` ran on with an
+  empty string in its place.  (v1.6.74.)
+- **`merge m:m` is refused.**
+
 ## Reporting compatibility breaks
 
 If you find a tea behavior that differs from Stata, file a bug.
@@ -1341,3 +1352,29 @@ missing are the known difference above.
    `c(os)`, ...) expand to nothing, silently.  An error would be safer
    than an empty string; Stata itself gives an empty string for a name
    it does not know, so an error is a departure.  Not changed.
+
+## Run 8, and unknown c() values (v1.6.74)
+
+Run 8, StataNow 19.5 SE against tea 1.6.73, this time with the right
+binary on the PATH: 1085 results, 1072 agreed, as predicted.  The 13
+differences are the 11 ARIMA estimates (tol=1e-3 in `stata19.pins`) and
+the known difference `f11.dvc.a`, `f11.dvc.b`.  Nothing new.
+
+Changed in v1.6.74, by decision: a `c()` value tea does not have is an
+error, where Stata gives an empty string (see "Stricter than Stata, on
+purpose" above).
+
+- `` display "`c(os)'" `` stops with code 198 and names the value.  The
+  same in every place macros are expanded: a command line, an `if`
+  condition, a `foreach` list, a `forvalues` range, a `by` prefix.  `capture` catches it like any other error.
+- `display c(os)` was already an error, but said "variable os not
+  found" (code 111).  It now says what is wrong (code 198).
+- An option that happens to be called `c()` is not affected.
+
+### Decision that is yours
+
+The values a Stata do-file is most likely to ask for could be given
+instead of refused: `c(current_date)`, `c(current_time)`, `c(pwd)`,
+`c(os)`, `c(dirsep)`.  Their formats are documented and they are a few
+lines each.  Not done: you asked for the error, and which of them tea
+should have is yours to say.

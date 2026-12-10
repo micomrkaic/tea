@@ -42,6 +42,31 @@ local half = `c(N)'/2
 display "half of N: `half'"
 display "c(pi) as a macro: " %8.6f `c(pi)'
 display "c(tea_version) is not empty: " ("`c(tea_version)'" != "") "  as an expression: " (c(tea_version) != "")
+* a c() value tea does not have is an error (Stata gives an empty
+* string): macro form and expression form, and wherever macros expand
+capture noisily display "[`c(os)']"
+display "macro form: rc = " _rc
+capture noisily display c(os)
+display "expression form: rc = " _rc
+capture local d "`c(current_date)'"
+display "under capture: rc = " _rc "  d = [`d']"
+capture noisily foreach w in a `c(pwd)' {
+    display "never"
+}
+display "foreach list: rc = " _rc
+capture noisily forvalues i = 1/`c(maxvar)' {
+    display "never"
+}
+display "forvalues range: rc = " _rc
+capture noisily bysort `c(os)': gen z = _n
+display "by prefix: rc = " _rc
+local nm os
+capture noisily display "`c(`nm')'"
+display "name from a macro: rc = " _rc
+if "`c(N)'" == "7" {
+    display "a known c() value in an if condition"
+}
+display "c(os) inside a string is text"
 foreach v of varlist nosuch {
     display "never"
 }

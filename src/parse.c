@@ -307,6 +307,18 @@ static int validate_vars(Node *n, Frame *f, const char **err){
     if(!n) return 1;
     if(n->kind == N_CALL && !strcmp(n->text,"e"))
         return validate_vars(n->next, f, err);   /* skip the result-name arg */
+    if(n->kind == N_CALL && !strcmp(n->text,"c")){
+        /* c(name) with a name tea does not have (the ones it has, c(N),
+         * c(k), c(pi) and c(tea_version), were replaced by their values
+         * before the expression was parsed).  Say so, instead of
+         * "variable name not found". */
+        Node *arg = n->a;
+        char *buf = (char*)g_valerr_buf();
+        snprintf(buf, 128, "tea has no c() value called %.32s"
+                 " (it has c(N), c(k), c(pi), c(tea_version))",
+                 (arg && arg->kind == N_VAR) ? arg->text : "...");
+        *err = buf; return 0;
+    }
     if(n->kind == N_CALL && !strcmp(n->text,"scalar")){
         /* scalar(name): the value, whatever variables are called */
         Node *arg = n->a;

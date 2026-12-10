@@ -32,4 +32,19 @@ c(N) as a macro: [7] c(k): [1]
 half of N: 3.5
 c(pi) as a macro: 3.141593
 c(tea_version) is not empty: 1  as an expression: 1
+line 47: `c(os)': tea has no c() value of that name (it has c(N), c(k), c(pi), c(tea_version))
+macro form: rc = 198
+line 49: display: c(os): tea has no c() value called os (it has c(N), c(k), c(pi), c(tea_version))
+expression form: rc = 198
+under capture: rc = 198  d = []
+line 56: `c(pwd)': tea has no c() value of that name (it has c(N), c(k), c(pi), c(tea_version))
+foreach list: rc = 198
+line 60: `c(maxvar)': tea has no c() value of that name (it has c(N), c(k), c(pi), c(tea_version))
+forvalues range: rc = 198
+line 61: `c(os)': tea has no c() value of that name (it has c(N), c(k), c(pi), c(tea_version))
+by prefix: rc = 198
+line 64: `c(os)': tea has no c() value of that name (it has c(N), c(k), c(pi), c(tea_version))
+name from a macro: rc = 198
+a known c() value in an if condition
+c(os) inside a string is text
 foreach: varlist nosuch: variable not found
