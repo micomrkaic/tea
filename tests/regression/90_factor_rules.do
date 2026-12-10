@@ -106,6 +106,18 @@ display "atmeans with a factor variable: rc = " _rc
 capture noisily margins, dydx(2.era#c.capital)
 display "dydx of an interaction: rc = " _rc
 
+* clustered standard errors: tests and intervals on clusters - 1 df
+quietly regress invest value capital, vce(cluster firm)
+display "regress, cluster: e(df_r) = " e(df_r) "  N_clust = " e(N_clust) "  rmse = " %8.4f e(rmse)
+quietly test value
+display "  test value: F(" r(df) ", " r(df_r) ")  p = " %9.7f r(p)
+quietly xtreg invest value capital, fe vce(robust)
+display "xtreg fe, robust: e(df_r) = " e(df_r) "  e(df_m) = " e(df_m)
+quietly areg invest value capital, absorb(firm) vce(cluster firm)
+display "areg, cluster: e(df_r) = " e(df_r)
+quietly areg invest value capital, absorb(firm) vce(robust)
+display "areg, robust: e(df_r) = " e(df_r)
+
 * areg reports the constant, as xtreg fe does
 quietly areg invest value capital, absorb(firm)
 display "areg: _cons = " %9.4f _b[_cons] "  se = " %8.4f _se[_cons] "  r2 = " %6.4f e(r2) "  df_r = " e(df_r)

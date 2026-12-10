@@ -867,6 +867,12 @@ The implementation uses HC1 for robust and CR1 for clustered, matching
 Stata’s defaults. Cluster variables may be string (panel IDs) or
 numeric.
 
+With clustered standard errors the t tests, confidence intervals, the
+model F, `test` and `lincom` use (number of clusters − 1) degrees of
+freedom, and `e(df_r)` is that number; `e(rmse)` keeps $N-K$.  The same
+holds for `xtreg, fe` with `vce(robust)` (which clusters on the panel)
+or `vce(cluster)`, and for `areg` with `vce(cluster)`.
+
 ## Constraints and hypothesis tests
 
 After `regress`, use `test` for joint hypotheses and `lincom` for linear

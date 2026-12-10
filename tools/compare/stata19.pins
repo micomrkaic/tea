@@ -1,11 +1,14 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Three runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
+# Four runs in StataNow 19.5 SE on 2026-12-09, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
 #   Run 2, against tea 1.6.66: 464 results, 444 agreed.
 #   Run 3, against tea 1.6.68: 939 results, 922 agreed.
+#   Run 4, against tea 1.6.69: stopped in block e8 (a pin read e(theta),
+#          a matrix in Stata for unbalanced panels); of the 608 results it
+#          reached, 593 agreed.  12 pins of e8 are new here.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -18,8 +21,8 @@
 # there.  The values recorded are Stata's.  These are the 11 pins that
 # pins.py still lists as different when it is given the two raw logs.
 #
-# Not here: blocks e8 and f9 and the pins g1.aw.* (added after run 3,
-# not yet through Stata).
+# Not here: the rest of e8, blocks e9 and f9, and g1.aw.* (not yet
+# through Stata).
 #
 # `make compare-test` runs compare.do in tea and checks every pin below
 # (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
@@ -964,3 +967,15 @@ PIN i4.diff.rc 0
 PIN i4.diff.N 18
 PIN i4.diff.ll -250.8631217
 PIN i4.diff.sbic 28.83713744
+PIN e8.fe.df_m 11
+PIN e8.fe.df_a 9
+PIN e8.fe.rank 3
+PIN e8.fe_r.df_m 1
+PIN e8.fe_r.df_r 9
+PIN e8.fe_cl.df_m 1
+PIN e8.fe_cl.N_clust 10
+PIN e8.re.theta 0.8612236207
+PIN e8.re.df_m 2
+PIN e8.re.Tbar 20
+PIN e8.be.g_avg 20
+PIN e8.be.r2 0.8577682264

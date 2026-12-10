@@ -259,6 +259,7 @@ int do_areg(Cmd *c)
               return 198;
           }
       } }
+    int n_clust = 0;
     if(clustered || robust){
         /* sandwich: meat from scores, HC1-style with the dummy df */
         double *S = calloc((size_t)K*K, sizeof(double));
@@ -280,6 +281,7 @@ int do_areg(Cmd *c)
                         1.0, sg, Gc, sg, Gc, 0.0, S, K);
             double adj = ((double)Gc/(Gc-1))*(((double)n-1)/dfr);
             for(int i2 = 0; i2 < K*K; i2++) S[i2] *= adj;
+            n_clust = Gc;
             free(sg); free(cg); free(cvals);
         } else {
             for(long i = 0; i < n; i++)
@@ -311,7 +313,8 @@ int do_areg(Cmd *c)
         printf("Absorbed variable: %s                          Categories      = %8d\n", ab, G);
         printf("%s\n", clustered ? "(cluster-robust standard errors)"
                      : robust ? "(heteroskedasticity-robust standard errors)" : "");
-        p2_table(c->f->vars[yi].name, names, b, V, K, (int)dfr, 1);
+        /* clustered: t tests and intervals on (clusters - 1) df */
+        p2_table(c->f->vars[yi].name, names, b, V, K, n_clust > 1 ? n_clust - 1 : (int)dfr, 1);
         printf("Note: coefficients identical to including %d group indicators; df = N - K - G.\n", G);
     }
     {
@@ -326,7 +329,8 @@ int do_areg(Cmd *c)
             for(int b3 = 0; b3 < K; b3++)
                 fV[(size_t)col[a2]*Kfull + col[b3]] = V[(size_t)a2*K + b3];
         }
-        p2_post(c, "areg", c->f->vars[yi].name, fn, fb, fV, Kfull, n, (int)dfr, used, Nfull);
+        p2_post(c, "areg", c->f->vars[yi].name, fn, fb, fV, Kfull, n,
+                n_clust > 1 ? n_clust - 1 : (int)dfr, used, Nfull);
         for(int k = 0; k < Kfull; k++) c->ws->last_est->omitted[k] = om[k];
         free(fn); free(fb); free(fV);
     }
@@ -347,7 +351,8 @@ int do_areg(Cmd *c)
         ASET("e(rss)", "%.10g", ssr);
         ASET("e(tss)", "%.10g", tss);
         ASET("e(df_m)", "%d", Kx);
-        ASET("e(df_r)", "%ld", dfr);
+        ASET("e(df_r)", "%ld", n_clust > 1 ? (long)n_clust - 1 : dfr);
+        if(n_clust > 1) ASET("e(N_clust)", "%d", n_clust);
         ASET("e(df_a)", "%d", G - 1);
         ASET("e(k_absorb)", "%d", G);
         #undef ASET
