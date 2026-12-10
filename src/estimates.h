@@ -44,6 +44,10 @@ typedef struct Estimates {
     double   sigma_u, sigma_e, rho;  /* variance components for FE */
     double   F_u, F_u_p;             /* test of u_i = 0 */
     double   corr_u_Xb;              /* corr(u_i, Xβ) — Stata reports this */
+    /* inference is asymptotic: the table reports z, and test and lincom
+     * use the chi-squared and normal distributions (xtreg re, the ML
+     * estimators, ivregress without `small`, arima, sspace) */
+    int      use_z;
 } Estimates;
 
 Estimates *est_new(void);

@@ -55,4 +55,20 @@ int tsop_expand_varlist(Frame *f, const char *varlist,
  * n_temps == 0.  Frees the columns' data arrays. */
 void tsop_drop_temps(Frame *f, int n_temps);
 
+/* The command whose varlists are being expanded: its [if] and [in], and
+ * the variables its earlier varlists read.  Factor variables take their
+ * levels from the rows these leave.  The dispatcher brackets every
+ * command with tsop_cmd_begin / tsop_cmd_end (save and restore, so a
+ * command run from inside another does not disturb it). */
+#define TSOP_MAX_REQ 256
+typedef struct {
+    int         active;
+    const char *ifexp;
+    long        in_lo, in_hi;
+    int         req[TSOP_MAX_REQ];
+    int         nreq;
+} TsopCmd;
+void tsop_cmd_begin(const char *ifexp, long in_lo, long in_hi, TsopCmd *save);
+void tsop_cmd_end(const TsopCmd *save);
+
 #endif

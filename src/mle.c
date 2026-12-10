@@ -20,6 +20,7 @@
 #include "mle.h"
 #include "stats.h"
 #include "linalg.h"
+#include "factor.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,24 +86,17 @@ static int ols_solve_for_init(double *X, double *y, long N, int K,
         free(Xc2); free(yc2);
         return 0;
     }
-    /* Rank-deficient: identify omitted via Gram-Schmidt with column
-     * dropping (same algorithm as regress.c uses). */
-    double *G = malloc((size_t)N*K*sizeof(double));
-    memcpy(G, X, (size_t)N*K*sizeof(double));
-    double *norms = malloc(K*sizeof(double));
-    for(int j=0;j<K;j++){
-        for(int k=0;k<j;k++) if(!omitted[k]){
-            double dot=0;
-            for(long i=0;i<N;i++) dot += G[(size_t)j*N+i]*G[(size_t)k*N+i];
-            double scale = dot/norms[k];
-            for(long i=0;i<N;i++) G[(size_t)j*N+i] -= scale*G[(size_t)k*N+i];
-        }
-        double nn=0;
-        for(long i=0;i<N;i++) nn += G[(size_t)j*N+i]*G[(size_t)j*N+i];
-        norms[j] = nn;
-        if(nn < 1e-12){ omitted[j]=1; norms[j]=1; }
+    /* Rank-deficient: omit the columns the earlier ones span, the
+     * constant (the last column, when it is one) taken first — the same
+     * rule as regress. */
+    {
+        int prio = -1;
+        const double *last = X + (size_t)(K-1)*N; int cst = last[0] != 0;
+        for(long i=1;i<N && cst;i++) if(last[i] != last[0]) cst = 0;
+        if(cst) prio = K-1;
+        int n_om = tea_collinear_omit(X, N, K, prio, K - eff_rank, omitted);
+        *rank = K - n_om;
     }
-    free(G); free(norms);
 
     /* Re-solve dropping the omitted columns. */
     int Kr=0; for(int j=0;j<K;j++) if(!omitted[j]) Kr++;

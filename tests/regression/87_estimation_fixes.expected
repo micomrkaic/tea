@@ -47,13 +47,14 @@ line 35: egen: unknown function nosuchfn()
                  rowtotal rowmean rowmin rowmax rowsd rowmiss rownonmiss
 unknown egen function: rc=133
 (200 values changed)
-             c |      Count     Percent
----------------+----------------------
-             1 |         83      41.50
-             2 |        102      51.00
-             3 |         15       7.50
----------------+----------------------
-         Total |        200     100.00
+
+           c |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           1 |         83       41.50       41.50
+           2 |        102       51.00       92.50
+           3 |         15        7.50      100.00
+-------------+-----------------------------------
+       Total |        200      100.00
 (200 values changed)
   20
 line 44: recode: cannot read the new value `banana' in rule (1 = banana)

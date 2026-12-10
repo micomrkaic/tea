@@ -14,6 +14,7 @@
  *    approximation; COMPATIBILITY.md).
  *  - vecrank critical values: Osterwald-Lenum (1992), 5%%.
  */
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -586,14 +587,17 @@ int do_tsfilter(Cmd *c){
 #define VAR_MAXP 8
 static struct {
     int    valid;
-    int    m, p;                       /* variables, lags */
+    int    m, p;                       /* variables, highest lag */
+    int    nl;                         /* lags in the model */
+    int    lagv[VAR_MAXP];             /* which: 1 2, or 1 3, ... */
     char   names[VAR_MAXM][33];
     double A[VAR_MAXP][VAR_MAXM*VAR_MAXM];  /* A[l][i + m*j]: eq i, var j at lag l+1 */
     double cons_[VAR_MAXM];
     double Sigma[VAR_MAXM*VAR_MAXM];   /* ML (divisor T) */
     long   T;
-    /* per-equation classical VCE over the stacked coef vector (for granger) */
-    int    Keq;                        /* m*p + 1 */
+    /* per-equation VCE over the stacked coef vector (for granger):
+     * column li*m + j is variable j at the li-th lag of the model */
+    int    Keq;                        /* m*nl + 1 */
     double *beq;                       /* m x Keq */
     double *Veq;                       /* m x Keq x Keq */
     /* irf storage */
@@ -607,32 +611,50 @@ int do_var(Cmd *c){
     int *vs=NULL, nv, n_temps=0; const char *vlerr=NULL;
     nv = tsop_expand_varlist(c->f, c->varlist, &vs, &n_temps, &vlerr);
     if(nv < 2 || nv > VAR_MAXM){ tea_err("var: 2..%d variables required\n", VAR_MAXM);
-        free(vs); return 111; }
-    int p = 2;
-    char lb[16]="";
+        free(vs); tsop_drop_temps(c->f,n_temps); return 111; }
+    /* lags(numlist): 2, 1/2, 1 3, 1/2 4 ... — the lags in the model.
+     * Default 1 2. */
+    int lagv[VAR_MAXP], nlag = 0, p = 0;
+    char lb[64]="";
     if(opt_value(c->options,"lags",lb,sizeof lb) && lb[0]){
-        const char *sl = strchr(lb,'/');
-        p = atoi(sl? sl+1 : lb);
-    }
-    if(p < 1 || p > VAR_MAXP){ tea_err("var: lags out of range\n"); free(vs); return 198; }
+        char in[VAR_MAXP+1] = {0};
+        char *sv2 = NULL; int bad = 0;
+        for(char *t = strtok_r(lb, " ,", &sv2); t && !bad; t = strtok_r(NULL, " ,", &sv2)){
+            char *e1 = NULL; long a = strtol(t, &e1, 10), b = a;
+            if(e1 == t) bad = 1;
+            else if(*e1 == '/'){ char *e2 = NULL; b = strtol(e1+1, &e2, 10); if(e2 == e1+1 || *e2) bad = 1; }
+            else if(*e1) bad = 1;
+            if(!bad && (a < 1 || b < a || b > VAR_MAXP)) bad = 1;
+            for(long l = a; l <= b && !bad; l++) in[l] = 1;
+        }
+        if(bad){ tea_err("var: lags() takes lags between 1 and %d, as in lags(1/2) or lags(1 3)\n", VAR_MAXP);
+            free(vs); tsop_drop_temps(c->f,n_temps); return 198; }
+        for(int l = 1; l <= VAR_MAXP; l++) if(in[l]){ lagv[nlag++] = l; p = l; }
+    } else { lagv[0] = 1; lagv[1] = 2; nlag = 2; p = 2; }
+    if(nlag < 1){ tea_err("var: lags out of range\n"); free(vs); tsop_drop_temps(c->f,n_temps); return 198; }
+    /* dfk: the residual covariance and the standard errors divide by
+     * T - K rather than T; small: t rather than z */
+    int o_dfk = opt_present(c->options, "dfk");
+    int o_small = opt_present(c->options, "small");
     size_t *rows = malloc(c->f->nobs*sizeof(size_t));
     long n = ts_sample(c->f, vs, nv, rows);
     if(n < 0){ free(vs); free(rows); tsop_drop_temps(c->f,n_temps); return 111; }
     long T = n - p;
-    int m = nv, K = m*p + 1;
+    int m = nv, K = m*nlag + 1;
     if(T <= K+1){ tea_err("var: insufficient observations\n");
         free(vs); free(rows); tsop_drop_temps(c->f,n_temps); return 2000; }
     double *X = malloc((size_t)T*K*sizeof(double));
     for(long t=0;t<T;t++){
         int col=0;
-        for(int l=1;l<=p;l++)
+        for(int li=0;li<nlag;li++)
             for(int j=0;j<m;j++)
-                X[(size_t)(col++)*T + t] = c->f->vars[vs[j]].num[rows[t+p-l]];
+                X[(size_t)(col++)*T + t] = c->f->vars[vs[j]].num[rows[t+p-lagv[li]]];
         X[(size_t)(K-1)*T + t] = 1.0;
     }
     free(g_var.beq); free(g_var.Veq); free(g_var.irf); free(g_var.oirf);
     memset(&g_var, 0, sizeof g_var);
     g_var.m=m; g_var.p=p; g_var.T=T; g_var.Keq=K;
+    g_var.nl=nlag; for(int li=0;li<nlag;li++) g_var.lagv[li]=lagv[li];
     for(int j=0;j<m;j++) snprintf(g_var.names[j],33,"%s",c->f->vars[vs[j]].name);
     g_var.beq = calloc((size_t)m*K, sizeof(double));
     g_var.Veq = calloc((size_t)m*K*K, sizeof(double));
@@ -640,6 +662,7 @@ int do_var(Cmd *c){
     double *Binv = calloc((size_t)K*K,sizeof(double));
     double loglik = 0; (void)loglik;
     double *r2 = calloc(m,sizeof(double)), *rmse = calloc(m,sizeof(double));
+    double *rssv = calloc(m,sizeof(double));
     for(int i=0;i<m;i++){
         double *y = malloc((size_t)T*sizeof(double));
         for(long t=0;t<T;t++) y[t] = c->f->vars[vs[i]].num[rows[t+p]];
@@ -647,18 +670,21 @@ int do_var(Cmd *c){
         double *e = E + (size_t)i*T;
         if(ts_ols(X,y,T,K,b,e,Binv)){ tea_err("var: singular system\n");
             free(y); free(X); free(E); free(Binv); free(vs); free(rows);
-            free(r2); free(rmse); tsop_drop_temps(c->f,n_temps); return 2000; }
+            free(r2); free(rmse); free(rssv); tsop_drop_temps(c->f,n_temps); return 2000; }
         double rss=0, tss=0, mean=0;
         for(long t=0;t<T;t++) mean += y[t]; mean/=T;
         for(long t=0;t<T;t++){ rss+=e[t]*e[t]; tss+=(y[t]-mean)*(y[t]-mean); }
         r2[i] = tss>0? 1.0-rss/tss : 0;
         rmse[i] = sqrt(rss/(T-K));
-        double s2 = rss/(T-K);
+        rssv[i] = rss;
+        /* the variance of the estimates uses the ML residual variance
+         * (divisor T), or T - K with dfk */
+        double s2 = o_dfk ? rss/(T-K) : rss/T;
         double *V = g_var.Veq + (size_t)i*K*K;
         for(int a=0;a<K;a++) for(int b2=0;b2<K;b2++)
             V[(size_t)a*K+b2] = s2*Binv[(size_t)a*K+b2];
-        for(int l=0;l<p;l++) for(int j=0;j<m;j++)
-            g_var.A[l][i + m*j] = b[l*m + j];
+        for(int li=0;li<nlag;li++) for(int j=0;j<m;j++)
+            g_var.A[lagv[li]-1][i + m*j] = b[li*m + j];
         g_var.cons_[i] = b[K-1];
         free(y);
     }
@@ -668,50 +694,116 @@ int do_var(Cmd *c){
         g_var.Sigma[i + m*j] = s/T;
     }
     /* log likelihood, information criteria */
+    double ll = 0, aic = 0, hq = 0, sb = 0, detml = 0;
     {
         double *Sg = malloc((size_t)m*m*sizeof(double));
         memcpy(Sg, g_var.Sigma, (size_t)m*m*sizeof(double));
         double ldet=0;
         if(LAPACKE_dpotrf(LAPACK_COL_MAJOR,'U',m,Sg,m)==0)
             for(int i=0;i<m;i++) ldet += 2.0*log(Sg[(size_t)i*m+i]);
-        double ll = -0.5*T*(m*log(2*M_PI) + m) - 0.5*T*ldet;
-        double aic = (-2.0*ll + 2.0*(double)m*K)/T;
-        double hq  = (-2.0*ll + 2.0*log(log((double)T))*(double)m*K)/T;
-        double sb  = (-2.0*ll + log((double)T)*(double)m*K)/T;
-        printf("Vector autoregression\n\n");
-        printf("Sample: %ld obs                                 Observations  = %8ld\n", T, T);
-        printf("Log-likelihood = %10.4f                     AIC           = %10.5f\n", ll, aic);
-        printf("                                                HQIC          = %10.5f\n", hq);
-        printf("                                                SBIC          = %10.5f\n", sb);
+        detml = exp(ldet);
+        ll = -0.5*T*(m*log(2*M_PI) + m) - 0.5*T*ldet;
+        aic = (-2.0*ll + 2.0*(double)m*K)/T;
+        hq  = (-2.0*ll + 2.0*log(log((double)T))*(double)m*K)/T;
+        sb  = (-2.0*ll + log((double)T)*(double)m*K)/T;
         free(Sg);
     }
+    if(!c->quiet){
+    printf("Vector autoregression\n\n");
+    printf("Sample: %ld obs                                 Observations  = %8ld\n", T, T);
+    printf("Log-likelihood = %10.4f                     AIC           = %10.5f\n", ll, aic);
+    printf("                                                HQIC          = %10.5f\n", hq);
+    printf("                                                SBIC          = %10.5f\n", sb);
     printf("\nEquation          Params      RMSE     R-sq\n");
     printf("--------------------------------------------\n");
     for(int i=0;i<m;i++)
         printf("%-18s %5d %9.4g %8.4f\n", g_var.names[i], K, rmse[i], r2[i]);
     printf("--------------------------------------------\n");
-    double zc = gsl_cdf_ugaussian_Pinv(0.975);
+    double zc = o_small ? gsl_cdf_tdist_Pinv(0.975, (double)(T-K)) : gsl_cdf_ugaussian_Pinv(0.975);
     for(int i=0;i<m;i++){
         printf("\n------------------------------------------------------------------------------\n");
-        printf("%12.12s |   Estimate  Std. error      z p-value     lower 95%%   upper 95%%\n",
-               g_var.names[i]);
+        printf("%12.12s |   Estimate  Std. error      %c p-value     lower 95%%   upper 95%%\n",
+               g_var.names[i], o_small ? 't' : 'z');
         printf("-------------+----------------------------------------------------------------\n");
         double *b = g_var.beq + (size_t)i*K;
         double *V = g_var.Veq + (size_t)i*K*K;
         for(int col=0;col<K;col++){
             char nm[48];
             if(col==K-1) snprintf(nm,sizeof nm,"_cons");
-            else snprintf(nm,sizeof nm,"%s L%d", g_var.names[col%m], col/m + 1);
+            else snprintf(nm,sizeof nm,"%s L%d", g_var.names[col%m], lagv[col/m]);
             double se = sqrt(V[(size_t)col*K+col]);
             double z = b[col]/se;
-            double pv = 2.0*(1.0-gsl_cdf_ugaussian_P(fabs(z)));
+            double pv = o_small ? 2.0*gsl_cdf_tdist_Q(fabs(z), (double)(T-K))
+                                : 2.0*(1.0-gsl_cdf_ugaussian_P(fabs(z)));
             printf("%12.12s | %10.6g  %10.6g %7.2f %6.3f    %10.6g  %10.6g\n",
                    nm, b[col], se, z, pv, b[col]-zc*se, b[col]+zc*se);
         }
     }
     printf("------------------------------------------------------------------------------\n");
+    if(o_dfk) printf("Residual covariance and standard errors divide by T - K (dfk).\n");
+    }
+
+    /* stored results */
+    {
+        char bb[48], key[120];
+        #define VSET(name, fmt_, val) do{ snprintf(bb, sizeof bb, fmt_, val); mac_set(&c->ip->rret, name, bb); }while(0)
+        mac_set(&c->ip->rret, "e(cmd)", "var");
+        VSET("e(N)", "%ld", T);
+        VSET("e(neqs)", "%d", m);
+        VSET("e(k)", "%d", m*K);
+        VSET("e(df_eq)", "%d", K);
+        VSET("e(mlag)", "%d", p);
+        VSET("e(ll)", "%.10g", ll);
+        VSET("e(aic)", "%.10g", aic);
+        VSET("e(hqic)", "%.10g", hq);
+        VSET("e(sbic)", "%.10g", sb);
+        VSET("e(detsig_ml)", "%.10g", detml);
+        VSET("e(detsig)", "%.10g", o_dfk ? detml * pow((double)T/(double)(T-K), m) : detml);
+        VSET("e(fpe)", "%.10g", detml * pow((double)(T+K)/(double)(T-K), m));
+        if(o_small) VSET("e(df_r)", "%ld", T-K);
+        if(c->f->ts_time >= 0){
+            VSET("e(tmin)", "%.10g", c->f->vars[c->f->ts_time].num[rows[p]]);
+            VSET("e(tmax)", "%.10g", c->f->vars[c->f->ts_time].num[rows[n-1]]);
+        }
+        {
+            char dv[400] = ""; size_t pos = 0;
+            for(int i=0;i<m && pos+34<sizeof dv;i++)
+                pos += (size_t)snprintf(dv+pos, sizeof dv-pos, "%s%s", i?" ":"", g_var.names[i]);
+            mac_set(&c->ip->rret, "e(depvar)", dv);
+        }
+        for(int i=0;i<m;i++){
+            double *b = g_var.beq + (size_t)i*K;
+            double *V = g_var.Veq + (size_t)i*K*K;
+            snprintf(key,sizeof key,"e(rmse_%d)",i+1); VSET(key, "%.10g", rmse[i]);
+            snprintf(key,sizeof key,"e(r2_%d)",i+1);   VSET(key, "%.10g", r2[i]);
+            snprintf(key,sizeof key,"e(obs_%d)",i+1);  VSET(key, "%ld", T);
+            snprintf(key,sizeof key,"e(k_%d)",i+1);    VSET(key, "%d", K);
+            snprintf(key,sizeof key,"e(df_m%d)",i+1);  VSET(key, "%d", K-1);
+            if(rssv[i] > 0){
+                snprintf(key,sizeof key,"e(ll_%d)",i+1);
+                VSET(key, "%.10g", -0.5*T*(1.0 + log(2*M_PI) + log(rssv[i]/T)));
+                /* Wald test that every coefficient but the constant is 0:
+                 * (TSS - RSS) / s2 with the s2 the standard errors use */
+                double tss_i = r2[i] < 1 ? rssv[i]/(1.0-r2[i]) : 0;
+                double s2 = o_dfk ? rssv[i]/(T-K) : rssv[i]/T;
+                snprintf(key,sizeof key, o_small ? "e(F_%d)" : "e(chi2_%d)", i+1);
+                VSET(key, "%.10g", o_small ? (tss_i-rssv[i])/s2/(K-1) : (tss_i-rssv[i])/s2);
+            }
+            /* _b[eq:L.var], _b[eq:L2.var], _b[eq:_cons] and their _se */
+            for(int col=0;col<K;col++){
+                char cn[80];
+                if(col==K-1) snprintf(cn,sizeof cn,"_cons");
+                else if(lagv[col/m]==1) snprintf(cn,sizeof cn,"L.%s",g_var.names[col%m]);
+                else snprintf(cn,sizeof cn,"L%d.%s",lagv[col/m],g_var.names[col%m]);
+                snprintf(key,sizeof key,"_b[%s:%s]",g_var.names[i],cn); VSET(key, "%.10g", b[col]);
+                snprintf(key,sizeof key,"_se[%s:%s]",g_var.names[i],cn);
+                VSET(key, "%.10g", sqrt(V[(size_t)col*K+col]));
+            }
+        }
+        #undef VSET
+    }
     g_var.valid = 1;
-    free(X); free(E); free(Binv); free(vs); free(rows); free(r2); free(rmse);
+    free(X); free(E); free(Binv); free(vs); free(rows); free(r2); free(rmse); free(rssv);
     tsop_drop_temps(c->f,n_temps);
     return 0;
 }
@@ -720,7 +812,7 @@ int do_vargranger(Cmd *c);
 int do_vargranger(Cmd *c){
     (void)c;
     if(!g_var.valid){ tea_err("vargranger: run var first\n"); return 301; }
-    int m=g_var.m, p=g_var.p, K=g_var.Keq;
+    int m=g_var.m, p=g_var.nl, K=g_var.Keq;    /* p: the number of lags in the model */
     printf("Granger causality Wald tests\n");
     printf("------------------------------------------------------------------\n");
     printf("  Equation           Excluded             chi2     df      p-value\n");

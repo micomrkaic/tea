@@ -845,3 +845,96 @@ last is the return code just mentioned.  `make compare-test` checks all
   observed-information standard errors.  They are not in `compare.do`.
 - Unbalanced panels, factor variables, `margins`, `tabulate`, `merge`
   and `reshape` are not in `compare.do` either.
+
+## Before the third comparison: panels with holes, factor variables, tabulate, merge, reshape, var (v1.6.68)
+
+The five areas asked for next were added to `tools/compare/compare.do`
+(blocks E to I, 477 new pins).  Writing them and running them in tea
+alone, before any Stata run, turned up the following.  Every number
+below was checked against an independent computation (numpy, pandas);
+the conventions are Stata's as documented, and the next Stata run is
+what confirms or corrects them.  `stata19.pins` still holds the 461
+results Stata has confirmed; all 461 still agree.
+
+### Results that were wrong
+
+| What | Before | Now |
+|---|---|---|
+| `tabulate a b` | a one-way table of `a`; `b` was dropped without a word | a two-way table, with `chi2`, `lrchi2`, `V`, `row`, `column`, `cell`, `nofreq` |
+| `tabulate x`, `x` numeric | values in string order (1, 10, 2), missing shown as a category | numeric order, missing left out unless `missing` |
+| `regress y i.a#i.b` | only the cells where neither factor is at base | every cell but the one where both are (Stata's model; a different fit) |
+| `regress y i.a#c.x` | a slope for the non-base levels only | a slope for every level, unless `x` is in the model too |
+| `regress y i.a i.a#i.b` | `(K_a-1)(K_b-1)` cells | for each level of `a`, the non-base levels of `b` |
+| `a#b` with bare names | `a` and `b` taken as continuous | factors, as in Stata |
+| `i.x` with `if`, or with lags | levels and base from the whole dataset: levels outside the sample listed as omitted, and a base level outside the sample left the wrong level out | levels and base from the estimation sample |
+| collinear regressors | the one with the smallest pivot was dropped, sometimes the constant | the later one in the list; the constant stays |
+| `test` after `xtreg, re`, `logit`, `probit`, `poisson`, `ivregress`, `arima` | F with residual degrees of freedom | chi-squared; `lincom` reports z |
+| `xtreg, re` table | t and its p-values | z |
+| `corr(u_i, Xb)` in `xtreg, fe` | correlation over panels (-0.1698 on Grunfeld) | over observations (-0.1517) |
+| `var ..., lags(1 3)` | fitted `lags(1)` | fits lags 1 and 3 |
+| `var` standard errors | residual variance divided by T - K, labeled z | divided by T (`dfk` for T - K, `small` for t) |
+| `merge 1:1` on a key that repeats | merged anyway | return code 459, data untouched |
+| `merge` when `_merge` exists | overwrote it | return code 110 |
+| `merge ..., assert()` that fails | printed a message, return code 0 | return code 9 |
+| `merge ..., update` | `_merge` was 3 for every matched row | 4 where a missing value was filled, 5 where the two disagree |
+| `merge ..., keepusing(typo)` | ignored | return code 111 |
+| `margins` in a model with interactions or factor variables | treated every coefficient as a variable of its own: `dydx(x)` ignored `c.x#c.x` and `2.a#c.x`, and a factor level got a derivative | the derivative runs through every term; a factor level gets the change from its base |
+| `margins` after `poisson` | used the probit formulas | the Poisson mean |
+
+### Added
+
+- Factor variables: `ib(first)`, `ib(last)`, `ib(freq)`, `ibn.`,
+  `i#.var`; `_b[1.firm]` and `_b[1b.firm]` read 0 for a base level;
+  `_b[c.x]` is `_b[x]`.
+- `test` takes factor and time-series names (`test 2.firm 3.firm`,
+  `test 2.firm = 3.firm`); `testparm` (`testparm i.firm`,
+  `testparm i.era#c.value`).
+- `tabulate`: `missing`, `sort`, `nolabel`, `generate()`; `tab1`;
+  `r(N)`, `r(r)`, `r(c)`, `r(chi2)`, `r(p)`, `r(chi2_lr)`, `r(p_lr)`,
+  `r(CramersV)`.
+- `margins`: `post`; `dydx(factor)` for every level.
+- `areg` reports `_cons` (the same number and standard error as
+  `xtreg, fe`) and stores `e(N)`, `e(r2)`, `e(r2_a)`, `e(rmse)`,
+  `e(rss)`, `e(tss)`, `e(df_m)`, `e(df_r)`, `e(df_a)`.
+- `xtreg` stores `e(g_min)`, `e(g_avg)`, `e(g_max)`, `e(df_m)`,
+  `e(rank)`; fe adds `e(F)`, `e(F_f)`, `e(corr)`, `e(df_r)`, `e(df_a)`,
+  `e(rss)`; re adds `e(chi2)`, `e(Tbar)` and the spread of theta,
+  `e(thta_min)` `e(thta_5)` `e(thta_50)` `e(thta_95)` `e(thta_max)`; be
+  adds `e(rmse)`, `e(F)`, `e(df_m)`, `e(df_r)`.
+- `regress` stores `e(rank)`, `e(mss)`, `e(rss)`, `e(ll)`, `e(ll_0)`.
+- `var` stores its results (see the manual) and its coefficients as
+  `_b[y1:L.y2]`.
+- `describe` stores `r(N)` and `r(k)`; `c(N)`, `c(k)`, `c(pi)`.
+- `reshape wide` orders the new variables by j value, then stub
+  (`inc80 ue80 inc81 ue81`).
+
+### Decisions that are yours
+
+1. `tabulate` prints `Freq.`, `Percent`, `Cum.` where it printed
+   `Count`, `Percent`.
+2. `margins, dydx(*)` lists continuous variables first, then factor
+   levels; Stata lists them in model order.
+3. `e(theta)` is kept as the mean theta for unbalanced panels, next to
+   the `thta_*` results.
+4. After a failed `assert()` the merged data stay in memory.  That is my
+   reading of Stata; the pin `h4.assert.rc` checks only the return code.
+5. Refused, not implemented: `var` with `exog()` or `noconstant`,
+   `tabulate` with `summarize()`, `exact`, `expected`, `matcell()`,
+   `reshape` with no arguments (to undo the last reshape), `merge 1:1 _n`,
+   `i(2 3).var`.
+
+### Not checkable until the Stata run
+
+The 477 new pins rest on my reading of Stata's conventions.  The ones I
+am least sure of: `e(rmse_#)` in `var` (I divide by T - K), `r(N)` of
+`tabulate` with aweights, the percentile rule behind `e(thta_50)`,
+whether `_b[1.firm]` (without the `b`) reads 0 for a base level, and the
+order of `reshape wide`'s new variables.
+
+### Open
+
+- Coefficient names are 32 characters; a longer interaction name
+  (`3.industry_group#2.region_code#c.x`) is cut, and `predict` and
+  `margins` then cannot rebuild that column.
+- `i.var#c.L.x`: still no time-series operator inside a factor term.
+- `areg` takes plain variables only (no `i.`, no `L.`).

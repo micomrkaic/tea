@@ -2,29 +2,34 @@
  * Copyright (C) 2026 Mico Mrkaic
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * factor.c — Implementation of Stata-style factor-variable expansion.
+ * factor.c — Stata-style factor-variable expansion.
  *
- * See factor.h for the grammar.  Three phases:
+ * See factor.h for the grammar.  The expansion works on the whole
+ * varlist, not on one token, because which cells of an interaction
+ * become columns depends on what else is in the model:
  *
- *   1. Parse the token into a list of "terms".  Each term is a list of
- *      "atoms" joined by '#'.  `##` is unrolled into multiple terms:
- *      A##B → {A, B, A#B}; A##B##C → {A, B, C, A#B, A#C, B#C, A#B#C}.
+ *   1. PLAN.  Every token of the varlist is parsed into terms (a term is
+ *      a list of atoms joined by '#'; `##` unrolls into main effects and
+ *      all interactions).  Plain variables are registered as continuous
+ *      one-atom terms.  The plan is the list of terms in the model.
  *
- *   2. For each term, enumerate the column space:
- *      - For each `i.` atom: collect the sorted unique non-missing levels
- *        of its variable.  Pick the base level (smallest unless `ib<n>.`).
- *      - For each `c.` atom: a single "slot" (no enumeration).
- *      - The cross-product of (non-base levels of each i. atom) gives
- *        the set of cells to materialise.  If any non-base level is
- *        present for ALL i. atoms in the term, that cell becomes one
- *        output column.
+ *   2. LEVELS.  The levels of an `i.` atom are the values its variable
+ *      takes in the estimation sample (the rows the command will use),
+ *      and the base level is the smallest of those unless the atom says
+ *      otherwise (ib#., ib(first), ib(last), ib(freq), ibn.).
  *
- *   3. For each cell: compute its values over all rows.  A cell's value
- *      at row r is the product of:
- *      - For each `i.` atom in the term: 1 if var[r] == level, else 0.
- *      - For each `c.` atom in the term: the value of var[r].
- *      Missing values propagate.  Append the column with a canonical
- *      display name.
+ *   3. CELLS.  A term's cells are all combinations of its atoms' levels,
+ *      the last atom varying fastest.  A cell is left out when a subset S
+ *      of its atoms sits at base levels and the term without S is itself
+ *      in the model (the empty term — the constant — always counts).
+ *      So i.a alone drops its base level; i.a#i.b alone drops only the
+ *      cell where both are at base; i.a i.a#i.b keeps, for every level
+ *      of a, the non-base levels of b; and i.a##i.b keeps only the cells
+ *      where neither is at base.  i.a#c.x has a slope for every level of
+ *      a unless x is in the model too.
+ *
+ *   4. COLUMNS.  A cell's value at a row is the product of the level
+ *      indicators and the continuous variables; missing propagates.
  */
 #define _GNU_SOURCE
 #include "factor.h"
@@ -38,287 +43,299 @@
 
 /* ---- token detection -------------------------------------------------- */
 
+static bool is_name_start(int ch){ return isalpha(ch) || ch == '_'; }
+
 bool factor_is_factor_token(const char *tok)
 {
     if(!tok || !*tok) return false;
-    /* Quick win: contains '#' anywhere */
     if(strchr(tok, '#')) return true;
-    /* Otherwise must start with i., c., or ib<digits>. */
     if(tok[0] == 'i' && tok[1] == '.') return true;
     if(tok[0] == 'c' && tok[1] == '.') return true;
-    if(tok[0] == 'i' && tok[1] == 'b' && isdigit((unsigned char)tok[2])){
-        const char *p = tok + 2;
-        while(isdigit((unsigned char)*p)) p++;
-        if(*p == '.') return true;
+    if(!strncmp(tok, "ibn.", 4)) return true;
+    if(!strncmp(tok, "ib(", 3)) return true;
+    /* ib<digits>.  b<digits>.  i<digits>. */
+    {
+        const char *p = NULL;
+        if(tok[0] == 'i' && tok[1] == 'b' && isdigit((unsigned char)tok[2])) p = tok + 2;
+        else if((tok[0] == 'i' || tok[0] == 'b') && isdigit((unsigned char)tok[1])) p = tok + 1;
+        if(p){
+            while(isdigit((unsigned char)*p)) p++;
+            if(*p == '.' && is_name_start((unsigned char)p[1])) return true;
+        }
     }
-    /* Coefficient-name form: <integer>.<varname> — a single-column
-     * indicator that appears in coefficient tables and is what
-     * predict/margins need to re-materialize.  Examples: "2.country",
-     * "2010.year".  We require: starts with digit, contains '.' before
-     * any non-digit, and the part after '.' is a valid identifier. */
+    /* Coefficient-name form: <integer>[b|o|bn].<varname> — one level's
+     * indicator, as it appears in coefficient tables. */
     if(isdigit((unsigned char)tok[0])){
         const char *p = tok;
         while(isdigit((unsigned char)*p)) p++;
-        if(*p == '.' && (isalpha((unsigned char)p[1]) || p[1] == '_')) return true;
+        if(*p == 'b' && p[1] == 'n') p += 2;
+        else if(*p == 'b' || *p == 'o') p++;
+        if(*p == '.' && is_name_start((unsigned char)p[1])) return true;
     }
     return false;
 }
 
-/* ---- atom and term data types ----------------------------------------- */
+/* ---- atoms and terms -------------------------------------------------- */
+
+enum { BASE_FIRST = 0, BASE_LEVEL, BASE_LAST, BASE_FREQ, BASE_NONE };
 
 typedef struct {
-    char kind;            /* 'I' = factor expansion, 'C' = continuous,
-                           * 'L' = single fixed level indicator (coef-name
-                           *       form: "2.g" — no base dropping, just
-                           *       a 1/0 indicator for the specified level) */
+    char kind;            /* 'I' factor, 'C' continuous, 'L' one fixed level */
     char varname[33];
-    long base_level;      /* 'I': base level (LONG_MIN = smallest);
-                           * 'L': the pinned level for the indicator. */
-    int  var_idx;         /* resolved column index in the frame */
+    int  base_mode;       /* 'I': how the base level is chosen */
+    long level;           /* 'I' with BASE_LEVEL: the base; 'L': the level */
+    int  var_idx;
 } Atom;
 
 #define MAX_ATOMS_PER_TERM 8
+#define MAX_TERMS          64
 
 typedef struct {
     Atom atoms[MAX_ATOMS_PER_TERM];
     int  n_atoms;
 } Term;
 
-/* Parse a single atom from `*p`.  Returns 0 ok, -1 error.  Advances *p
- * past the atom.  Allowed forms: i.var, ib<n>.var, c.var. */
-static int parse_atom(const char **p, Atom *out, const char **err)
+static int read_long(const char **s, long *out)
+{
+    const char *p = *s; long b = 0; int n = 0;
+    while(isdigit((unsigned char)*p)){ b = b*10 + (*p - '0'); p++; n++; }
+    *s = p; *out = b;
+    return n;
+}
+
+/* Parse one atom.  `in_interaction` says the atom is one of several
+ * joined by '#': there a bare name is a factor (a#b is i.a#i.b), which
+ * is Stata's rule. */
+static int parse_atom(const char **p, Atom *out, bool in_interaction, const char **err)
 {
     const char *s = *p;
     memset(out, 0, sizeof *out);
-    out->base_level = (long)0x8000000000000000LL;  /* LONG_MIN sentinel */
+    out->base_mode = BASE_FIRST;
 
     if(s[0] == 'i' && s[1] == '.'){
-        out->kind = 'I';
-        s += 2;
+        out->kind = 'I'; s += 2;
     } else if(s[0] == 'c' && s[1] == '.'){
-        out->kind = 'C';
-        s += 2;
-    } else if(s[0] == 'i' && s[1] == 'b' && isdigit((unsigned char)s[2])){
-        out->kind = 'I';
-        s += 2;
-        long b = 0;
-        while(isdigit((unsigned char)*s)){ b = b*10 + (*s - '0'); s++; }
+        out->kind = 'C'; s += 2;
+    } else if(!strncmp(s, "ibn.", 4)){
+        out->kind = 'I'; out->base_mode = BASE_NONE; s += 4;
+    } else if(!strncmp(s, "ib(", 3)){
+        out->kind = 'I'; s += 3;
+        if(!strncmp(s, "first)", 6)){ out->base_mode = BASE_FIRST; s += 6; }
+        else if(!strncmp(s, "last)", 5)){ out->base_mode = BASE_LAST; s += 5; }
+        else if(!strncmp(s, "freq)", 5)){ out->base_mode = BASE_FREQ; s += 5; }
+        else if(!strncmp(s, "none)", 5)){ out->base_mode = BASE_NONE; s += 5; }
+        else if(isdigit((unsigned char)*s)){
+            long b; read_long(&s, &b);
+            if(*s != ')'){ *err = "ib(): expected ')'"; return -1; }
+            s++; out->base_mode = BASE_LEVEL; out->level = b;
+        } else { *err = "ib(): expected first, last, freq, none or a level"; return -1; }
+        if(*s != '.'){ *err = "expected '.' after ib()"; return -1; }
+        s++;
+    } else if((s[0] == 'i' && s[1] == 'b' && isdigit((unsigned char)s[2]))
+              || (s[0] == 'b' && isdigit((unsigned char)s[1]))){
+        out->kind = 'I'; s += (s[0] == 'i') ? 2 : 1;
+        long b; read_long(&s, &b);
         if(*s != '.'){ *err = "expected '.' after ib<n>"; return -1; }
+        s++; out->base_mode = BASE_LEVEL; out->level = b;
+    } else if(s[0] == 'i' && isdigit((unsigned char)s[1])){
+        /* i<n>.var: the indicator of one level */
         s++;
-        out->base_level = b;
+        long b; read_long(&s, &b);
+        if(*s != '.'){ *err = "expected '.' after i<n>"; return -1; }
+        s++; out->kind = 'L'; out->level = b;
     } else if(isdigit((unsigned char)s[0])){
-        /* Coefficient-name form: <integer>.<varname>.  Single-column
-         * indicator (1 if var == integer, 0 otherwise) — no base
-         * dropping.  Used by predict/margins to re-materialize a
-         * specific dummy column whose name was stored in e->xnames. */
-        long b = 0;
-        while(isdigit((unsigned char)*s)){ b = b*10 + (*s - '0'); s++; }
-        if(*s != '.'){ *err = "expected '.' in coefficient-name token"; return -1; }
-        s++;
-        out->kind = 'L';
-        out->base_level = b;   /* repurposed: the pinned level */
+        /* <n>.var, and the names Stata gives base and omitted levels:
+         * <n>b.var, <n>o.var, <n>bn.var */
+        long b; read_long(&s, &b);
+        if(*s == 'b' && s[1] == 'n') s += 2;
+        else if(*s == 'b' || *s == 'o') s++;
+        if(*s != '.'){ *err = "expected '.' after the level"; return -1; }
+        s++; out->kind = 'L'; out->level = b;
     } else {
-        /* Plain variable name inside a #-interaction is treated as
-         * continuous (consistent with how Stata interprets bare names
-         * inside #).  This lets `c.gdp#c.pop` and `gdp#c.pop` both work. */
-        out->kind = 'C';
+        out->kind = in_interaction ? 'I' : 'C';
     }
-    /* Read variable name */
     int n = 0;
-    while(*s && (isalnum((unsigned char)*s) || *s == '_') && n < 32){
+    while(*s && (isalnum((unsigned char)*s) || *s == '_') && n < 32)
         out->varname[n++] = *s++;
-    }
     out->varname[n] = 0;
-    if(n == 0){ *err = "missing variable name in factor atom"; return -1; }
+    if(n == 0){ *err = "missing variable name in factor term"; return -1; }
     *p = s;
     return 0;
 }
 
-/* Parse the full token into one or more terms.  Returns 0 ok, -1 error.
- * Fills terms[0..*n_terms-1].  `##` produces a power-set of products
- * (main effects + all higher-order interactions). */
+/* The identity of an atom for the "is this term in the model" test.
+ * i.a, ib3.a and a bare a inside # are the same factor; c.x and a plain
+ * x are the same continuous variable; a fixed level is its own thing. */
+static void atom_sig(const Atom *a, char *out, size_t sz)
+{
+    if(a->kind == 'L') snprintf(out, sz, "L%ld:%s", a->level, a->varname);
+    else               snprintf(out, sz, "%c:%s", a->kind, a->varname);
+}
+
+static int cmp_str(const void *a, const void *b){ return strcmp((const char *)a, (const char *)b); }
+
+/* Signature of the atoms of t whose bit is set in `mask`: sorted, so
+ * a#b and b#a are one term.  The empty set gives "". */
+static void term_sig(const Term *t, unsigned mask, char *out, size_t sz)
+{
+    char parts[MAX_ATOMS_PER_TERM][48]; int n = 0;
+    for(int a = 0; a < t->n_atoms; a++)
+        if(mask & (1u << a)) atom_sig(&t->atoms[a], parts[n++], sizeof parts[0]);
+    qsort(parts, (size_t)n, sizeof parts[0], cmp_str);
+    size_t pos = 0; out[0] = 0;
+    for(int i = 0; i < n && pos + 1 < sz; i++)
+        pos += (size_t)snprintf(out + pos, sz - pos, "%s%s", i ? "|" : "", parts[i]);
+}
+
+/* Parse a token into terms.  `##` produces the main effects and every
+ * interaction of the atoms; duplicates (c.x##c.x) are kept once. */
 static int parse_token(const char *token, Term *terms, int *n_terms, const char **err)
 {
     *n_terms = 0;
-    /* Parse a sequence of atoms separated by '#' or '##'.  We collect
-     * them into a flat list with markers indicating whether the
-     * preceding '#' was a `##`. */
     Atom flat[MAX_ATOMS_PER_TERM];
-    bool double_hash[MAX_ATOMS_PER_TERM] = {false};   /* d_h[i] = true if separator BEFORE atom i was ## */
     int n_flat = 0;
+    bool any_double = false;
+    bool multi = strchr(token, '#') != NULL;
 
     const char *p = token;
     while(*p == ' ' || *p == '\t') p++;
     while(*p){
-        if(n_flat >= MAX_ATOMS_PER_TERM){ *err = "too many atoms in factor term"; return -1; }
-        Atom a;
-        if(parse_atom(&p, &a, err) < 0) return -1;
-        flat[n_flat] = a;
+        if(n_flat >= MAX_ATOMS_PER_TERM){ *err = "too many variables in one factor term"; return -1; }
+        if(parse_atom(&p, &flat[n_flat], multi, err) < 0) return -1;
         n_flat++;
         if(!*p) break;
-        /* Expect # or ## */
         if(*p == '#'){
-            bool is_double = (p[1] == '#');
-            p += is_double ? 2 : 1;
-            if(n_flat < MAX_ATOMS_PER_TERM)
-                double_hash[n_flat] = is_double;
-        } else {
-            *err = "expected '#' between factor atoms";
-            return -1;
-        }
+            if(p[1] == '#'){ any_double = true; p += 2; } else p++;
+            if(!*p){ *err = "factor term ends in '#'"; return -1; }
+        } else { *err = "expected '#' between the parts of a factor term"; return -1; }
     }
-    if(n_flat < 1){ *err = "empty factor token"; return -1; }
+    if(n_flat < 1){ *err = "empty factor term"; return -1; }
 
-    /* Single-atom case: one term. */
-    if(n_flat == 1){
-        terms[0].atoms[0] = flat[0];
-        terms[0].n_atoms = 1;
-        *n_terms = 1;
-        return 0;
-    }
-
-    /* Multi-atom case.  If NO `##` markers are present, it's just one
-     * term joining all atoms with '#'.  If any `##` marker is present,
-     * we generate all 2^n - 1 non-empty subsets (effectively the power
-     * set excluding the empty set), since `A##B##C` means main effects +
-     * all pairwise + triple. */
-    bool any_double = false;
-    for(int i = 1; i < n_flat; i++) if(double_hash[i]){ any_double = true; break; }
-
-    if(!any_double){
+    if(n_flat == 1 || !any_double){
         terms[0].n_atoms = n_flat;
         for(int i = 0; i < n_flat; i++) terms[0].atoms[i] = flat[i];
         *n_terms = 1;
         return 0;
     }
 
-    /* Power-set unroll.  For n_flat atoms, generate all non-empty
-     * subsets in canonical "ascending bitmask" order, which matches
-     * Stata's reporting order: main effects first (single-bit subsets),
-     * then pairs, etc.
-     *
-     * Sub-optimization: only treat # as a "subset boundary" if the
-     * preceding atom has a `##` marker; otherwise both atoms are forced
-     * to appear together.  This handles mixed cases like A#B##C
-     * (A#B is a single unit; then ##C means A#B and C and A#B#C).
-     *
-     * For simplicity in v1.0 we treat every # as flexible when at least
-     * one ## is present; this is the most common case (A##B##C) and
-     * users wanting the mixed semantics can write them explicitly.
-     * (Stata's exact behaviour with mixed # and ## is complex.)
-     */
-    int n_subsets = (1 << n_flat) - 1;
-    if(n_subsets > 32){ *err = "factor expansion too large"; return -1; }
-    /* Iterate by popcount then bitmask, so order is main / 2-way / 3-way. */
-    int term_idx = 0;
+    if(n_flat > 5){ *err = "## of more than five variables is not supported"; return -1; }
+    int nt = 0;
     for(int order = 1; order <= n_flat; order++){
-        for(int mask = 1; mask < (1 << n_flat); mask++){
+        for(unsigned mask = 1; mask < (1u << n_flat); mask++){
             int pop = 0;
-            for(int i = 0; i < n_flat; i++) if(mask & (1<<i)) pop++;
+            for(int i = 0; i < n_flat; i++) if(mask & (1u << i)) pop++;
             if(pop != order) continue;
-            int na = 0;
-            for(int i = 0; i < n_flat; i++){
-                if(mask & (1<<i)){
-                    if(na >= MAX_ATOMS_PER_TERM){ *err = "too many atoms"; return -1; }
-                    terms[term_idx].atoms[na++] = flat[i];
-                }
+            Term t; t.n_atoms = 0;
+            for(int i = 0; i < n_flat; i++) if(mask & (1u << i)) t.atoms[t.n_atoms++] = flat[i];
+            char sig[400]; term_sig(&t, ~0u, sig, sizeof sig);
+            bool dup = false;
+            /* c.x##c.x: the main effect once; x#x is kept (it is x squared) */
+            for(int k = 0; k < nt && !dup; k++){
+                char s2[400]; term_sig(&terms[k], ~0u, s2, sizeof s2);
+                if(!strcmp(sig, s2)) dup = true;
             }
-            terms[term_idx].n_atoms = na;
-            term_idx++;
+            if(dup) continue;
+            if(nt >= MAX_TERMS){ *err = "factor expansion too large"; return -1; }
+            terms[nt++] = t;
         }
     }
-    *n_terms = term_idx;
+    *n_terms = nt;
     return 0;
+}
+
+/* ---- the plan: which terms are in the model --------------------------- */
+
+static char (*g_plan)[400] = NULL;
+static int   g_nplan = 0, g_plan_cap = 0;
+static char (*g_done)[400] = NULL;      /* terms already turned into columns */
+static int   g_ndone = 0, g_done_cap = 0;
+
+void factor_plan_reset(void)
+{
+    g_nplan = 0; g_ndone = 0;
+}
+
+static void plan_add(const char *sig)
+{
+    for(int i = 0; i < g_nplan; i++) if(!strcmp(g_plan[i], sig)) return;
+    if(g_nplan == g_plan_cap){
+        g_plan_cap = g_plan_cap ? g_plan_cap*2 : 32;
+        g_plan = realloc(g_plan, (size_t)g_plan_cap * sizeof *g_plan);
+    }
+    snprintf(g_plan[g_nplan++], sizeof g_plan[0], "%s", sig);
+}
+
+static bool plan_has(const char *sig)
+{
+    if(!sig[0]) return true;                 /* the constant */
+    for(int i = 0; i < g_nplan; i++) if(!strcmp(g_plan[i], sig)) return true;
+    return false;
+}
+
+void factor_plan_plain(const char *varname)
+{
+    char sig[400]; snprintf(sig, sizeof sig, "C:%s", varname);
+    plan_add(sig);
+}
+
+int factor_plan_token(const char *token, const char **err)
+{
+    Term terms[MAX_TERMS]; int nt = 0;
+    if(parse_token(token, terms, &nt, err) < 0) return -1;
+    for(int t = 0; t < nt; t++){
+        char sig[400]; term_sig(&terms[t], ~0u, sig, sizeof sig);
+        plan_add(sig);
+    }
+    return 0;
+}
+
+int factor_token_vars(Frame *f, const char *token, int *vars, int maxv, const char **err)
+{
+    Term terms[MAX_TERMS]; int nt = 0;
+    if(parse_token(token, terms, &nt, err) < 0) return -1;
+    int n = 0;
+    for(int t = 0; t < nt; t++) for(int a = 0; a < terms[t].n_atoms; a++){
+        int vi = var_find(f, terms[t].atoms[a].varname);
+        if(vi < 0){
+            static char buf[80];
+            snprintf(buf, sizeof buf, "variable %s not found", terms[t].atoms[a].varname);
+            *err = buf; return -1;
+        }
+        bool seen = false;
+        for(int k = 0; k < n; k++) if(vars[k] == vi) seen = true;
+        if(!seen && n < maxv) vars[n++] = vi;
+    }
+    return n;
+}
+
+/* ---- base cells, for _b[] lookups ------------------------------------- */
+
+static char (*g_bases)[80] = NULL;
+static int   g_nbases = 0, g_bases_cap = 0;
+static int   g_bases_stale = 0;
+
+/* The list belongs to the last estimation.  A new command marks it
+ * stale; it is emptied when that command expands a factor variable, or
+ * when it posts coefficients (factor_bases_commit) — so test and lincom
+ * after the estimation still see it. */
+void factor_bases_reset(void){ g_bases_stale = 1; }
+void factor_bases_commit(void){ if(g_bases_stale){ g_nbases = 0; g_bases_stale = 0; } }
+int  factor_bases_count(void){ return g_nbases; }
+const char *factor_base_name(int i){ return (i >= 0 && i < g_nbases) ? g_bases[i] : NULL; }
+
+static void bases_add(const char *nm)
+{
+    factor_bases_commit();
+    for(int i = 0; i < g_nbases; i++) if(!strcmp(g_bases[i], nm)) return;
+    if(g_nbases == g_bases_cap){
+        g_bases_cap = g_bases_cap ? g_bases_cap*2 : 16;
+        g_bases = realloc(g_bases, (size_t)g_bases_cap * sizeof *g_bases);
+    }
+    snprintf(g_bases[g_nbases++], sizeof g_bases[0], "%s", nm);
 }
 
 /* ---- column materialisation ------------------------------------------- */
 
-/* For each 'I' atom in a term, discover the sorted unique non-missing
- * levels of its variable, and identify which level is the base.  Stores
- * results in atom_levels[a] (sorted asc) and atom_base_idx[a] (index of
- * base in atom_levels[a], or -1 if base is not present).
- *
- * Returns 0 ok, -1 error (with *err set). */
-static int discover_levels(Frame *f, Term *t,
-                           double **atom_levels, int *atom_n_levels,
-                           int *atom_base_idx,
-                           const char **err)
-{
-    for(int a = 0; a < t->n_atoms; a++){
-        atom_levels[a] = NULL;
-        atom_n_levels[a] = 0;
-        atom_base_idx[a] = -1;
-        if(t->atoms[a].kind != 'I') continue;
-        Variable *v = &f->vars[t->atoms[a].var_idx];
-        if(v->type != VT_NUM){
-            static char buf[128];
-            snprintf(buf, sizeof buf,
-                "factor variable i.%s must be numeric (use encode to convert)",
-                t->atoms[a].varname);
-            *err = buf; return -1;
-        }
-        /* Collect non-missing values, dedupe via sort+unique. */
-        size_t n = f->nobs;
-        double *vals = malloc(n * sizeof(double));
-        size_t nv = 0;
-        for(size_t i = 0; i < n; i++){
-            double x = v->num[i];
-            if(sv_is_miss(x)) continue;
-            /* Must be a non-negative integer per Stata's `i.` rule. */
-            if(x < 0 || x != floor(x)){
-                static char buf[128];
-                snprintf(buf, sizeof buf,
-                    "factor variable i.%s contains non-integer or negative values",
-                    t->atoms[a].varname);
-                *err = buf; free(vals); return -1;
-            }
-            vals[nv++] = x;
-        }
-        /* Sort */
-        for(size_t i = 1; i < nv; i++){
-            double x = vals[i]; size_t j = i;
-            while(j > 0 && vals[j-1] > x){ vals[j] = vals[j-1]; j--; }
-            vals[j] = x;
-        }
-        /* Dedupe */
-        size_t nu = 0;
-        for(size_t i = 0; i < nv; i++){
-            if(nu == 0 || vals[i] != vals[nu-1]) vals[nu++] = vals[i];
-        }
-        if(nu == 0){
-            static char buf[128];
-            snprintf(buf, sizeof buf,
-                "factor variable i.%s has no non-missing observations",
-                t->atoms[a].varname);
-            *err = buf; free(vals); return -1;
-        }
-        double *out = malloc(nu * sizeof(double));
-        memcpy(out, vals, nu * sizeof(double));
-        free(vals);
-        atom_levels[a] = out;
-        atom_n_levels[a] = (int)nu;
-        /* Identify the base level's index */
-        long base = t->atoms[a].base_level;
-        bool explicit_base = (base != (long)0x8000000000000000LL);
-        if(explicit_base){
-            int found = -1;
-            for(int k = 0; k < (int)nu; k++) if((long)out[k] == base){ found = k; break; }
-            if(found < 0){
-                static char buf[128];
-                snprintf(buf, sizeof buf,
-                    "factor variable %s: base level %ld not observed",
-                    t->atoms[a].varname, base);
-                *err = buf; return -1;
-            }
-            atom_base_idx[a] = found;
-        } else {
-            atom_base_idx[a] = 0;  /* smallest is base */
-        }
-    }
-    return 0;
-}
-
-/* Append a new numeric temp column to the frame, return its index. */
 static int append_temp_column(Frame *f, const char *name)
 {
     if(f->nvar == f->cap_var){
@@ -330,242 +347,246 @@ static int append_temp_column(Frame *f, const char *name)
     snprintf(v->name, sizeof v->name, "%s", name);
     v->type = VT_NUM;
     snprintf(v->format, sizeof v->format, "%%9.0g");
-    v->num = malloc(f->nobs * sizeof(double));
+    v->num = malloc((f->nobs ? f->nobs : 1) * sizeof(double));
     for(size_t i = 0; i < f->nobs; i++) v->num[i] = SV_MISS;
     v->cap = f->nobs;
     f->nvar++;
     return f->nvar - 1;
 }
 
-/* Construct the canonical display name for a cell.
- * For each atom in the term:
- *   'I' atom at level k:  "<k>.<varname>"
- *   'C' atom:             "c.<varname>"  (if the user wrote c.x) or
- *                         "<varname>"    (if bare)
- * Atoms joined by '#'. */
-static void make_cell_name(const Term *t, const long *level_for_atom,
-                           const char *kinds /* same length as n_atoms */,
-                           char *out, size_t out_sz)
+static int cmp_dbl(const void *a, const void *b)
 {
-    size_t pos = 0;
-    out[0] = 0;
-    for(int a = 0; a < t->n_atoms; a++){
-        if(a > 0 && pos < out_sz - 1){ out[pos++] = '#'; out[pos] = 0; }
-        if(t->atoms[a].kind == 'I'){
-            pos += snprintf(out + pos, out_sz - pos, "%ld.%s",
-                            level_for_atom[a], t->atoms[a].varname);
-        } else {
-            /* Continuous.  If the user wrote `c.var` we prefix with "c."
-             * (matches Stata's display); if it was a bare name, no prefix.
-             * The `kinds` array tells us which the user wrote. */
-            if(kinds[a] == 'C')
-                pos += snprintf(out + pos, out_sz - pos, "c.%s",
-                                t->atoms[a].varname);
-            else
-                pos += snprintf(out + pos, out_sz - pos, "%s",
-                                t->atoms[a].varname);
-        }
-        if(pos >= out_sz - 1){ out[out_sz - 1] = 0; return; }
-    }
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
 }
 
-/* Materialize one term into one or more columns.
- *
- * Returns 0 ok with `out_indices` populated (caller free's array;
- * frame ownership of columns themselves) and *n_added set.
- * On error returns -1, *err set, no columns added (caller cleans up
- * any temp columns added before this call by tracking the frame's
- * nvar growth). */
-static int materialize_term(Frame *f, Term *t,
-                            int **out_indices, int *n_added,
-                            const char *user_kinds,    /* per-atom 'I'/'C' as the user wrote it */
-                            const char **err)
+/* Levels of one 'I' atom in the sample, and its base. */
+static int discover_levels(Frame *f, const Atom *at, const char *sample,
+                           double **levels, int *n_levels, int *base_idx,
+                           const char **err)
 {
-    *out_indices = NULL;
-    *n_added = 0;
+    static char buf[160];
+    *levels = NULL; *n_levels = 0; *base_idx = -1;
+    Variable *v = &f->vars[at->var_idx];
+    size_t n = f->nobs;
+    double *vals = malloc((n ? n : 1) * sizeof(double));
+    size_t nv = 0;
+    for(size_t i = 0; i < n; i++){
+        if(sample && !sample[i]) continue;
+        double x = v->num[i];
+        if(sv_is_miss(x)) continue;
+        if(x < 0 || x != floor(x)){
+            snprintf(buf, sizeof buf,
+                "factor variable %s has %s values (factor variables must be non-negative integers)",
+                at->varname, x < 0 ? "negative" : "non-integer");
+            *err = buf; free(vals); return -1;
+        }
+        vals[nv++] = x;
+    }
+    if(nv == 0){
+        snprintf(buf, sizeof buf, "factor variable %s has no observations in the sample", at->varname);
+        *err = buf; free(vals); return -1;
+    }
+    qsort(vals, nv, sizeof(double), cmp_dbl);
+    /* unique levels and their counts */
+    double *lv = malloc(nv * sizeof(double));
+    long *cnt = malloc(nv * sizeof(long));
+    int nu = 0;
+    for(size_t i = 0; i < nv; i++){
+        if(nu == 0 || vals[i] != lv[nu-1]){ lv[nu] = vals[i]; cnt[nu] = 1; nu++; }
+        else cnt[nu-1]++;
+    }
+    free(vals);
+    switch(at->base_mode){
+        case BASE_FIRST: *base_idx = 0; break;
+        case BASE_LAST:  *base_idx = nu - 1; break;
+        case BASE_NONE:  *base_idx = -1; break;
+        case BASE_FREQ: {
+            int best = 0;
+            for(int k = 1; k < nu; k++) if(cnt[k] > cnt[best]) best = k;
+            *base_idx = best; break; }
+        case BASE_LEVEL: {
+            int found = -1;
+            for(int k = 0; k < nu; k++) if((long)lv[k] == at->level){ found = k; break; }
+            if(found < 0){
+                snprintf(buf, sizeof buf, "factor variable %s: base level %ld is not in the sample",
+                         at->varname, at->level);
+                *err = buf; free(lv); free(cnt); return -1;
+            }
+            *base_idx = found; break; }
+    }
+    free(cnt);
+    *levels = lv; *n_levels = nu;
+    return 0;
+}
 
-    /* Resolve each atom's variable index. */
+/* The name of a cell: "<level>.<var>" for a factor atom, "c.<var>" for a
+ * continuous one inside an interaction, atoms joined by '#'.  A term
+ * that is one continuous variable is just that variable. */
+static void make_cell_name(const Term *t, const long *level_for, const char *mark,
+                           char *out, size_t out_sz)
+{
+    size_t pos = 0; out[0] = 0;
+    for(int a = 0; a < t->n_atoms && pos + 1 < out_sz; a++){
+        if(a > 0) pos += (size_t)snprintf(out + pos, out_sz - pos, "#");
+        if(pos + 1 >= out_sz) break;
+        if(t->atoms[a].kind == 'C')
+            pos += (size_t)snprintf(out + pos, out_sz - pos, "%s%s",
+                                    t->n_atoms > 1 ? "c." : "", t->atoms[a].varname);
+        else
+            pos += (size_t)snprintf(out + pos, out_sz - pos, "%ld%s.%s",
+                                    level_for[a], mark ? mark : "", t->atoms[a].varname);
+    }
+    out[out_sz - 1] = 0;
+}
+
+/* Turn one term into columns.  A term that is a single continuous
+ * variable adds no column: its index is the variable's own. */
+static int materialize_term(Frame *f, Term *t, const char *sample,
+                            int **out_indices, int *n_added, const char **err)
+{
+    static char buf[160];
+    *out_indices = NULL; *n_added = 0;
+
     for(int a = 0; a < t->n_atoms; a++){
         int vi = var_find(f, t->atoms[a].varname);
         if(vi < 0){
-            static char buf[80];
             snprintf(buf, sizeof buf, "variable %s not found", t->atoms[a].varname);
+            *err = buf; return -1;
+        }
+        if(f->vars[vi].type != VT_NUM){
+            snprintf(buf, sizeof buf,
+                "%s is a string variable (use encode to make it numeric, then i.%s)",
+                t->atoms[a].varname, t->atoms[a].varname);
             *err = buf; return -1;
         }
         t->atoms[a].var_idx = vi;
     }
 
-    /* If any atom is 'L' (coefficient-name form like "2.g"), this term
-     * is a re-materialisation request — produce exactly one column with
-     * the pinned levels.  No level discovery or base dropping needed:
-     * just compute the indicator product directly. */
-    bool has_L = false;
-    for(int a = 0; a < t->n_atoms; a++) if(t->atoms[a].kind == 'L'){ has_L = true; break; }
-    if(has_L){
-        /* Validate: all non-C atoms must be 'L' (mixing 'L' with 'I' or
-         * 'ib' doesn't appear in legitimate workflows). */
-        for(int a = 0; a < t->n_atoms; a++){
-            if(t->atoms[a].kind == 'I'){
-                *err = "cannot mix coefficient-name atoms (2.x) with i.x in same token";
+    if(t->n_atoms == 1 && t->atoms[0].kind == 'C'){
+        int *idx = malloc(sizeof(int));
+        idx[0] = t->atoms[0].var_idx;
+        *out_indices = idx; *n_added = 1;
+        return 0;
+    }
+
+    /* levels of every atom: a factor's sample levels, a fixed level's
+     * single value, nothing for a continuous variable */
+    double *levels[MAX_ATOMS_PER_TERM] = {0};
+    int n_levels[MAX_ATOMS_PER_TERM] = {0};
+    int base_idx[MAX_ATOMS_PER_TERM];
+    bool any_I = false;
+    long cells = 1;
+    for(int a = 0; a < t->n_atoms; a++){
+        base_idx[a] = -1;
+        if(t->atoms[a].kind == 'I'){
+            any_I = true;
+            if(discover_levels(f, &t->atoms[a], sample, &levels[a], &n_levels[a], &base_idx[a], err) < 0){
+                for(int k = 0; k < a; k++) free(levels[k]);
                 return -1;
             }
+        } else if(t->atoms[a].kind == 'L'){
+            levels[a] = malloc(sizeof(double));
+            levels[a][0] = (double)t->atoms[a].level;
+            n_levels[a] = 1;
+        } else {
+            n_levels[a] = 1;
         }
-        /* Construct the canonical display name from the atoms as-given. */
-        char nm[64]; size_t pos = 0; nm[0] = 0;
-        for(int a = 0; a < t->n_atoms; a++){
-            if(a > 0 && pos < sizeof(nm) - 1){ nm[pos++] = '#'; nm[pos] = 0; }
-            if(t->atoms[a].kind == 'L'){
-                pos += snprintf(nm + pos, sizeof(nm) - pos, "%ld.%s",
-                                t->atoms[a].base_level, t->atoms[a].varname);
-            } else { /* 'C' */
-                if(user_kinds[a] == 'C')
-                    pos += snprintf(nm + pos, sizeof(nm) - pos, "c.%s",
-                                    t->atoms[a].varname);
-                else
-                    pos += snprintf(nm + pos, sizeof(nm) - pos, "%s",
-                                    t->atoms[a].varname);
-            }
-            if(pos >= sizeof(nm) - 1) break;
-        }
-        if(strlen(nm) >= 33) nm[32] = 0;
-
-        int col = append_temp_column(f, nm);
-        Variable *cv = &f->vars[col];
-        for(size_t r = 0; r < f->nobs; r++){
-            double val = 1.0;
-            bool any_miss = false;
-            for(int a = 0; a < t->n_atoms; a++){
-                Variable *av = &f->vars[t->atoms[a].var_idx];
-                if(av->type != VT_NUM){
-                    static char buf[128];
-                    snprintf(buf, sizeof buf,
-                        "factor variable %s must be numeric", t->atoms[a].varname);
-                    *err = buf;
-                    factor_drop_temps(f, 1);
-                    return -1;
-                }
-                double xv = av->num[r];
-                if(sv_is_miss(xv)){ any_miss = true; break; }
-                if(t->atoms[a].kind == 'L'){
-                    if((long)xv != t->atoms[a].base_level){ val = 0; break; }
-                } else { /* 'C' */
-                    val *= xv;
-                }
-            }
-            cv->num[r] = any_miss ? SV_MISS : val;
-        }
-        int *idx = malloc(sizeof(int));
-        idx[0] = col;
-        *out_indices = idx;
-        *n_added = 1;
-        return 0;
-    }
-
-    /* Find levels for each 'I' atom. */
-    double *atom_levels[MAX_ATOMS_PER_TERM] = {0};
-    int atom_n_levels[MAX_ATOMS_PER_TERM] = {0};
-    int atom_base_idx[MAX_ATOMS_PER_TERM] = {0};
-    int rc = discover_levels(f, t, atom_levels, atom_n_levels, atom_base_idx, err);
-    if(rc < 0){
-        for(int a = 0; a < t->n_atoms; a++) free(atom_levels[a]);
-        return -1;
-    }
-
-    /* Enumerate cells: cross product of non-base levels of each 'I' atom.
-     * For 'C' atoms there's only one "level" (no enumeration).
-     * cell_count = product over 'I' atoms of (n_levels - 1). */
-    long cell_count = 1;
-    for(int a = 0; a < t->n_atoms; a++){
-        if(t->atoms[a].kind == 'I'){
-            int non_base = atom_n_levels[a] - 1;
-            if(non_base <= 0){
-                /* Degenerate: only one level (or zero) — no columns to add. */
-                cell_count = 0;
-                break;
-            }
-            cell_count *= non_base;
+        cells *= n_levels[a];
+        if(cells > 20000){
+            *err = "factor expansion too large (more than 20000 columns)";
+            for(int k = 0; k <= a; k++) free(levels[k]);
+            return -1;
         }
     }
-    if(cell_count <= 0){
-        /* Nothing to add; return success with 0 columns. */
-        for(int a = 0; a < t->n_atoms; a++) free(atom_levels[a]);
-        *out_indices = NULL; *n_added = 0;
-        return 0;
-    }
-    if(cell_count > 10000){
-        *err = "factor expansion too large (>10000 columns)";
-        for(int a = 0; a < t->n_atoms; a++) free(atom_levels[a]);
-        return -1;
-    }
 
-    /* Allocate output index array. */
-    int *idx = malloc((size_t)cell_count * sizeof(int));
-    long emitted = 0;
+    int *idx = malloc((size_t)(cells > 0 ? cells : 1) * sizeof(int));
+    int emitted = 0;
+    int cur[MAX_ATOMS_PER_TERM] = {0};
+    int rc = 0;
 
-    /* Walk the cell space.  For each 'I' atom we pick a non-base level
-     * index from 0..atom_n_levels[a]-1 (excluding atom_base_idx[a]).
-     * We use a digits-style counter `cur_level_idx[a]`. */
-    int cur_idx_in_nonbase[MAX_ATOMS_PER_TERM] = {0};  /* iterator over non-base indices */
-
-    long total_cells = cell_count;
-    for(long cell = 0; cell < total_cells; cell++){
-        /* Decode `cell` into a tuple of non-base indices per 'I' atom. */
+    for(long cell = 0; cell < cells; cell++){
+        /* decode: the last atom varies fastest */
         long rest = cell;
-        for(int a = 0; a < t->n_atoms; a++){
-            if(t->atoms[a].kind != 'I') continue;
-            int n_nonbase = atom_n_levels[a] - 1;
-            int sub = (int)(rest % n_nonbase);
-            rest /= n_nonbase;
-            cur_idx_in_nonbase[a] = sub;
+        for(int a = t->n_atoms - 1; a >= 0; a--){
+            cur[a] = (int)(rest % n_levels[a]);
+            rest /= n_levels[a];
         }
-        /* Map non-base sub-index to actual level index in atom_levels. */
         long level_for[MAX_ATOMS_PER_TERM] = {0};
+        unsigned at_base = 0;
         for(int a = 0; a < t->n_atoms; a++){
-            if(t->atoms[a].kind != 'I') continue;
-            int sub = cur_idx_in_nonbase[a];
-            int actual = sub < atom_base_idx[a] ? sub : sub + 1;
-            level_for[a] = (long)atom_levels[a][actual];
+            if(t->atoms[a].kind == 'C') continue;
+            level_for[a] = (long)levels[a][cur[a]];
+            if(t->atoms[a].kind == 'I' && cur[a] == base_idx[a]) at_base |= 1u << a;
         }
-        /* Build canonical name. */
-        char nm[64];
-        make_cell_name(t, level_for, user_kinds, nm, sizeof nm);
-        /* Truncate to 32 chars to fit Variable.name */
-        if(strlen(nm) >= 33){
-            /* For very long interaction names, use a hash suffix to keep uniqueness.
-             * v1.0: just truncate.  Real users hitting this should rename. */
-            nm[32] = 0;
+
+        /* left out when some of its base-level atoms can be removed and
+         * what remains is a term of the model */
+        bool drop = false;
+        unsigned all = (1u << t->n_atoms) - 1;
+        for(unsigned S = at_base; S && !drop; S = (S - 1) & at_base){
+            char sig[400]; term_sig(t, all & ~S, sig, sizeof sig);
+            if(plan_has(sig)) drop = true;
         }
+        char nm[160];
+        make_cell_name(t, level_for, NULL, nm, sizeof nm);
+        if(drop){
+            bases_add(nm);
+            if(t->n_atoms == 1){
+                char nb[160];
+                make_cell_name(t, level_for, "b", nb, sizeof nb);
+                bases_add(nb);
+            }
+            continue;
+        }
+
+        /* a cell nobody in the sample is in adds nothing */
+        if(any_I){
+            bool seen = false;
+            for(size_t r = 0; r < f->nobs && !seen; r++){
+                if(sample && !sample[r]) continue;
+                bool in = true;
+                for(int a = 0; a < t->n_atoms && in; a++){
+                    double xv = f->vars[t->atoms[a].var_idx].num[r];
+                    if(sv_is_miss(xv)) in = false;
+                    else if(t->atoms[a].kind != 'C' && (long)xv != level_for[a]) in = false;
+                }
+                if(in) seen = true;
+            }
+            if(!seen) continue;
+        }
+
+        nm[32] = 0;      /* names are 32 characters; see KNOWN_BUGS */
         int col = append_temp_column(f, nm);
         idx[emitted++] = col;
-        /* Fill values */
         Variable *cv = &f->vars[col];
         for(size_t r = 0; r < f->nobs; r++){
             double val = 1.0;
             bool any_miss = false;
             for(int a = 0; a < t->n_atoms; a++){
-                Variable *av = &f->vars[t->atoms[a].var_idx];
-                double xv = av->num[r];
+                double xv = f->vars[t->atoms[a].var_idx].num[r];
                 if(sv_is_miss(xv)){ any_miss = true; break; }
-                if(t->atoms[a].kind == 'I'){
-                    if((long)xv != level_for[a]){ val = 0; break; }
-                    /* else val *= 1 — no-op */
-                } else {
-                    val *= xv;
-                }
+                if(t->atoms[a].kind == 'C') val *= xv;
+                else if((long)xv != level_for[a] || xv != floor(xv)) val = 0;
             }
             cv->num[r] = any_miss ? SV_MISS : val;
         }
     }
 
-    for(int a = 0; a < t->n_atoms; a++) free(atom_levels[a]);
+    for(int a = 0; a < t->n_atoms; a++) free(levels[a]);
+    if(rc < 0){
+        factor_drop_temps(f, emitted);
+        free(idx);
+        return -1;
+    }
     *out_indices = idx;
-    *n_added = (int)emitted;
+    *n_added = emitted;
     return 0;
 }
 
 /* ---- public API ------------------------------------------------------- */
 
-int factor_expand_token(Frame *f, const char *token,
+int factor_expand_token(Frame *f, const char *token, const char *sample,
                         int **out_indices, int *n_temps, const char **err)
 {
     *err = NULL;
@@ -574,22 +595,27 @@ int factor_expand_token(Frame *f, const char *token,
 
     int initial_nvar = f->nvar;
 
-    Term terms[64];
+    Term terms[MAX_TERMS];
     int n_terms = 0;
     if(parse_token(token, terms, &n_terms, err) < 0) return -1;
 
-    /* Capture per-atom user-written kind ('I' or 'C') for each term to
-     * preserve `c.gdp` vs `gdp` in the display name.  Each term has its
-     * own atoms[] array (parser copies); we read kind directly from
-     * each. */
     int *all_indices = NULL; int total = 0;
     for(int t = 0; t < n_terms; t++){
-        char user_kinds[MAX_ATOMS_PER_TERM];
-        for(int a = 0; a < terms[t].n_atoms; a++) user_kinds[a] = terms[t].atoms[a].kind;
+        /* a term the varlist has already produced is not produced again */
+        char sig[400]; term_sig(&terms[t], ~0u, sig, sizeof sig);
+        bool done = false;
+        if(!(terms[t].n_atoms == 1 && terms[t].atoms[0].kind == 'C'))
+            for(int k = 0; k < g_ndone; k++) if(!strcmp(g_done[k], sig)) done = true;
+        if(done) continue;
+        if(g_ndone == g_done_cap){
+            g_done_cap = g_done_cap ? g_done_cap*2 : 32;
+            g_done = realloc(g_done, (size_t)g_done_cap * sizeof *g_done);
+        }
+        snprintf(g_done[g_ndone++], sizeof g_done[0], "%s", sig);
+
         int *part = NULL; int n_part = 0;
-        if(materialize_term(f, &terms[t], &part, &n_part, user_kinds, err) < 0){
+        if(materialize_term(f, &terms[t], sample, &part, &n_part, err) < 0){
             free(all_indices); free(part);
-            /* roll back any temps we added on success this turn */
             factor_drop_temps(f, f->nvar - initial_nvar);
             return -1;
         }
@@ -622,4 +648,75 @@ void factor_drop_temps(Frame *f, int n_temps)
         memset(v, 0, sizeof *v);
     }
     f->nvar -= n_temps;
+}
+
+/* ---- collinearity ------------------------------------------------------
+ * Which columns of X (N x K, column-major) to omit so that the rest are
+ * linearly independent.  Columns are taken in order and a column that
+ * the columns kept before it already span is omitted — so of two
+ * collinear regressors the later one goes, as in Stata.  The column
+ * `prio` (the constant; -1 for none) is taken first, so a set of
+ * indicators that add up to the constant loses an indicator and not the
+ * constant.
+ *
+ * `need` is how many columns the caller's rank computation says must go
+ * (-1 if unknown).  Columns that are numerically nothing — a variable
+ * that does not vary within panels, after the within transformation —
+ * are not "spanned" by anything, so when fewer than `need` columns have
+ * been found the smallest remaining ones are omitted too. */
+int tea_collinear_omit(const double *X, long N, int K, int prio, int need, int *omitted)
+{
+    for(int j = 0; j < K; j++) omitted[j] = 0;
+    if(K <= 0 || N <= 0) return 0;
+    double *Q = malloc((size_t)N * (size_t)K * sizeof(double));
+    double *own = malloc((size_t)K * sizeof(double));
+    double *left = malloc((size_t)K * sizeof(double));
+    int *order = malloc((size_t)K * sizeof(int));
+    int *kept = malloc((size_t)K * sizeof(int));
+    int nk = 0, no = 0, n_om = 0;
+    if(prio >= 0 && prio < K) order[no++] = prio;
+    for(int j = 0; j < K; j++) if(j != prio) order[no++] = j;
+
+    double maxown = 0;
+    for(int j = 0; j < K; j++){
+        const double *x = X + (size_t)j * N; double s = 0;
+        for(long i = 0; i < N; i++) s += x[i]*x[i];
+        own[j] = s; if(s > maxown) maxown = s;
+    }
+    for(int oi = 0; oi < K; oi++){
+        int j = order[oi];
+        double *q = Q + (size_t)j * N;
+        memcpy(q, X + (size_t)j * N, (size_t)N * sizeof(double));
+        if(own[j] <= 0){ omitted[j] = 1; n_om++; left[j] = 0; continue; }
+        for(int pass = 0; pass < 2; pass++)
+            for(int kk = 0; kk < nk; kk++){
+                const double *qk = Q + (size_t)kept[kk] * N;
+                double dot = 0;
+                for(long i = 0; i < N; i++) dot += q[i]*qk[i];
+                for(long i = 0; i < N; i++) q[i] -= dot*qk[i];
+            }
+        double nn = 0;
+        for(long i = 0; i < N; i++) nn += q[i]*q[i];
+        left[j] = nn;
+        if(nn <= 1e-18 * own[j]){ omitted[j] = 1; n_om++; continue; }
+        double inv = 1.0 / sqrt(nn);
+        for(long i = 0; i < N; i++) q[i] *= inv;
+        kept[nk++] = j;
+    }
+    /* the caller's rank says more must go: take the columns with the
+     * least in them, latest first among equals */
+    while(need > n_om){
+        int worst = -1; double wscore = 0;
+        for(int oi = K - 1; oi >= 0; oi--){
+            int j = order[oi];
+            if(omitted[j] || j == prio) continue;
+            double den = own[j] > 1e-20 * maxown ? own[j] : 1e-20 * maxown;
+            double score = left[j] / den;
+            if(worst < 0 || score < wscore){ worst = j; wscore = score; }
+        }
+        if(worst < 0) break;
+        omitted[worst] = 1; n_om++;
+    }
+    free(Q); free(own); free(left); free(order); free(kept);
+    return n_om;
 }

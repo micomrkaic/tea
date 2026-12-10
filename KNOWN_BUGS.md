@@ -202,9 +202,10 @@ probit, predict, margins).  Lives in new module `src/factor.[ch]`.
 
 ```
 i.var           dummies for each non-base level (base = smallest by default)
-ib<n>.var       same, but base = level n
+ib<n>.var       same, but base = level n; ib(first) ib(last) ib(freq); ibn. = no base
 c.var           explicit continuous (display prefix; mostly for use in #)
-A#B             interaction: cross product of A's and B's columns
+A#B             interaction; a cell with factors at base is left out when
+                the term without those factors is in the model (v1.6.68)
 A##B            main effects + interaction: equivalent to "A B A#B"
 ```
 
@@ -213,9 +214,12 @@ A##B            main effects + interaction: equivalent to "A B A#B"
 ```
 i.country           → 2 cols: "2.country" "3.country"
 ib2.country         → 2 cols: "1.country" "3.country"
-i.country#c.gdp     → 2 cols: "2.country#c.gdp" "3.country#c.gdp"
-i.country#i.year    → 4 cols: "2.country#2011.year" "2.country#2012.year"
-                              "3.country#2011.year" "3.country#2012.year"
+i.country#c.gdp     → 3 cols, one slope per country; the last 2 when gdp
+                      is in the model as well
+i.country#i.year    → 8 cols, every cell but 1.country#2010.year; with
+                      i.country and i.year in the model the 4 cells
+                      "2.country#2011.year" "2.country#2012.year"
+                      "3.country#2011.year" "3.country#2012.year"
 i.country##c.gdp    → 5 cols total: 2.country, 3.country, gdp,
                                     2.country#c.gdp, 3.country#c.gdp
 ```

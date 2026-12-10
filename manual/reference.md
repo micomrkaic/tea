@@ -166,8 +166,16 @@ any change keeps the manual and the implementation in agreement.*
 ## `tabulate`
 
 ```
-  tabulate var [if] [in] [weight]              one-way frequency table
+  tabulate var [if] [in] [weight] [, missing sort nolabel generate(stub)]   one-way table
+tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq missing]   two-way table
       e.g.  tabulate region if year == 2020
+            tabulate region urban, chi2 row
+```
+
+## `tab1`
+
+```
+  tab1 varlist [if] [in] [weight] [, missing sort nolabel]   a one-way table of each variable
 ```
 
 ## `tsset`
@@ -627,6 +635,12 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   test v1 v2 ...                                                           Wald F-test (joint zero)
+```
+
+## `testparm`
+
+```
+  testparm varlist                                                         Wald test that the listed coefficients (i.x: all levels) are zero
 ```
 
 ## `lincom`
