@@ -19,7 +19,7 @@ Constant only                              Number of lags =         0
 ------------------------------------------------------------------------------
  Z(t)             -1.816          -3.477         -2.882         -2.578
 ------------------------------------------------------------------------------
-Approximate p-value for Z(t) = 0.3548  (interpolated between the MacKinnon critical values)
+Approximate p-value for Z(t) = 0.3725  (MacKinnon approximation)
 
 Augmented Dickey-Fuller unit-root test
 Variable: lp                              Observations   =       139
@@ -30,7 +30,7 @@ Constant and trend                         Number of lags =         4
 ------------------------------------------------------------------------------
  Z(t)             -5.664          -4.025         -3.443         -3.146
 ------------------------------------------------------------------------------
-Approximate p-value for Z(t) = 0.0000  (interpolated between the MacKinnon critical values)
+Approximate p-value for Z(t) = 0.0000  (MacKinnon approximation)
 
 Augmented Dickey-Fuller unit-root test
 Variable: D.lp                            Observations   =       138
@@ -41,7 +41,7 @@ Constant only                              Number of lags =         4
 ------------------------------------------------------------------------------
  Z(t)             -6.976          -3.479         -2.883         -2.578
 ------------------------------------------------------------------------------
-Approximate p-value for Z(t) = 0.0000  (interpolated between the MacKinnon critical values)
+Approximate p-value for Z(t) = 0.0000  (MacKinnon approximation)
 
 Augmented Dickey-Fuller unit-root test
 Variable: lp                              Observations   =       142
@@ -64,7 +64,7 @@ Constant only                              Newey-West lags =        4
  Z(rho)           -5.160
  Z(t)             -1.808          -3.477         -2.882         -2.578
 ------------------------------------------------------------------------------
-Approximate p-value for Z(t) = 0.3586  (interpolated between the MacKinnon critical values)
+Approximate p-value for Z(t) = 0.3767  (MacKinnon approximation)
 
 Phillips-Perron unit-root test
 Variable: lp                              Observations   =       143
@@ -76,7 +76,7 @@ Constant and trend                         Newey-West lags =        4
  Z(rho)          -47.932
  Z(t)             -5.150          -4.024         -3.442         -3.145
 ------------------------------------------------------------------------------
-Approximate p-value for Z(t) = 0.0001  (interpolated between the MacKinnon critical values)
+Approximate p-value for Z(t) = 0.0001  (MacKinnon approximation)
 (hp filter: lambda = 129600, 144 obs)
 (bk filter: periods 6-32, K = 12, 144 obs)
 (hamilton filter: h = 2, p = 1, 142 obs)

@@ -225,7 +225,7 @@ any change keeps the manual and the implementation in agreement.*
 ## `ivregress`
 
 ```
-  ivregress 2sls y [exog] (endog = instruments) [exog] [if] [in] [, vce(robust|cluster v)]
+  ivregress 2sls y [exog] (endog = instruments) [exog] [if] [in] [, vce(robust|cluster v) small]
       Two-stage least squares with first-stage F diagnostic.
       e.g.  ivregress 2sls wage educ (exper = age momeduc daddyEduc)
 ```

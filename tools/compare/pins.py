@@ -2,6 +2,7 @@
 """pins.py - compare the PIN lines of two logs of tools/compare/compare.do.
 
     python3 tools/compare/pins.py tea.log compare.log [--tol 1e-7] [--all]
+                                                      [--subset]
 
 A PIN line is `PIN <name> <value>`.  The first log is taken to be tea's,
 the second the reference (Stata's).  Two values agree when both are
@@ -11,6 +12,11 @@ The report has four parts: pins that differ, pins only tea printed, pins
 only the reference printed, and a count of the ones that agree (listed in
 full with --all).  The exit code is 1 if anything differs or is missing
 on one side, else 0.
+
+With --subset the reference may hold fewer pins than tea prints: pins
+only in tea's log are counted but are not a failure.  `make compare-test`
+uses this against tools/compare/stata19.pins, the results confirmed in
+Stata so far.
 
 The default tolerance is 1e-7: tea keeps its stored results to ten
 significant digits, so a relative difference below about 1e-9 is only
@@ -69,6 +75,7 @@ def show(v):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     tol, want_all = 1e-7, "--all" in sys.argv
+    subset = "--subset" in sys.argv
     if "--tol" in sys.argv:
         tol = float(sys.argv[sys.argv.index("--tol") + 1])
         args = [a for a in args if a != sys.argv[sys.argv.index("--tol") + 1]]
@@ -100,7 +107,7 @@ def main():
                 rel = "%.2e" % (abs(a - b) / max(abs(a), abs(b)))
             print("  %-*s  %18s  %18s  %10s" % (width, name, show(a), show(b), rel))
         print()
-    if only_tea:
+    if only_tea and not subset:
         print("ONLY IN TEA'S LOG (%d)" % len(only_tea))
         for n in only_tea:
             print("  %-*s  %18s" % (width, n, tea[n]))
@@ -124,7 +131,7 @@ def main():
                                       for k, v in sorted(blocks.items())))
     print("pins: %d agree, %d differ, %d only in tea, %d only in the reference (tolerance %g)"
           % (len(same), len(differ), len(only_tea), len(only_ref), tol))
-    sys.exit(1 if differ or only_tea or only_ref else 0)
+    sys.exit(1 if differ or only_ref or (only_tea and not subset) else 0)
 
 
 if __name__ == "__main__":

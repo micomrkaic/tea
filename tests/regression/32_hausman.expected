@@ -45,7 +45,7 @@ Hausman specification test: fixed effects against random effects
              |         fe            re         fe - re       s.e. of
              |   (within)         (GLS)      difference    difference
 -------------+----------------------------------------------------------------
-           x |    2.17505       2.17718      -.00213327     .00074316
+           x |    2.17505       3.46588        -1.29084             0  (V_b-V_B not PSD)
 ------------------------------------------------------------------------------
 fe stays consistent when the panel effects are correlated with the regressors.
 re is efficient when they are not, and inconsistent when they are.
@@ -53,8 +53,9 @@ re is efficient when they are not, and inconsistent when they are.
 Null hypothesis: fe and re differ only by sampling error (re is adequate).
 
     chi2(1) = d' [V_fe - V_re]^(-1) d,   d = fe - re
-            =     8.24
-    p-value =   0.0041
+            =     0.64  (sign flipped: V_fe - V_re is not positive semidefinite)
+    p-value =   0.4247
+    (V_fe - V_re is not positive definite; a pseudoinverse was used)
 
 
 === hausman errors with no estimates ===

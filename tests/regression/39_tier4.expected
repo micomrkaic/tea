@@ -7,13 +7,13 @@ OLS (biased): _b[x] = 2.403970535
 
 IV regression, two-stage least squares           Observations    =      200
                                                  R-squared       =     0.8328
-                                                 Root MSE        =     1.1223
+                                                 Root MSE        =     1.1166
 
 ------------------------------------------------------------------------------
            y |   Estimate  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
-           x |    1.86428     .102622   18.17 0.000      1.66314     2.06541
-       _cons |   -.110343    .0799182   -1.38 0.167      -.26698    .0462935
+           x |    1.86428     .102107   18.26 0.000      1.66415      2.0644
+       _cons |   -.110343    .0795176   -1.39 0.165     -.266195    .0455083
 ------------------------------------------------------------------------------
 Endogenous regressors: x 
 Instruments used:      z _cons 
@@ -25,7 +25,7 @@ Expected: ~2.0
 number of observations set to 200
 (200 values changed)
 
-Poisson intercept-only: _b[_cons] = 0.6931471815
+Poisson intercept-only: _b[_cons] = 0.6931471806
 Expected: log(mean(y)) = log(2.0) = 0.6931
 number of observations set to 12
 (12 values changed)

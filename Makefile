@@ -205,12 +205,22 @@ more-test: tea
 	else echo "more-test skipped: python3 not found"; fi
 
 QT_PRESENT := $(shell pkg-config --exists Qt6Widgets 2>/dev/null && echo y)
-gate: test decaf-test embed-test more-test qual-test $(if $(QT_PRESENT),gui-test,)
+gate: test decaf-test embed-test more-test qual-test compare-test $(if $(QT_PRESENT),gui-test,)
 
 # no command may ignore if, in, a weight or by: (tools/audit_qualifiers.py
 # compares each command's output with and without each qualifier)
 qual-test: tea
 	python3 tools/audit_qualifiers.py ./tea
+
+# tea against the results confirmed in Stata (tools/compare/stata19.pins):
+# run the comparison do-file and check every confirmed pin
+compare-test: tea
+	@d=$$(mktemp -d /tmp/tea_compare.XXXXXX) && t="$$(pwd)" && \
+	  ( cd "$$d" && "$$t/tea" "$$t/tools/compare/make_data.do" >/dev/null 2>&1 && \
+	    "$$t/tea" "$$t/tools/compare/compare.do" > tea.log 2>&1 ; \
+	    python3 "$$t/tools/compare/pins.py" tea.log "$$t/tools/compare/stata19.pins" --subset ) ; \
+	  rc=$$? ; rm -rf "$$d" ; \
+	  if [ $$rc -eq 0 ]; then echo "stata comparison: PASS"; else echo "stata comparison: FAIL"; fi ; exit $$rc
 
 decaf-test: tea-decaf
 	@printf 'help _names\n' > /tmp/tea_names.do; \
@@ -389,7 +399,7 @@ showpaths:
 	@echo "CFLAGS           = $(CFLAGS)"
 	@echo "LDFLAGS          = $(LDFLAGS)"
 
-.PHONY: install uninstall qual-test more-test qt-check embed-test clean test smoke check-deps showpaths debug release manual docs-pdf quickstart sync-web-version dist gui gui-test gui-clean both gate decaf decaf-test wasm-decaf wasm-decaf-test wasm-decaf-clean qt qt-test qt-clean
+.PHONY: install uninstall qual-test compare-test more-test qt-check embed-test clean test smoke check-deps showpaths debug release manual docs-pdf quickstart sync-web-version dist gui gui-test gui-clean both gate decaf decaf-test wasm-decaf wasm-decaf-test wasm-decaf-clean qt qt-test qt-clean
 
 # ---- WebAssembly build (browser demo) -------------------------------------
 # Requires emcc and the prebuilt WASM static libs (reference CLAPACK stack,

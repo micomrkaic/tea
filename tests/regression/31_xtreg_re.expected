@@ -22,19 +22,19 @@ R-squared:                                      Obs per panel:
      Between = 1.0000                           avg               =        4.0
      Overall = 0.9470                           max               =          4
 
-                                                Wald chi2(1)      =        inf
+                                                Wald chi2(1)      =     178.64
 corr(u_i, X)   = 0 (assumed)                    p-value (chi2)    =     0.0000
 
 ------------------------------------------------------------------------------
            y |   Estimate  Std. error      t p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
-           x |          1           0    0.00 1.000            1           1
-       _cons |          0  (omitted)
+           x |    3.23776     .242245   13.37 0.000      2.69801     3.77752
+       _cons |    5.45455     1.78287    3.06 0.012      1.48205     9.42704
 -------------+----------------------------------------------------------------
-     sigma_u |         10   
+     sigma_u |          0   
      sigma_e |          0   
-         rho |          1   (share of variance from the panel effects u_i)
-       theta |          1   (quasi-demeaning factor)
+         rho |          0   (share of variance from the panel effects u_i)
+       theta |          0   (quasi-demeaning factor)
 ------------------------------------------------------------------------------
 
 === RE with vce(robust) ===

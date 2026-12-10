@@ -602,6 +602,61 @@ int do_arima(Cmd *c)
             gsl_vector_free(x0);
         }
     }
+    /* Polish.  BFGS stops when the likelihood stops changing, and the
+     * likelihood is flat at its maximum: the coefficients are then right
+     * to four or five digits only.  A few Newton steps from there, with
+     * the gradient and Hessian by central differences, bring them to nine
+     * or ten.  A step is kept only if it does not lower the likelihood.
+     * (Added in v1.6.66; ARIMA(0,1,1) on the log airline series had
+     * theta = 0.272123 where the maximum is at 0.272150.) */
+    if(ll > -1e299){
+        for(int pass = 0; pass < 8; pass++){
+            double g[40], H[1600], dn[40];
+            gsl_vector_view pv = gsl_vector_view_array(psi, Kp);
+            gsl_vector_view gv = gsl_vector_view_array(g, Kp);
+            exact_negll_df(&pv.vector, &ectx, &gv.vector);
+            double h = 1e-4;
+            for(int i = 0; i < Kp; i++) for(int j = 0; j <= i; j++){
+                double tpp[40], tpm[40], tmp2[40], tmm[40];
+                memcpy(tpp, psi, sizeof psi); memcpy(tpm, psi, sizeof psi);
+                memcpy(tmp2, psi, sizeof psi); memcpy(tmm, psi, sizeof psi);
+                tpp[i] += h; tpp[j] += h;  tpm[i] += h; tpm[j] -= h;
+                tmp2[i] -= h; tmp2[j] += h; tmm[i] -= h; tmm[j] -= h;
+                gsl_vector_view v2;
+                double fpp, fpm, fmp, fmm;
+                v2 = gsl_vector_view_array(tpp, Kp);  fpp = exact_negll(&v2.vector, &ectx);
+                v2 = gsl_vector_view_array(tpm, Kp);  fpm = exact_negll(&v2.vector, &ectx);
+                v2 = gsl_vector_view_array(tmp2, Kp); fmp = exact_negll(&v2.vector, &ectx);
+                v2 = gsl_vector_view_array(tmm, Kp);  fmm = exact_negll(&v2.vector, &ectx);
+                H[(size_t)i*Kp + j] = H[(size_t)j*Kp + i] = (fpp - fpm - fmp + fmm)/(4*h*h);
+            }
+            int finite = 1;
+            for(int i = 0; i < Kp; i++){ dn[i] = g[i]; if(!isfinite(g[i])) finite = 0; }
+            for(int i = 0; i < Kp*Kp && finite; i++) if(!isfinite(H[i])) finite = 0;
+            if(!finite) break;
+            if(LAPACKE_dposv(LAPACK_COL_MAJOR, 'U', Kp, 1, H, Kp, dn, Kp) != 0) break;   /* not at a maximum */
+            double f0 = -ll, step = 1.0; int moved = 0;
+            for(int halve = 0; halve < 6 && !moved; halve++, step *= 0.5){
+                double trial[40]; memcpy(trial, psi, sizeof psi);
+                for(int i = 0; i < Kp; i++) trial[i] -= step * dn[i];
+                gsl_vector_view tv = gsl_vector_view_array(trial, Kp);
+                double f1 = exact_negll(&tv.vector, &ectx);
+                if(isfinite(f1) && f1 <= f0 + 1e-12*(1.0 + fabs(f0))){
+                    memcpy(psi, trial, sizeof psi);
+                    if(f1 < f0) ll = -f1;
+                    moved = 1;
+                }
+            }
+            iter++;
+            if(!moved) break;
+            double big = 0;
+            for(int i = 0; i < Kp; i++){
+                double r = fabs(step * 2.0 * dn[i]) / (1.0 + fabs(psi[i]));   /* step was halved once past the one taken */
+                if(r > big) big = r;
+            }
+            if(big < 1e-9) break;
+        }
+    }
     psi_to_theta(&ectx, psi, theta);
     double sigma2 = exp(2.0*psi[K]);
     double rmse = sqrt(sigma2);
@@ -767,7 +822,33 @@ int do_arima(Cmd *c)
     snprintf(bb,sizeof bb,"%.10g",loglik); mac_set(&c->ip->rret,"e(ll)",bb);
     snprintf(bb,sizeof bb,"%.10g",sigma2); mac_set(&c->ip->rret,"e(sigma2)",bb);
     snprintf(bb,sizeof bb,"%d",iter); mac_set(&c->ip->rret,"e(iter)",bb);
+    snprintf(bb,sizeof bb,"%.10g",rmse); mac_set(&c->ip->rret,"e(sigma)",bb);
     store_coef_macros(e, &c->ip->rret);
+    /* The coefficients are also reachable under equation-style names, so
+     * that _b[ARMA:L.ar], _b[ARMA:L2.ma], _b[ARMA12:L.ma] and
+     * _b[depvar:_cons] work alongside _b[ar1], _b[ma2], _b[sma1] and
+     * _b[_cons]. */
+    {
+        int at = 0;
+        char key[96], val[40];
+        #define ARIMA_ALIAS(fmt_b, fmt_se, ...) do{ \
+            double se_ = e->V[(size_t)at*K + at] > 0 ? sqrt(e->V[(size_t)at*K + at]) : 0; \
+            snprintf(key, sizeof key, fmt_b, __VA_ARGS__); snprintf(val, sizeof val, "%.10g", e->b[at]); \
+            mac_set(&c->ip->rret, key, val); \
+            snprintf(key, sizeof key, fmt_se, __VA_ARGS__); snprintf(val, sizeof val, "%.10g", se_); \
+            mac_set(&c->ip->rret, key, val); at++; }while(0)
+        char lag[8];
+        if(hc) ARIMA_ALIAS("_b[%s:_cons]", "_se[%s:_cons]", e->depvar);
+        for(int k = 0; k < K_ex; k++)
+            ARIMA_ALIAS("_b[%s:%s]", "_se[%s:%s]", e->depvar, c->f->vars[exi[k]].name);
+        #define ARIMA_LAG(k) do{ if((k) == 0) snprintf(lag, sizeof lag, "L"); else snprintf(lag, sizeof lag, "L%d", (k)+1); }while(0)
+        for(int k = 0; k < p;  k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA:%s.ar]", "_se[ARMA:%s.ar]", lag); }
+        for(int k = 0; k < P;  k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA%d:%s.ar]", "_se[ARMA%d:%s.ar]", s2, lag); }
+        for(int k = 0; k < q;  k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA:%s.ma]", "_se[ARMA:%s.ma]", lag); }
+        for(int k = 0; k < Q2; k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA%d:%s.ma]", "_se[ARMA%d:%s.ma]", s2, lag); }
+        #undef ARIMA_LAG
+        #undef ARIMA_ALIAS
+    }
 
     free(theta); free(y); free(X_use); free(exi);
     tsop_drop_temps(c->f, n_temps);

@@ -149,10 +149,11 @@ Documented graphics deviations from Stata:
 
 ## Time-series inference tier (v1.6.35)
 
-- Unit-root p-values (printed as "Approximate p-value for Z(t)") are computed by
+- Unit-root p-values (printed as "Approximate p-value for Z(t)") were computed by
   probit-space interpolation through the finite-sample 1/5/10%
-  MacKinnon (2010) response-surface quantiles, not the MacKinnon
-  (1994) p-value regressions Stata uses.  Test statistics and the
+  MacKinnon (2010) response-surface quantiles until v1.6.65.  Since
+  v1.6.66 they are the MacKinnon (1994) p-value regressions; see the
+  v1.6.66 section.  The rest of this paragraph describes the old form.  Test statistics and the
   printed critical values match Stata/statsmodels exactly; mid-range
   p-values can differ by ~0.02 (e.g. 0.3548 vs 0.3725).
 - var: Sigma uses the ML divisor T, as Stata does.  statsmodels
@@ -707,3 +708,83 @@ independent numpy calculation to ten digits.
   Stata yet.
 - `display` still prints numbers with up to ten significant digits and a
   leading zero when no format is given.
+
+## First comparison with Stata (v1.6.66)
+
+`tools/compare/compare.do` was run in tea 1.6.65 and in StataNow 19.5 on
+2026-12-09: 390 results.  341 agreed to seven digits, 49 did not.  This
+release accounts for all 49.
+
+### What agreed
+
+Everything in data management: `by:` with subscripts, `egen`,
+`summarize, detail` with and without weights (the percentile rule and
+the skewness and kurtosis formulas adopted in v1.6.65), `collapse` with
+every statistic and with fweights and aweights, `recode`, the numeric,
+string and date functions, `correlate`, one-sample and paired `ttest`,
+the delimited round trip.  `regress` in every form tried (classical,
+robust, cluster, noconstant, aweight, fweight, `test`, `lincom`,
+`predict`), `areg` in every form, `xtreg` fe and be coefficients and
+classical standard errors, `logit` and `poisson` with classical standard
+errors, `newey`, the Dickey-Fuller and Phillips-Perron statistics.
+
+### What changed in tea
+
+| Result | Was | Now |
+|---|---|---|
+| `missing(x, y)` | looked at `x` only | true if any argument is missing |
+| `ttest x, by(g)` | group 1 = first value met in the data | group 1 = smaller value (sets the sign of t) |
+| `ttest ..., welch` | alias of `unequal` | Welch's degrees of freedom |
+| `ivregress` standard errors | RSS/(N-K), sandwiches scaled as in `regress` | RSS/N and no factor; the old form with the option `small` |
+| `xtreg, fe` | no constant | `_cons` = ybar - xbar'b, with its standard error |
+| `xtreg, fe` robust or cluster | (N-1)/(N-K) with K slopes | K counts the constant |
+| `xtreg, re` | sigma_u from the variance of the fitted fixed effects | Swamy-Arora: between-regression residual variance, harmonic mean of T |
+| `hausman fe re` | ignored the names, used the last fe and re fits | uses the stored models named |
+| `probit` | expected information; stopped when the likelihood stopped changing | observed information; stops when the coefficients stop changing |
+| `logit`, `probit`, `poisson` robust | N/(N-K) | N/(N-1); clustered: G/(G-1) |
+| `dfuller`, `pperron` p-value | interpolated between critical values | MacKinnon (1994) response surface |
+
+The `xtreg, re` and `probit` rows moved coefficients in the fourth or
+fifth digit; the others moved standard errors, p-values or a sign.
+
+### What was not a difference
+
+- ARIMA(1,1,1) on the log airline series: 124.80 in tea, 127.03 in
+  Stata.  That likelihood has two maxima.  tea's is the interior one
+  (its value matches an independent exact-likelihood calculation to nine
+  digits); the higher one sits at the edge where the MA root is one.
+  The comparison file now uses models with a single maximum.
+- Two results differed in the seventh digit because Stata's `generate`
+  stores floats by default and tea stores doubles.  The comparison file
+  now sets doubles on the Stata side.
+
+### Also in this release
+
+- `arima`: a Newton polish after BFGS (coefficients were right to four
+  or five digits, now nine or ten); `e(sigma)`; coefficients reachable
+  as `_b[ARMA:L.ar]`, `_b[ARMA:L.ma]`, `_b[ARMA12:L.ma]`,
+  `_b[depvar:_cons]` as well as `_b[ar1]`, `_b[ma1]`, `_b[sma1]`.
+- `tools/compare/stata19.pins` holds the 385 results confirmed so far.
+  `make compare-test` (in `make gate` and in CI) runs the comparison in
+  tea and checks every one of them.
+- `compare.do` grew to 464 results.  The 79 new ones cover what this
+  release changed without a Stata number to check against: the
+  `ivregress` option `small`, clustered standard errors for the ML
+  estimators, `xtreg, re` robust, the `e()` variance components, Welch's
+  degrees of freedom, the five MacKinnon surfaces not exercised by the
+  first run, and ARIMA coefficients.
+
+### Open
+
+- `arima` standard errors come from the observed information.  If
+  Stata's default is the outer product of gradients, the standard-error
+  pins of block d4 will differ on the next run while coefficients and
+  likelihoods agree.
+- The other state-space estimators (`ucm`, `sspace`, `dfactor`) use the
+  same stopping rule `arima` had and probably need the same polish.
+- `xtreg, fe` still reports sigma_u as before; the next run pins it.
+- `xtreg, re` when both variance components are zero (an exact within
+  fit and an exact between fit, as in the constructed data of test 31):
+  theta is taken as 0 and the result is pooled OLS.  With the old
+  sigma_u the same data gave theta = 1 and the fe estimates.  Neither is
+  an estimate of anything; the case is noted because the golden moved.

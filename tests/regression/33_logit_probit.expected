@@ -15,8 +15,8 @@ number of observations set to 200
 (200 values changed)
 (200 values changed)
 (20 values changed)
-logit beta_x  = 0.3780294752
-probit beta_x = 0.2047269948
+logit beta_x  = 0.3780294756
+probit beta_x = 0.2047250187
 ratio (should be ~1.81 by classical scaling) = 1.81
 
 === Logit with vce(robust) ===
@@ -27,7 +27,7 @@ number of observations set to 500
 (500 values changed)
 
 Log-likelihood at the start       =  -346.557590
-Log-likelihood after  3 steps     =  -339.486982
+Log-likelihood after  5 steps     =  -339.486982
 
 Logistic regression                             Observations    =      500
                                                 LR chi2(2)      =      14.14
@@ -37,15 +37,15 @@ Log-likelihood = -339.486982                    McFadden R2     =     0.0204
 ------------------------------------------------------------------------------
            y |   Estimate  Robust SE       z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
-          x1 |     .50361     .159115    3.17 0.002      .191751      .81547
-          x2 |    .292661     .157927    1.85 0.064    -.0168704     .602193
-       _cons |  -.0056864    .0910172   -0.06 0.950     -.184077     .172704
+          x1 |     .50361     .158796    3.17 0.002      .192376     .814845
+          x2 |    .292661      .15761    1.86 0.063    -.0162494     .601572
+       _cons |  -.0056864    .0908346   -0.06 0.950     -.183719     .172346
 ------------------------------------------------------------------------------
 
 === Logit with vce(cluster g) ===
 
 Log-likelihood at the start       =  -346.557590
-Log-likelihood after  3 steps     =  -339.486982
+Log-likelihood after  5 steps     =  -339.486982
 
 Logistic regression                             Observations    =      500
                                                 LR chi2(2)      =      14.14
@@ -55,9 +55,9 @@ Log-likelihood = -339.486982                    McFadden R2     =     0.0204
 ------------------------------------------------------------------------------
            y |   Estimate  Cluster SE      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
-          x1 |     .50361    .0938603    5.37 0.000      .319647     .687573
-          x2 |    .292661     .112757    2.60 0.009     .0716621      .51366
-       _cons |  -.0056864     .053708   -0.11 0.916     -.110952    .0995794
+          x1 |     .50361     .093672    5.38 0.000      .320017     .687204
+          x2 |    .292661     .112531    2.60 0.009     .0721054     .513217
+       _cons |  -.0056864    .0536003   -0.11 0.916     -.110741    .0993682
 ------------------------------------------------------------------------------
 (standard errors clustered on g: 25 clusters)
 
@@ -71,10 +71,11 @@ rc=198
 number of observations set to 20
 (20 values changed)
 (20 values changed)
+logit: convergence not achieved in 42 iterations
 logit: outcome perfectly predicted; reported coefficients and standard errors are not meaningful
 
 Log-likelihood at the start       =   -13.862944
-Log-likelihood after 22 steps     =    -0.000000
+Log-likelihood after 42 steps     =    -0.000000  (not converged)
 
 Logistic regression                             Observations    =       20
                                                 LR chi2(1)      =      27.73
@@ -84,6 +85,6 @@ Log-likelihood = -0.000000                      McFadden R2     =     1.0000
 ------------------------------------------------------------------------------
            y |   Estimate  Std. error      z p-value   lower 95%   upper 95%
 -------------+----------------------------------------------------------------
-           x |    34.9622     8840.75    0.00 0.997     -17292.6     17362.5
-       _cons |     -367.1     92919.5   -0.00 0.997      -182486      181752
+           x |    74.9622           0    0.00 1.000      74.9622     74.9622
+       _cons |     -787.1           0    0.00 1.000       -787.1      -787.1
 ------------------------------------------------------------------------------

@@ -313,7 +313,12 @@ static EVal call_fn(Node*n,EvalCtx*c){
     else if(!strcmp(fn,"mod")){NEED(2) r=vnum(sv_is_miss(A(0))||sv_is_miss(A(1))||A(1)==0?SV_MISS:fmod(A(0),A(1)));}
     else if(!strcmp(fn,"max")){double m=-INFINITY;int any=0;for(int i=0;i<na;i++){double x=A(i);if(!sv_is_miss(x)){if(x>m)m=x;any=1;}}r=vnum(any?m:SV_MISS);}
     else if(!strcmp(fn,"min")){double m=INFINITY;int any=0;for(int i=0;i<na;i++){double x=A(i);if(!sv_is_miss(x)){if(x<m)m=x;any=1;}}r=vnum(any?m:SV_MISS);}
-    else if(!strcmp(fn,"missing")){NEED(1) r=vnum(a[0].is_str? (a[0].str[0]==0):sv_is_miss(a[0].num));}
+    else if(!strcmp(fn,"missing")){NEED(1)
+        /* missing(x1, x2, ...): true if any argument is missing.  (Only
+         * the first argument was looked at before v1.6.66.) */
+        int any=0;
+        for(int i=0;i<na;i++) if(a[i].is_str ? (a[i].str==NULL||a[i].str[0]==0) : sv_is_miss(a[i].num)) any=1;
+        r=vnum(any);}
     else if(!strcmp(fn,"cond")){NEED(3) int t=!sv_is_miss(A(0))&&A(0)!=0; r= t? a[1]:a[2]; if(t){eval_free(&a[2]);}else{eval_free(&a[1]);} eval_free(&a[0]); for(int q=3;q<na;q++)eval_free(&a[q]); return r;}
     else if(!strcmp(fn,"inrange")){NEED(3) double x=A(0); r=vnum(!sv_is_miss(x)&&x>=A(1)&&x<=A(2));}
     else if(!strcmp(fn,"inlist")){NEED(2) int hit=0; if(a[0].is_str){for(int i=1;i<na;i++)if(a[i].is_str&&!strcmp(a[0].str,a[i].str))hit=1;}else{for(int i=1;i<na;i++)if(!a[i].is_str&&a[i].num==a[0].num)hit=1;} r=vnum(hit);}
