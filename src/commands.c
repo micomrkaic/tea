@@ -4112,7 +4112,7 @@ static void keystr(Frame *f,int *k,int nk,size_t r,char *out,size_t n){
         int w=snprintf(out+o,n-o,"%s\x1f",b); if(w>0)o+=(size_t)w; }
 }
 typedef struct KMap { char **keys; long *row; size_t cap,used; } KMap;
-static unsigned long kh(const char*s){ unsigned long h=1469598103934665603UL; for(;*s;s++){h^=(unsigned char)*s;h*=1099511628211UL;} return h; }
+static unsigned long long kh(const char*s){ unsigned long long h=1469598103934665603ULL; for(;*s;s++){h^=(unsigned char)*s;h*=1099511628211ULL;} return h; }
 static void kmap_init(KMap*m,size_t hint){ m->cap=16; while(m->cap<hint*2+16)m->cap<<=1; m->keys=calloc(m->cap,sizeof(char*)); m->row=malloc(m->cap*sizeof(long)); m->used=0; }
 static int  kmap_put(KMap*m,const char*k,long r){ size_t h=kh(k)&(m->cap-1); int dup=0;
     while(m->keys[h]){ if(!strcmp(m->keys[h],k)){ m->row[h]=r; return 1; } h=(h+1)&(m->cap-1); }

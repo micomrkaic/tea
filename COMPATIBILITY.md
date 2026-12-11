@@ -2065,3 +2065,70 @@ and `%8.0g` given explicitly.
    stricter, only different.
 2. `in` and `_n` in a panel command on unsorted rows work now, as in
    Stata.
+
+## Thirteenth comparison (v1.6.83)
+
+Run 13, against tea 1.6.82: 1382 results, 1360 agreed.
+
+### Confirmed
+
+- **tea reads the `xtset` of a file Stata saved** (block m10).  Until
+  now the reader had been tested only on files built from the
+  published layout.
+- `in` and `_n` in a panel command on rows that are not in panel order:
+  the same estimates as Stata.
+- Twelve of the eighteen edges of the general format (block o5): a
+  whole number of ten digits, 1e10, a negative fraction, a number that
+  rounds up across a power of ten, exponents of three digits, and
+  `%9.0g`, `%12.0g`, `%8.0g` given explicitly.
+
+### Different, and changed in tea
+
+The other six edges, which complete the rule for `%w.0g`:
+
+- **A whole number has no rule of its own.**  `display 123456789`
+  prints `1.235e+08` in Stata and `display 1e8` prints `1.000e+08`;
+  in a macro, a whole number of seventeen digits is
+  `1.23456789012e+16`.  tea wrote whole numbers out when they fitted.
+- **Plain notation goes down to 1e-5**, not 1e-4: `display 1/30000`
+  is `.00003333`, and in a macro `.0000333333333333`.  It is where
+  plain notation would start to show fewer digits than the other.
+
+So: plain notation when the decimal exponent is from -5 to w - 3,
+`d.ddde+XX` otherwise, w - 1 characters at most.  All 31 results of
+blocks o2 and o5 are reproduced.
+
+### One pin was wrong
+
+`o3.in.moved` reported ten rows moved by `xtreg ... in 1/120` in Stata
+and none in tea.  The do-file had sorted by `invest` a second time, and
+`invest` has ten tied values: Stata orders ties at random, tea keeps
+them as they were.  Neither program's `xtreg` moved anything (pin
+`o3.moved`, confirmed in run 12).  The sort now names `firm` and `year`
+too.
+
+### Still different
+
+The 11 ARIMA results within their tolerance; which of three collinear
+regressors is omitted (2); `display` with a format of the wrong kind,
+on purpose (2).
+
+### State of the comparison
+
+`stata19.pins`: 1374 of the 1385 results `compare.do` prints.  Of the
+eleven not there, six are the three standing differences above and two
+pins of k1 rewritten after run 10; five are new or rewritten in this
+release.
+
+### Not compared
+
+`return list` and `ereturn list` show a number as `display` does
+(`r(mean) =  145.95825`).  The examples in Stata's manuals show about
+sixteen digits there.  A listing is not a pin, so the comparison has
+not reached it; with this release a count of nine digits is listed as
+`1.235e+08`.
+
+### Rulings
+
+`display` with no format stays as Stata has it.  The nine-digit whole
+number follows Stata.

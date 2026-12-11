@@ -18,7 +18,9 @@ export delimited using /tmp/tea_reg85.csv
 capture noisily export delimited using /tmp/tea_reg85.csv
 display "second export without replace: rc=" _rc
 import delimited using /tmp/tea_reg85.csv, clear
-display "big[4] = " big[4]
+* a format is given: with none, display shows a nine-digit number as
+* 1.235e+08 (Stata's %10.0g, v1.6.83), which would hide the digits tested
+display "big[4] = " %12.0g big[4]
 display "x[1] survives the trip: " (abs(x[1] - (1234.5678 + 1/3)) < 1e-12)
 * a varlist and if
 clear

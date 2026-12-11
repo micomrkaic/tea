@@ -105,19 +105,21 @@ void mac_clear(MacroKV **tbl){ free_tbl(*tbl); *tbl=NULL; }
 
 /* A number under Stata's %w.0g, without padding: as many digits as w
  * characters have room for.  The rule, from what Stata printed in run 12
- * of the comparison (block o2 under %10.0g, the format of display with
- * none given; block o1 under %18.0g, the format of a number written into
- * a macro):
+ * and run 13 of the comparison (blocks o1, o2 and o5: %10.0g, the
+ * format of display with none given, and %18.0g, the format of a number
+ * written into a macro):
  *   - w - 1 characters at most, the minus sign apart;
- *   - plain notation when the decimal exponent X is from -4 to w - 3,
+ *   - plain notation when the decimal exponent X is from -5 to w - 3,
  *     with w - 2 significant digits, fewer when zeros after the point
- *     take the room (.00033333), no zero before the point, and no zeros
- *     at the end;
+ *     take the room (.00033333, .00003333), no zero before the point,
+ *     and no zeros at the end;
  *   - otherwise d.ddde+XX with as many digits as fit: 4 under %10.0g
- *     (3.333e-06, 1.235e+08), 12 under %18.0g;
- *   - a whole number that fits in w - 1 characters is written out.
- * (C's %g, used until v1.6.81, agrees on where the two notations meet
- * but keeps w - 2 digits everywhere and writes 0.5.) */
+ *     (3.333e-06, 1.235e+08), 12 under %18.0g.
+ * The lower end is where plain notation would show fewer digits than
+ * the other.  A whole number has no rule of its own: 123456789 is
+ * 1.235e+08 under %10.0g, 100000000 is 1.000e+08.  (v1.6.82 wrote whole
+ * numbers out when they fitted and switched at 1e-4.  C's %g, used
+ * until v1.6.81, keeps w - 2 digits everywhere and writes 0.5.) */
 static void stata_g0(double x, int w, char *out, size_t n){
     if(w < 4) w = 4;
     if(w > 19) w = 19;
@@ -125,13 +127,9 @@ static void stata_g0(double x, int w, char *out, size_t n){
     double a = fabs(x);
     const char *sg = x < 0 ? "-" : "";
     if(a == 0){ snprintf(out, n, "0"); return; }
-    if(a == floor(a) && a < 1e18){
-        char t[40]; snprintf(t, sizeof t, "%.0f", a);
-        if((int)strlen(t) <= avail){ snprintf(out, n, "%s%s", sg, t); return; }
-    }
     int X = (int)floor(log10(a));
     for(int pass = 0; pass < 2; pass++){
-        int fixed = X >= -4 && X <= w - 3;
+        int fixed = X >= -5 && X <= w - 3;
         int sig = fixed ? (X < 0 ? avail + X : w - 2) : avail - 1 - ((X <= -100 || X >= 100) ? 5 : 4);
         if(sig < 1) sig = 1;
         if(sig > 17) sig = 17;
@@ -1383,7 +1381,8 @@ int run_line(Interp *ip,const char *raw){
        (!strncmp(t,"ereturn list",12) && (t[12]==0||t[12]==' '))){
         /* return list / ereturn list: the stored results, numbers first.
          * A number is kept with all its digits and shown as display
-         * shows one. */
+         * shows one.  (Stata's listing shows more digits; not compared
+         * yet, see COMPATIBILITY.md, v1.6.83.) */
         char pre = t[0];   /* 'r' or 'e' */
         int cnt = 0; for(MacroKV *m = ip->rret; m; m = m->next) cnt++;
         MacroKV **all = malloc((size_t)(cnt ? cnt : 1) * sizeof *all);
