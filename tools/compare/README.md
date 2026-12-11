@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1380 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1385 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -94,12 +94,14 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1353 of the
-1381 that `compare.do` prints, from twelve runs in StataNow 19.5 on
-2026-12-09 and 2026-12-10.  Not yet run in Stata: block o5 and four pins
-of o3 (v1.6.82), and m10 on tea's side (Stata has saved its file; tea
-reads it on the next run).  Block k4 is not there on purpose: tea stops
-where Stata prints.
+`stata19.pins` holds the results confirmed in Stata so far: 1374 of the
+1385 that `compare.do` prints, from thirteen runs in StataNow 19.5 on
+2026-12-09 and 2026-12-10.  Not there: the known difference (2), two
+pins of k1 rewritten after run 10, the two of k4 that differ on purpose,
+and five written after run 13 (four edges of the general format, and
+one pin of o3 that was wrong in the do-file).  Block m10 is confirmed
+but not listed: tea prints it only when the file Stata saved is in the
+folder.
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

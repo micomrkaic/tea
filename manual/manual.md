@@ -264,7 +264,9 @@ was lost.
 Local macros are referenced as “`` `name' ``” (back-tick … tick); global
 macros as `$name`.  A number goes into a macro as Stata writes it, under
 `%18.0g` (`local t = 1/3` is `.3333333333333333`), and `display` with no
-format shows it under `%10.0g` (`display 1/3` is `.33333333`).  Stored
+format shows it under `%10.0g` (`display 1/3` is `.33333333`; a number
+of nine digits or more is shown as `1.235e+08`, so give a format,
+`display %12.0g x`, to see them all).  Stored
 results (`r()`, `e()`, `_b[]`, `_se[]`) keep the full double; `return
 list` and `ereturn list` show them.  They can be written the same way,
 `` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro

@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twelve runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Thirteen runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -46,6 +46,17 @@
 #     now compared as a number.  With the tolerance at 1e-10 instead of
 #     1e-7, 11 more results differ: three of ARIMA and eight in blocks
 #     f6 to f8.
+#   Run 13, against tea 1.6.82: 1382 results, 1360 agreed.  Confirmed:
+#     m10 (tea reads the xtset of a file Stata saved); `in' and _n in a
+#     panel command on rows out of panel order; 12 of the 18 edges of
+#     the general format.  The other six gave the rest of the rule (a
+#     whole number is treated as any number: 123456789 is 1.235e+08;
+#     plain notation down to 1e-5), which tea 1.6.83 reproduces.  One
+#     pin was wrong in the do-file: ten rows "moved" because Stata
+#     orders ties at random in a sort; it is rewritten and not here.
+#     m10 is confirmed but not listed below: tea prints that pin only
+#     when the file Stata saved is in the folder, and `make compare-test'
+#     runs without it.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1424,3 +1435,24 @@ PIN o3.u.first -68.8971069903408
 PIN o3.u.last 76.9820599855239
 PIN o3.in.rc 0
 PIN o4.egen.double.rc 0
+PIN o3.in.b .0333803321035939
+PIN o3.in.N 120 8
+PIN o3.n.b .0333803321035939
+PIN o5.int9 [1.235e+08]
+PIN o5.int10 [1.074e+09]
+PIN o5.e8 [1.000e+08]
+PIN o5.e10 [1.000e+10]
+PIN o5.exp5 [.00003333]
+PIN o5.negthird [-.33333333]
+PIN o5.roundup [1.000e+08]
+PIN o5.roundup1 [10]
+PIN o5.exp100 [3.33e-101]
+PIN o5.neg.e [-3.333e-06]
+PIN o5.g9 [ .3333333]
+PIN o5.g12 [ .3333333333]
+PIN o5.g12.big [ 123456789.5]
+PIN o5.g8 [ 12345.7]
+PIN o5.macro.exp5 [.0000333333333333]
+PIN o5.macro.e17 [3.33333333333e+16]
+PIN o5.macro.int17 [1.23456789012e+16]
+PIN o5.macro.exp100 [-3.3333333333e-101]

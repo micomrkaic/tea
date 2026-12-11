@@ -2073,8 +2073,12 @@ display "PIN o3.predict.moved " r(N)
 sort firm year
 display "PIN o3.u.first " %21.15g o3u[7]
 display "PIN o3.u.last " %21.15g o3u[200]
-* `in' and _n with the rows out of panel order
-sort invest
+* `in' and _n with the rows out of panel order.  (invest has ten tied
+* values and Stata orders ties at random, so the sort names firm and year
+* too and the positions are taken again: in run 13 the ten rows showed
+* up as "moved" by a command that had not moved them.)
+sort invest firm year
+quietly replace o3pos = _n
 capture quietly xtreg invest value in 1/50, fe
 display "PIN o3.in.rc " _rc
 quietly xtreg invest value capital in 1/120, fe
@@ -2084,7 +2088,13 @@ quietly xtreg invest value capital if _n <= 120, fe
 display "PIN o3.n.b " %21.15g _b[value]
 quietly count if o3pos != _n
 display "PIN o3.in.moved " r(N)
-* O5. the general format at its edges (tea's guesses, to be confirmed)
+* O5. the general format at its edges.  Run 13: 12 of tea's 18 guesses
+* were right; a whole number has no rule of its own, and plain notation
+* goes down to 1e-5.  The last four are new.
+display "PIN o5.int16 [" %18.0g 1234567890123456 "]"
+display "PIN o5.exp6.macro [" %18.0g 1/300000 "]"
+display "PIN o5.negint9 [" -123456789 "]"
+display "PIN o5.int8.neg [" -12345678 "]"
 display "PIN o5.int9 [" 123456789 "]"
 display "PIN o5.int10 [" 2^30 "]"
 display "PIN o5.e8 [" 1e8 "]"

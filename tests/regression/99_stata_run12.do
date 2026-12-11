@@ -2,8 +2,9 @@
 * What the twelfth Stata run showed (v1.6.82).
 *  (1) display with no format follows Stata's %10.0g; a number in a
 *      macro follows %18.0g.  The values in sections 1a and 1b are the
-*      ones Stata printed in run 12; 1c is tea's reading of the rule
-*      where the run did not reach.
+*      ones Stata printed in run 12, and those of 1c, but for its third
+*      line, the ones it printed in run 13 (v1.6.83: a whole number has
+*      no rule of its own; plain notation goes down to 1e-5).
 *  (2) in and _n in a panel command count the rows on screen, also when
 *      the rows are not in panel order
 display "=== 1a. display, as Stata printed ==="
@@ -26,6 +27,11 @@ display "[" 123456789 "] [" 2^30 "] [" 1e8 "] [" 1e10 "] [" 1/30000 "]"
 display "[" -1/3 "] [" 99999999.99 "] [" 9.99999999 "] [" 1e-100/3 "] [" -1e-5/3 "]"
 display "[" 0 "] [" 5 "] [" -17.25 "] [" 1/7 "] [" 22/7 "] [" 1e5/7 "]"
 display "[" %9.0g 1/3 "] [" %12.0g 1/3 "] [" %12.0g 123456789.5 "] [" %8.0g 12345.678 "]"
+local i = 1/30000
+local j = 1e17/3
+local k = 12345678901234567
+local l = -1e-100/3
+display "[`i'] [`j'] [`k'] [`l']"
 scalar s = 1/3
 scalar list
 clear

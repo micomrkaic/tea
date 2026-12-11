@@ -10,7 +10,7 @@ number of observations set to 4
 line 18: file /tmp/tea_reg85.csv already exists (use ,replace)
 second export without replace: rc=602
 (4 vars, 4 obs)
-big[4] = 123456793
+big[4] =    123456793
 x[1] survives the trip: 1
 number of observations set to 4
 (4 values changed)
@@ -45,7 +45,7 @@ s                str      %9s
 k                double   %9.0g      
 -------------------------------------------------------------
 x[3] survives the trip: 1   s[1] = [a,b <&>]
-line 43: file /tmp/tea_reg85.xlsx already exists (use ,replace)
+line 45: file /tmp/tea_reg85.xlsx already exists (use ,replace)
 existing workbook without replace: rc=602
-line 45: export: say which kind of file:  export delimited using FILE  or  export excel using FILE
+line 47: export: say which kind of file:  export delimited using FILE  or  export excel using FILE
 unknown kind: rc=198
