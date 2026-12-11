@@ -81,7 +81,7 @@ Stata's, and tea follows Stata's documented conventions for missing values,
 | `_b[name]`, `_se[name]` | Coefficient and SE macros |
 | `estimates store/restore/dir/drop/table` | Named saved estimates ledger |
 | `estout`                | Publication-ready LaTeX/markdown/plain tables with stars and fit stats |
-| `outreg2`               | Regression-table exporter (tab-separated; opens in Excel) |
+| `outreg2`               | Regression-table exporter (tab-separated; with `excel`, also the XML spreadsheet outreg2 writes) |
 
 **Graphics** (native SVG renderer, no gnuplot or graphics library):
 
@@ -508,7 +508,7 @@ ignores a qualifier: `make qual-test` checks that.
 
 `tools/compare/` has a do-file that runs unchanged in tea and in Stata and
 a script that compares the two logs, result by result.  It needs your own
-copy of Stata.  The do-file prints 1325 results; the 1284 confirmed in
+copy of Stata.  The do-file prints 1359 results; the 1280 confirmed in
 StataNow 19.5 so far are kept in `tools/compare/stata19.pins`, and
 `make compare-test` checks tea against them on every build.  They cover
 data management, linear and panel models (balanced and not), factor

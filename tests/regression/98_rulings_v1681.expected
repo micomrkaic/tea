@@ -1,0 +1,111 @@
+=== 1. precision ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+  0
+      216.87529623
+macro and result agree to 1e-13: 1
+digits in the macro: 1
+200 .93
+.3333333333333333 .5 -.25 123456789 .6666666666666666
+.3333333333333333
+     .115562156361   .00583570955722     94.4084033323     .812408012545
+(200 values changed)
+(option xb assumed; 200 observations)
+  0
+200 197 regress
+=== 2. return list, ereturn list ===
+
+scalars:
+                r(Var) =  1727830.579
+              r(sum_w) =  200
+                  r(N) =  200
+               r(mean) =  1081.6811
+                 r(sd) =  1314.469695
+                r(min) =  58.12
+                r(max) =  6241.7
+                r(sum) =  216336.22
+
+scalars:
+                  e(N) =  200
+                e(N_g) =  10
+               e(r2_w) =  0.7667575837
+               e(r2_b) =  0.819430178
+               e(r2_o) =  0.8059782118
+            e(sigma_u) =  85.73250167
+            e(sigma_e) =  52.76796595
+                e(rho) =  0.7252501144
+              e(g_min) =  20
+              e(g_avg) =  20
+              e(g_max) =  20
+               e(df_m) =  11
+               e(rank) =  3
+                  e(F) =  309.0141752
+                  e(p) =  3.748935681e-60
+               e(df_r) =  188
+               e(df_a) =  9
+               e(corr) =  -0.1517246891
+                e(F_f) =  49.1766255
+                e(rss) =  523478.1474
+
+macros:
+                e(cmd) : "xtreg"
+             e(depvar) : "invest"
+=== 3. the rows stay where they were ===
+in order     0.1410629691 10
+(option u_i assumed; 140 observations)
+(200 values changed)
+out of it    0.1410629691 10
+  0
+  140
+  0
+(option u_i assumed; 140 observations)
+  0
+  0
+  0
+
+Variable         |      Mean   Std. dev.       Min        Max |    Observations
+-----------------+--------------------------------------------+----------------
+invest   overall |  145.9582   216.8753       0.93     1486.7 |     N =     200
+         between |             198.8242     3.0845     608.02 |     n =      10
+         within  |             106.1986  -204.3618   1024.638 |     T =      20
+
+  0
+line 64: xtreg: the data are not in the order xtset declared, so `in' and _n cannot be used here;
+    sort firm year first
+5
+line 66: xtreg: the data are not in the order xtset declared, so `in' and _n cannot be used here;
+    sort firm year first
+5
+50
+=== 4. outreg2, excel ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(outreg2: column 1 written to /tmp/t98or.txt and /tmp/t98or.xls)
+(outreg2: column 2 written to /tmp/t98or.txt and /tmp/t98or.xls)
+		(1)	(2)
+		(1) FE	
+VARIABLES	LABELS	a <b> & c	(2) RE
+			
+value	Market value	0.109***	0.110***
+		(0.012)	(0.010)
+0b.post#c.capital		0.378***	
+		(0.052)	
+1.post#c.capital		0.321***	
+		(0.019)	
+capital	Capital stock (millions)		0.308***
+			(0.017)
+Constant	Constant	-65.028***	-57.834**
+		(13.222)	(28.899)
+			
+Observations		200	200
+R-squared		0.769	
+Number of firm		10	10
+Firm FE		Yes	No
+Standard errors in parentheses			
+*** p<0.01, ** p<0.05, * p<0.1			
+Note one.			
+<?xml version="1.0" encoding="US-ASCII" standalone="yes"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40"><DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Author></Author><LastAuthor></LastAuthor><Created></Created><LastSaved></LastSaved><Company></Company><Version></Version></DocumentProperties><ExcelWorkbook  xmlns="urn:schemas-microsoft-com:office:excel"><ProtectStructure>False</ProtectStructure><ProtectWindows>False</ProtectWindows></ExcelWorkbook><Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Bottom"/><Borders/><Font ss:FontName="Calibri" ss:Size="10"/><Interior/><NumberFormat/><Protection/></Style><Style ss:ID="s1"><Font ss:FontName="Calibri" ss:Bold="1" ss:Size="12"/><NumberFormat/></Style><Style ss:ID="s21"><Alignment ss:Horizontal="Center" ss:Vertical="Bottom"/><NumberFormat/><Font ss:FontName="Calibri" ss:Size="10"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style><Style ss:ID="s22"><Alignment ss:Horizontal="Center" ss:Vertical="Bottom"/><Font ss:FontName="Calibri" ss:Size="10"/><NumberFormat/></Style><Style ss:ID="s23"><Alignment ss:Horizontal="Center" ss:Vertical="Bottom"/><NumberFormat/><Font ss:FontName="Calibri" ss:Size="10"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style><Style ss:ID="s24"><Font ss:FontName="Calibri" ss:Size="10"/><NumberFormat/></Style><Style ss:ID="s31"><Font ss:FontName="Calibri" ss:Size="10"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style><Style ss:ID="s32"><Font ss:FontName="Calibri" ss:Size="10"/><Borders/></Style><Style ss:ID="s33"><Font ss:FontName="Calibri" ss:Size="10"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/></Borders></Style></Styles><Names></Names><Worksheet ss:Name="Sheet1"><Table ss:ExpandedColumnCount="3" ss:ExpandedRowCount="23" x:FullColumns="1" x:FullRows="1"><Column ss:AutoFitWidth="0" ss:Width="150"/><Column ss:AutoFitWidth="0" ss:Width="58"/><Column ss:AutoFitWidth="0" ss:Width="58"/><Row></Row><Row><Cell ss:StyleID="s31"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s21"><Data ss:Type="String">(1)</Data></Cell><Cell ss:StyleID="s21"><Data ss:Type="String">(2)</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(1) FE</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">VARIABLES</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">a &lt;b&gt; &amp; c</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(2) RE</Data></Cell></Row><Row><Cell ss:StyleID="s31"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s21"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s21"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">Market value</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">0.109***</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">0.110***</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(0.012)</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(0.010)</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">0b.post#c.capital</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">0.378***</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(0.052)</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">1.post#c.capital</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">0.321***</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(0.019)</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">Capital stock (millions)</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">0.308***</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(0.017)</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">Constant</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">-65.028***</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">-57.834**</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(13.222)</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">(28.899)</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">Observations</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">200</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">200</Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">R-squared</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">0.769</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String"></Data></Cell></Row><Row><Cell ss:StyleID="s32"><Data ss:Type="String">Number of firm</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">10</Data></Cell><Cell ss:StyleID="s22"><Data ss:Type="String">10</Data></Cell></Row><Row><Cell ss:StyleID="s33"><Data ss:Type="String">Firm FE</Data></Cell><Cell ss:StyleID="s23"><Data ss:Type="String">Yes</Data></Cell><Cell ss:StyleID="s23"><Data ss:Type="String">No</Data></Cell></Row><Row><Cell ss:StyleID="s24"><Data ss:Type="String">Standard errors in parentheses</Data></Cell></Row><Row><Cell ss:StyleID="s24"><Data ss:Type="String">*** p&lt;0.01, ** p&lt;0.05, * p&lt;0.1</Data></Cell></Row><Row><Cell ss:StyleID="s24"><Data ss:Type="String">Note one.</Data></Cell></Row></Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><ProtectedObjects>False</ProtectedObjects><ProtectedScenarios>False</ProtectedScenarios></WorksheetOptions></Worksheet></Workbook>
+(outreg2: column 1 written to /tmp/t98plain.xls)
+no .txt without excel: 1
+(outreg2: column 1 written to /tmp/t98stem.txt and /tmp/t98stem.xml)

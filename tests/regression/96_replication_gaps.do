@@ -5,13 +5,14 @@
 *  (3) duplicates tag; duplicates and isid compare long strings whole
 *  (4) label define ..., replace | modify | add; rc 110 without one
 *  (5) ipolate, with by: and epolate
-*  (6) graph export
+*  (6) graph export (SVG; any other format is an error)
 *  (7) `: var label x' and the other extended macro functions in a line;
 *      `r(name)' and `e(name)'
 *  (8) list: noobs, clean, abbreviate(); %12.0g and %12.0fc cells
 *  (9) xtset lasts through drop, sort, rename and order, and through
 *      save / use; a .dta written by Stata brings its xtset
-* (10) the panel commands put the rows back in panel order
+* (10) the panel commands work in panel order and leave the rows as
+*      they found them
 * (11) xtreg without fe, re or be is random effects
 * (12) e(sample) follows the rows through sort and drop
 * (13) xtsum; pwcorr with if, sig, obs, star()
@@ -101,11 +102,16 @@ display _rc
 
 display "=== 6. graph export ==="
 quietly scatter y x, saving(/tmp/t96g.svg)
-graph export "/tmp/t96a.png", replace width(1400)
+* SVG is the one format tea writes: any other is an error (v1.6.81)
+capture noisily graph export "/tmp/t96a.png", replace width(1400)
+display _rc
+capture confirm file /tmp/t96a.svg
+display "no file written: " (_rc != 0)
 graph export /tmp/t96b.svg, replace
 capture noisily graph export /tmp/t96b.svg
 display _rc
-confirm file /tmp/t96a.svg
+capture noisily graph export /tmp/t96c.svg, as(png) replace
+display _rc
 
 display "=== 7. extended macro functions in a line; stored results ==="
 sysuse grunfeld, clear

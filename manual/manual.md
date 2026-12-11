@@ -255,12 +255,17 @@ Four comment forms are supported:
 
 The continuation mark works on a `*` comment line as on any other: a
 comment line with `///` on it takes the next line into the comment, as
-in Stata.  Keep the mark out of comment lines unless that is meant.
+in Stata.  tea prints a warning when the line taken is not itself a
+comment or blank, naming it, because nothing else shows that a command
+was lost.
 
 ## Macros
 
 Local macros are referenced as “`` `name' ``” (back-tick … tick); global
-macros as `$name`.  Stored results can be written the same way,
+macros as `$name`.  A number goes into a macro with 16 significant
+digits, as in Stata (`local t = 1/3` is `.3333333333333333`).  Stored
+results (`r()`, `e()`, `_b[]`, `_se[]`) keep the full double; `return
+list` and `ereturn list` show them.  They can be written the same way,
 `` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro
 functions that read something: `` `: variable label x' ``, `` `: value
 label x' ``, `` `: label lbl 2' ``, `` `: type x' ``, `` `: format x' ``,
@@ -804,13 +809,17 @@ the "Factor variables" chapter):
 The declaration lasts until one of its variables is dropped: through
 `sort`, `drop`, `rename`, `order`, `merge`, and through `save` and `use`
 (a file saved by Stata brings its `xtset` too).  `collapse` and `reshape`
-make a new dataset and end it.  The panel and time-series commands need
-the rows in panel and time order; when a `sort` has changed it they put
-the rows back and say so:
+make a new dataset and end it.  The panel and time-series commands, and
+`predict` after them, work on the rows in panel and time order whatever
+order the data are in, and leave the rows as they found them:
 
     sort gdp
-    xtreg y x, fe
-    (data sorted by country year, the order xtset declared)
+    xtreg y x, fe           // the same estimates as before the sort
+    list in 1/5             // still in order of gdp
+
+One thing is refused when the rows are out of panel order: `in` and
+`_n` in such a command, which count rows in the order you see.  Sort by
+the panel and time variables first.
 
 `xtset` by itself shows the declaration and returns `r(panelvar)` and
 `r(timevar)`.
@@ -2229,8 +2238,8 @@ A quick reference for Stata users adapting to `tea`.
 - `i.country#c.L.gdp` doesn’t parse; pre-compute the lag.
 
 - Graphs are SVG files, not `.gph`.  `graph export name.svg` writes the
-  last graph; asked for `name.png` or `name.pdf`, tea writes `name.svg`
-  and says so.
+  last graph.  Any other format (`name.png`, `name.pdf`) is an error:
+  tea writes SVG only.
 
 - `program define`, `syntax`, and Mata are absent.
 

@@ -76,7 +76,7 @@ ivregress, small: e(df_r) = 187
 (option xb assumed; 200 observations)
 (option residuals assumed; 200 observations)
 predict double made a variable called double: 0
-predict double: mean =  145.9582
+predict double: mean =  145.95825
 areg value capital vc: _b[capital] = 0.3100653413  _b[vc] =  0.000000  df_m = 2
 (200 values changed)
 (200 values changed)

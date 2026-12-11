@@ -1,7 +1,13 @@
 === 1. comments ===
+line 15: warning: this line is part of the comment before it, which has /// on it,
+    and is not run:  local a 1
 star comment, mark at the end: 0
+line 19: warning: this line is part of the comment before it, which has /// on it,
+    and is not run:  local b 1
 star comment, mark in the middle: 0
 double-slash comment: 1
+line 27: warning: this line is part of the comment before it, which has /// on it,
+    and is not run:  display "never shown"
 block x
 block y
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
@@ -38,9 +44,10 @@ corr(u_i, X)   = 0 (assumed)                    p-value (chi2)    =     0.0000
 ------------------------------------------------------------------------------
   0.11073304 -10.71378367  96.60234827  55.44135976
 === 3. display formats ===
-[abc]
-[5]
-[5.25]
+line 49: display: %9.2f is a numeric format, and the value is a string
+120
+line 51: display: %9s is a string format, and the value is a number
+120
 [       .5] [      -.5] [     0.50]
 [     .931021530849239]
 === 4. tabstat with no observations ===

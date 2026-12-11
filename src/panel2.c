@@ -345,11 +345,11 @@ int do_areg(Cmd *c)
         char bb[40];
         #define ASET(name, fmt_, val) do{ snprintf(bb, sizeof bb, fmt_, val); mac_set(&c->ip->rret, name, bb); }while(0)
         ASET("e(N)", "%ld", n);
-        ASET("e(r2)", "%.10g", r2);
-        ASET("e(r2_a)", "%.10g", ee->r2_a);
-        ASET("e(rmse)", "%.10g", ee->rmse);
-        ASET("e(rss)", "%.10g", ssr);
-        ASET("e(tss)", "%.10g", tss);
+        ASET("e(r2)", "%.17g", r2);
+        ASET("e(r2_a)", "%.17g", ee->r2_a);
+        ASET("e(rmse)", "%.17g", ee->rmse);
+        ASET("e(rss)", "%.17g", ssr);
+        ASET("e(tss)", "%.17g", tss);
         ASET("e(df_m)", "%d", Kx);
         ASET("e(df_r)", "%ld", n_clust > 1 ? (long)n_clust - 1 : dfr);
         if(n_clust > 1) ASET("e(N_clust)", "%d", n_clust);
@@ -832,7 +832,7 @@ int do_xtabond(Cmd *c)
             (int)(nrow-K), NULL, Nf);
     {
         char bb[32];
-        snprintf(bb, sizeof bb, "%.10g", sargan);
+        snprintf(bb, sizeof bb, "%.17g", sargan);
         mac_set(&c->ip->rret, "e(sargan)", bb);
     }
     free(names); free(pstart); free(colt); free(cols); free(DY); free(DX);

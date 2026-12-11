@@ -1214,11 +1214,10 @@ int do_graph(Cmd *c){
         return 0;
     }
     if (!strcmp(sub,"export")){
-        /* graph export FILE [, replace name(NAME) as(svg) width() height()]
-         * tea draws SVG and nothing else.  A file name ending in .svg is
-         * written as asked.  Any other format (png, pdf, eps ...) cannot
-         * be made: the graph is written beside the requested name with
-         * .svg in place of the extension, and a note says so. */
+        /* graph export FILE.svg [, replace name(NAME) as(svg) width() height()]
+         * tea draws SVG and nothing else.  Any other format (png, pdf,
+         * eps ...) is an error: no file is written.  (v1.6.79 and v1.6.80
+         * wrote the .svg beside the name asked for, with a note.) */
         const char *p = c->varlist + 6; while (*p==' ') p++;
         char fname[1024]; snprintf(fname, sizeof fname, "%s", p);
         { char *e = fname + strlen(fname); while (e>fname && e[-1]==' ') *--e = 0; }
@@ -1227,7 +1226,9 @@ int do_graph(Cmd *c){
         int replace = opt_present(c->options, "replace");
         char nm[64]="", scratch[64];
         opt_value(c->options, "name", nm, sizeof nm);
-        opt_value(c->options, "as", scratch, sizeof scratch);
+        scratch[0] = 0;
+        if (opt_value(c->options, "as", scratch, sizeof scratch) && scratch[0] && strcmp(scratch, "svg")){
+            tea_err("graph export: tea writes SVG only, not as(%s)\n", scratch); return 198; }
         opt_value(c->options, "width", scratch, sizeof scratch);
         opt_value(c->options, "height", scratch, sizeof scratch);
         const char *svg = g_current_svg;
@@ -1244,7 +1245,12 @@ int do_graph(Cmd *c){
         if (dot && slash && dot < slash) dot = NULL;
         int is_svg = dot && (!strcmp(dot, ".svg") || !strcmp(dot, ".SVG"));
         if (!dot){ tea_err("graph export: %s has no extension; write %s.svg\n", fname, fname); return 198; }
-        if (!is_svg) snprintf(out, sizeof out, "%.*s.svg", (int)(dot - fname), fname);
+        if (!is_svg){
+            tea_err("graph export: tea writes SVG only, not %s\n"
+                    "    (use  graph export %.*s.svg, replace  and convert the file outside tea)\n",
+                    dot, (int)(dot - fname), fname);
+            return 198;
+        }
         if (!replace){
             FILE *t = fopen(out, "r");
             if (t){ fclose(t); tea_err("graph export: file %s already exists (use the replace option)\n", out); return 602; }
@@ -1252,9 +1258,7 @@ int do_graph(Cmd *c){
         FILE *o = fopen(out, "w");
         if (!o){ tea_err("graph export: cannot write %s\n", out); return 603; }
         fputs(svg, o); fclose(o);
-        if (!is_svg)
-            printf("(note: tea draws SVG only; %s was asked for, %s was written instead)\n", fname, out);
-        else if (!c->quiet) printf("(file %s written in SVG format)\n", out);
+        if (!c->quiet) printf("(file %s written in SVG format)\n", out);
 #ifdef __EMSCRIPTEN__
         tea_wasm_graph_notify(out);
 #endif

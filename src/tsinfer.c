@@ -346,10 +346,10 @@ int do_dfuller(Cmd *c){
     /* stored results: r(Zt), r(p), r(N), r(lags) */
     { char bb[40];
       double pval = drift ? gsl_cdf_tdist_P(tau, (double)(T - 1 - aug - 1)) : mackinnon_p(variant,T,tau);
-      snprintf(bb,sizeof bb,"%.10g",tau);  mac_set(&c->ip->rret,"r(Zt)",bb);
+      snprintf(bb,sizeof bb,"%.17g",tau);  mac_set(&c->ip->rret,"r(Zt)",bb);
       /* without a constant no approximate p-value is reported: r(p) is
        * missing (it held the no-constant surface's value in v1.6.66) */
-      if(nocons && !drift) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.10g",pval);
+      if(nocons && !drift) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.17g",pval);
       mac_set(&c->ip->rret,"r(p)",bb);
       snprintf(bb,sizeof bb,"%ld",T);      mac_set(&c->ip->rret,"r(N)",bb);
       snprintf(bb,sizeof bb,"%d",aug);     mac_set(&c->ip->rret,"r(lags)",bb); }
@@ -422,9 +422,9 @@ int do_pperron(Cmd *c){
     printf("------------------------------------------------------------------------------\n");
     /* stored results: r(Zt), r(Zrho), r(p), r(N), r(lags) */
     { char bb[40];
-      snprintf(bb,sizeof bb,"%.10g",Zt);   mac_set(&c->ip->rret,"r(Zt)",bb);
-      snprintf(bb,sizeof bb,"%.10g",Zrho); mac_set(&c->ip->rret,"r(Zrho)",bb);
-      if(nocons) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.10g",mackinnon_p(variant,T,Zt));
+      snprintf(bb,sizeof bb,"%.17g",Zt);   mac_set(&c->ip->rret,"r(Zt)",bb);
+      snprintf(bb,sizeof bb,"%.17g",Zrho); mac_set(&c->ip->rret,"r(Zrho)",bb);
+      if(nocons) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.17g",mackinnon_p(variant,T,Zt));
       mac_set(&c->ip->rret,"r(p)",bb);
       snprintf(bb,sizeof bb,"%ld",T);      mac_set(&c->ip->rret,"r(N)",bb);
       snprintf(bb,sizeof bb,"%d",L);       mac_set(&c->ip->rret,"r(lags)",bb); }
@@ -753,17 +753,17 @@ int do_var(Cmd *c){
         VSET("e(k)", "%d", m*K);
         VSET("e(df_eq)", "%d", K);
         VSET("e(mlag)", "%d", p);
-        VSET("e(ll)", "%.10g", ll);
-        VSET("e(aic)", "%.10g", aic);
-        VSET("e(hqic)", "%.10g", hq);
-        VSET("e(sbic)", "%.10g", sb);
-        VSET("e(detsig_ml)", "%.10g", detml);
-        VSET("e(detsig)", "%.10g", o_dfk ? detml * pow((double)T/(double)(T-K), m) : detml);
-        VSET("e(fpe)", "%.10g", detml * pow((double)(T+K)/(double)(T-K), m));
+        VSET("e(ll)", "%.17g", ll);
+        VSET("e(aic)", "%.17g", aic);
+        VSET("e(hqic)", "%.17g", hq);
+        VSET("e(sbic)", "%.17g", sb);
+        VSET("e(detsig_ml)", "%.17g", detml);
+        VSET("e(detsig)", "%.17g", o_dfk ? detml * pow((double)T/(double)(T-K), m) : detml);
+        VSET("e(fpe)", "%.17g", detml * pow((double)(T+K)/(double)(T-K), m));
         if(o_small) VSET("e(df_r)", "%ld", T-K);
         if(c->f->ts_time >= 0){
-            VSET("e(tmin)", "%.10g", c->f->vars[c->f->ts_time].num[rows[p]]);
-            VSET("e(tmax)", "%.10g", c->f->vars[c->f->ts_time].num[rows[n-1]]);
+            VSET("e(tmin)", "%.17g", c->f->vars[c->f->ts_time].num[rows[p]]);
+            VSET("e(tmax)", "%.17g", c->f->vars[c->f->ts_time].num[rows[n-1]]);
         }
         {
             char dv[400] = ""; size_t pos = 0;
@@ -774,20 +774,20 @@ int do_var(Cmd *c){
         for(int i=0;i<m;i++){
             double *b = g_var.beq + (size_t)i*K;
             double *V = g_var.Veq + (size_t)i*K*K;
-            snprintf(key,sizeof key,"e(rmse_%d)",i+1); VSET(key, "%.10g", rmse[i]);
-            snprintf(key,sizeof key,"e(r2_%d)",i+1);   VSET(key, "%.10g", r2[i]);
+            snprintf(key,sizeof key,"e(rmse_%d)",i+1); VSET(key, "%.17g", rmse[i]);
+            snprintf(key,sizeof key,"e(r2_%d)",i+1);   VSET(key, "%.17g", r2[i]);
             snprintf(key,sizeof key,"e(obs_%d)",i+1);  VSET(key, "%ld", T);
             snprintf(key,sizeof key,"e(k_%d)",i+1);    VSET(key, "%d", K);
             snprintf(key,sizeof key,"e(df_m%d)",i+1);  VSET(key, "%d", K-1);
             if(rssv[i] > 0){
                 snprintf(key,sizeof key,"e(ll_%d)",i+1);
-                VSET(key, "%.10g", -0.5*T*(1.0 + log(2*M_PI) + log(rssv[i]/T)));
+                VSET(key, "%.17g", -0.5*T*(1.0 + log(2*M_PI) + log(rssv[i]/T)));
                 /* Wald test that every coefficient but the constant is 0:
                  * (TSS - RSS) / s2 with the s2 the standard errors use */
                 double tss_i = r2[i] < 1 ? rssv[i]/(1.0-r2[i]) : 0;
                 double s2 = o_dfk ? rssv[i]/(T-K) : rssv[i]/T;
                 snprintf(key,sizeof key, o_small ? "e(F_%d)" : "e(chi2_%d)", i+1);
-                VSET(key, "%.10g", o_small ? (tss_i-rssv[i])/s2/(K-1) : (tss_i-rssv[i])/s2);
+                VSET(key, "%.17g", o_small ? (tss_i-rssv[i])/s2/(K-1) : (tss_i-rssv[i])/s2);
             }
             /* _b[eq:L.var], _b[eq:L2.var], _b[eq:_cons] and their _se */
             for(int col=0;col<K;col++){
@@ -795,9 +795,9 @@ int do_var(Cmd *c){
                 if(col==K-1) snprintf(cn,sizeof cn,"_cons");
                 else if(lagv[col/m]==1) snprintf(cn,sizeof cn,"L.%s",g_var.names[col%m]);
                 else snprintf(cn,sizeof cn,"L%d.%s",lagv[col/m],g_var.names[col%m]);
-                snprintf(key,sizeof key,"_b[%s:%s]",g_var.names[i],cn); VSET(key, "%.10g", b[col]);
+                snprintf(key,sizeof key,"_b[%s:%s]",g_var.names[i],cn); VSET(key, "%.17g", b[col]);
                 snprintf(key,sizeof key,"_se[%s:%s]",g_var.names[i],cn);
-                VSET(key, "%.10g", sqrt(V[(size_t)col*K+col]));
+                VSET(key, "%.17g", sqrt(V[(size_t)col*K+col]));
             }
         }
         #undef VSET

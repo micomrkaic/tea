@@ -24,7 +24,7 @@ investment       double   %9.0g      Gross investment (millions of 1947 dollars)
 v                double   %9.0g      Market value of the firm (millions)
 k                double   %9.0g      Capital stock (millions)
 -------------------------------------------------------------
-line 44: rename: nosuch not found
+line 45: rename: nosuch not found
 111
 === 3. duplicates tag, long keys ===
 number of observations set to 6
@@ -39,9 +39,9 @@ number of observations set to 6
 | 3        | 4        | 2        |
 | 3        | 5        | 2        |
 | 3        | 6        | 2        |
-line 55: duplicates tag: tg already exists
+line 56: duplicates tag: tg already exists
 110
-line 57: duplicates tag: generate(newvar) is required
+line 58: duplicates tag: generate(newvar) is required
 198
 (6 values changed)
 (1 value changed)
@@ -50,12 +50,12 @@ line 57: duplicates tag: generate(newvar) is required
 Duplicate check on the varlist
   total observations: 6
   surplus (would drop): 3
-line 64: variables do not uniquely identify the observations
+line 65: variables do not uniquely identify the observations
 459
 (observations now 2)
 isid rc 0
 === 4. label define options ===
-line 72: label define: yn already defined (use the replace, modify or add option)
+line 73: label define: yn already defined (use the replace, modify or add option)
 110
 yn:
           2 maybe
@@ -89,17 +89,22 @@ number of observations set to 12
 | 2        | 4        | .        | .        | .        | 23.5     | .        |
 | 2        | 5        | .        | .        | .        | 40       | .        |
 | 2        | 6        | .        | .        | .        | .        | .        |
-line 95: ipolate: yi already exists
+line 96: ipolate: yi already exists
 110
-line 97: ipolate: two variables are needed, as in  ipolate y x, generate(newvar)
+line 98: ipolate: two variables are needed, as in  ipolate y x, generate(newvar)
 102
-line 99: ipolate: generate(newvar) is required
+line 100: ipolate: generate(newvar) is required
 198
 === 6. graph export ===
-(note: tea draws SVG only; /tmp/t96a.png was asked for, /tmp/t96a.svg was written instead)
+line 106: graph export: tea writes SVG only, not .png
+    (use  graph export /tmp/t96a.svg, replace  and convert the file outside tea)
+198
+no file written: 1
 (file /tmp/t96b.svg written in SVG format)
-line 106: graph export: file /tmp/t96b.svg already exists (use the replace option)
+line 111: graph export: file /tmp/t96b.svg already exists (use the replace option)
 602
+line 113: graph export: tea writes SVG only, not as(png)
+198
 === 7. extended macro functions in a line; stored results ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 Gross investment / Market value of the firm (millions)
@@ -118,14 +123,14 @@ variable         type     format     label
 invest           double   %9.0g      L5.Gross investment
 value            double   %9.0g      L5.Market value of the firm (millions)
 -------------------------------------------------------------
-line 130: `: var label nosuch': variable label: variable nosuch not found
+line 136: `: var label nosuch': variable label: variable nosuch not found
 198
-line 132: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display)
+line 138: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display)
 198
-line 134: global z: that extended macro function is not one tea has for globals
+line 140: global z: that extended macro function is not one tea has for globals
     (it has: word, variable label, value label, label, type, format, sortedby, length, display)
 198
-200 0.93 []
+200 .93 []
 regress invest 200 198
 === 8. list options and formats ===
 +          +          +          +
@@ -149,7 +154,6 @@ number of observations set to 2
 ref          0.11012380 10
 (200 values changed)
 after drop   0.11012380 10
-(data sorted by firm year, the order xtset declared)
 
 Panel regression, fixed effects (within)        Observations      =        200
 Panel variable: firm                            Number of panels  =         10
@@ -182,7 +186,7 @@ renamed      0.11012380 10
 (5 vars, 200 obs)
 panel id: id
     time: yr
-line 177: xtset: panel variable not set; use xtset panelvar [timevar]
+line 183: xtset: panel variable not set; use xtset panelvar [timevar]
 459
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 xtreg: panel variable not set; use xtset first
@@ -217,7 +221,6 @@ value    overall |  1098.299   1371.391      58.12     6241.7 |     N =     171
          within  |             353.0859  -443.3461   3006.154 | T-bar =    17.1
 
 1342.696018 353.085939 17.1 10
-(data sorted by firm year, the order xtset declared)
 
 Variable         |      Mean   Std. dev.       Min        Max |    Observations
 -----------------+--------------------------------------------+----------------
@@ -241,7 +244,7 @@ invest   overall |  166.4706   244.0599       0.93     1486.7 |     N =     144
              |    0.0000    0.0000          
              |       126       126       126
 0.897479 140
-line 220: pwcorr: the bonferroni and sidak adjustments are not in tea
+line 226: pwcorr: the bonferroni and sidak adjustments are not in tea
 198
 === 14. outreg2 ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
@@ -284,7 +287,7 @@ outreg2: keep() and drop() may not be combined
 === 15. ssc, net, use ===
 (ssc install estout skipped — tea has no package system; outreg2-style tables are built in)
 (net install xtscc skipped — tea has no package system; outreg2-style tables are built in)
-line 247: use: file /tmp/t96_nosuch.dta not found
+line 253: use: file /tmp/t96_nosuch.dta not found
 601
 === 16. xtreg with more than 64 regressors and robust errors ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))

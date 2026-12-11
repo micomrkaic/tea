@@ -1608,8 +1608,9 @@ display "PIN k3.nohdr.A.str " (_rc == 0)
 capture confirm string variable B
 display "PIN k3.nohdr.B.str " (_rc == 0)
 * K4. a format of the wrong kind in display.  Run 11: Stata sets the
-* format aside and prints the value (tea did the same from v1.6.80; it
-* stopped with code 120 in v1.6.77 to v1.6.79).
+* format aside and prints the value.  tea stops with code 120, on
+* purpose (COMPATIBILITY.md, "Stricter than Stata"): these four pins
+* differ and are meant to.
 capture display %9.2f "abc"
 display "PIN k4.numfmt.string.rc " _rc
 capture display %9s 5
@@ -2004,6 +2005,77 @@ display "PIN n3.g.neg [" %9.0g -.5 "]"
 display "PIN n3.g.wide [" %21.15g .931021530849239 "]"
 display "PIN n3.f.half [" %9.2f .5 "]"
 display "PIN n3.e.half [" %10.3e .5 "]"
-display "PIN n3.strfmt.frac [" %9s 5.25 "]"
+
+
+* ---------------------------------------------------------------------------
+* O. Stored results and macros at full precision; row order (v1.6.81)
+* ---------------------------------------------------------------------------
+* O1. a number written into a macro
+local o1a = 1/3
+local o1b = 2/3
+local o1c = 0.5
+local o1d = -0.25
+local o1e = 1234567.891
+local o1f = 0.1 + 0.2
+local o1g = 1e-5 / 3
+local o1h = 123456789012
+display "PIN o1.third [`o1a']"
+display "PIN o1.twothirds [`o1b']"
+display "PIN o1.half [`o1c']"
+display "PIN o1.negquarter [`o1d']"
+display "PIN o1.million [`o1e']"
+display "PIN o1.sum [`o1f']"
+display "PIN o1.small [`o1g']"
+display "PIN o1.bigint [`o1h']"
+display "PIN o1.inline [`=2/3']"
+use grunfeld, clear
+quietly summarize invest
+display "PIN o1.r.sd [`r(sd)']"
+display "PIN o1.r.min [`r(min)']"
+display "PIN o1.r.sd.num " %21.15g r(sd)
+quietly regress invest value capital
+display "PIN o1.e.rmse [`e(rmse)']"
+display "PIN o1.b.value " %21.15g _b[value]
+display "PIN o1.se.value " %21.15g _se[value]
+* O2. display with no format (tea shows ten significant digits and a
+* zero before the point; these pins are here to learn Stata's rule)
+display "PIN o2.third [" 1/3 "]"
+display "PIN o2.twothirds [" 2/3 "]"
+display "PIN o2.neghalf [" -0.5 "]"
+display "PIN o2.thousandth [" 1/3000 "]"
+display "PIN o2.small [" 1e-5/3 "]"
+display "PIN o2.tiny [" 1e-12/3 "]"
+display "PIN o2.hundreds [" 1000/3 "]"
+display "PIN o2.million [" 1234567.891 "]"
+display "PIN o2.hundredmillion [" 123456789.5 "]"
+display "PIN o2.tenbillion [" 1e10/3 "]"
+display "PIN o2.huge [" 1e15/3 "]"
+display "PIN o2.int8 [" 12345678 "]"
+display "PIN o2.int12 [" 123456789012 "]"
+* O3. a panel command when the rows are not in panel order
+use grunfeld, clear
+quietly xtset firm year
+sort invest
+gen long o3pos = _n
+quietly xtreg invest value capital if year > 1940, fe
+display "PIN o3.b " %21.15g _b[value]
+quietly count if o3pos != _n
+display "PIN o3.moved " r(N)
+display "PIN o3.sortedby [`: sortedby']"
+quietly count if e(sample) & year <= 1940
+display "PIN o3.esample.out " r(N)
+predict double o3u if e(sample), u
+quietly count if o3pos != _n
+display "PIN o3.predict.moved " r(N)
+sort firm year
+display "PIN o3.u.first " %21.15g o3u[7]
+display "PIN o3.u.last " %21.15g o3u[200]
+* `in' with the rows out of panel order: tea refuses (code 5)
+sort invest
+capture quietly xtreg invest value in 1/50, fe
+display "PIN o3.in.rc " _rc
+* O4. egen with a storage type before the name
+capture egen double o4m = mean(invest)
+display "PIN o4.egen.double.rc " _rc
 
 display "PIN z.done 1"

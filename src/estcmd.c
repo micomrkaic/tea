@@ -119,8 +119,8 @@ static int do_estimates_restore(Cmd *c, const char *arg)
         Estimates *e = c->ws->last_est;
         char bb[40];
         snprintf(bb, sizeof bb, "%ld", e->N);      mac_set(&c->ip->rret, "e(N)", bb);
-        snprintf(bb, sizeof bb, "%.10g", e->r2);   mac_set(&c->ip->rret, "e(r2)", bb);
-        snprintf(bb, sizeof bb, "%.10g", e->rmse); mac_set(&c->ip->rret, "e(rmse)", bb);
+        snprintf(bb, sizeof bb, "%.17g", e->r2);   mac_set(&c->ip->rret, "e(r2)", bb);
+        snprintf(bb, sizeof bb, "%.17g", e->rmse); mac_set(&c->ip->rret, "e(rmse)", bb);
         snprintf(bb, sizeof bb, "%d", e->df_r);    mac_set(&c->ip->rret, "e(df_r)", bb);
         snprintf(bb, sizeof bb, "%d", e->df_m);    mac_set(&c->ip->rret, "e(df_m)", bb);
         store_coef_macros(e, &c->ip->rret);

@@ -633,7 +633,7 @@ int do_sspace(Cmd *c)
         c->ws->last_est = ee;
         store_coef_macros(ee, &c->ip->rret);
         char bb[32];
-        snprintf(bb, sizeof bb, "%.10g", ll);
+        snprintf(bb, sizeof bb, "%.17g", ll);
         mac_set(&c->ip->rret, "e(ll)", bb);
     }
     free(V); free(mnames); free(sp.tp); free(sp.Nb); free(y);

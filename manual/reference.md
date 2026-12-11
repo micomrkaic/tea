@@ -19,7 +19,7 @@ any change keeps the manual and the implementation in agreement.*
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
       graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);
-            any other extension (png, pdf) is written as .svg beside the name asked for, with a note
+            SVG only: any other extension (png, pdf) is an error
 ```
 
 ## `scatter`
@@ -402,8 +402,9 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   outreg2 using FILE [, replace|append ctitle() dec() bdec() adec() se label
       symbol() alpha() keep() drop() nocons noaster nor2 noobs nonotes
       addstat("Name", expr, ...) addtext() addnote()]
-      regression-table exporter (tab-separated; opens in Excel);
-      an option not in this list is an error
+      regression-table exporter: FILE is a tab-separated table;
+      with excel: NAME.txt and an XML spreadsheet (FILE if it ends in .xls or .xml,
+      else NAME.xml), as outreg2 writes them.  An option not in this list is an error
 ```
 
 ## `which`

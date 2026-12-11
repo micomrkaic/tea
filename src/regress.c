@@ -76,7 +76,7 @@ void store_coef_macros(Estimates *e, MacroKV **tbl)
     for(int j = 0; j < e->K; j++){
         snprintf(key, sizeof key, "_b[%s]", e->xnames[j]);
         if(e->omitted[j]) snprintf(val, sizeof val, "0");
-        else              snprintf(val, sizeof val, "%.10g", e->b[j]);
+        else              snprintf(val, sizeof val, "%.17g", e->b[j]);
         mac_set(tbl, key, val);
 
         snprintf(key, sizeof key, "_se[%s]", e->xnames[j]);
@@ -84,7 +84,7 @@ void store_coef_macros(Estimates *e, MacroKV **tbl)
         else {
             double v = e->V[(size_t)j*e->K + j];
             double se = v > 0 ? sqrt(v) : 0;
-            snprintf(val, sizeof val, "%.10g", se);
+            snprintf(val, sizeof val, "%.17g", se);
         }
         mac_set(tbl, key, val);
     }
@@ -755,17 +755,17 @@ int do_regress(Cmd *c){
     /* set selected r() macros to mirror Stata's e() for now */
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",e->N); mac_set(&c->ip->rret,"e(N)",bb);
-    snprintf(bb,sizeof bb,"%.10g",e->r2); mac_set(&c->ip->rret,"e(r2)",bb);
-    snprintf(bb,sizeof bb,"%.10g",e->r2_a); mac_set(&c->ip->rret,"e(r2_a)",bb);
-    snprintf(bb,sizeof bb,"%.10g",e->rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
-    snprintf(bb,sizeof bb,"%.10g",e->F); mac_set(&c->ip->rret,"e(F)",bb);
-    snprintf(bb,sizeof bb,"%.10g",e->F_p); mac_set(&c->ip->rret,"e(p)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->r2); mac_set(&c->ip->rret,"e(r2)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->r2_a); mac_set(&c->ip->rret,"e(r2_a)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->F); mac_set(&c->ip->rret,"e(F)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->F_p); mac_set(&c->ip->rret,"e(p)",bb);
     snprintf(bb,sizeof bb,"%d",e->df_m); mac_set(&c->ip->rret,"e(df_m)",bb);
     snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"e(df_r)",bb);
     { int rk = 0; for(int j=0;j<e->K;j++) if(!e->omitted[j]) rk++;
       snprintf(bb,sizeof bb,"%d",rk); mac_set(&c->ip->rret,"e(rank)",bb); }
-    snprintf(bb,sizeof bb,"%.10g",e->mss); mac_set(&c->ip->rret,"e(mss)",bb);
-    snprintf(bb,sizeof bb,"%.10g",e->rss); mac_set(&c->ip->rret,"e(rss)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->mss); mac_set(&c->ip->rret,"e(mss)",bb);
+    snprintf(bb,sizeof bb,"%.17g",e->rss); mac_set(&c->ip->rret,"e(rss)",bb);
     if(e->se_kind == SE_CLUSTER){
         snprintf(bb,sizeof bb,"%ld",e->n_clusters); mac_set(&c->ip->rret,"e(N_clust)",bb); }
     /* Gaussian log likelihoods of the fit and of the constant-only
@@ -773,10 +773,10 @@ int do_regress(Cmd *c){
     if(!c->wexp[0] && e->N > 0){
         double n = (double)e->N;
         if(e->rss > 0){
-            snprintf(bb,sizeof bb,"%.10g",-0.5*n*(1.0 + log(2.0*M_PI) + log(e->rss/n)));
+            snprintf(bb,sizeof bb,"%.17g",-0.5*n*(1.0 + log(2.0*M_PI) + log(e->rss/n)));
             mac_set(&c->ip->rret,"e(ll)",bb); }
         if(e->tss > 0){
-            snprintf(bb,sizeof bb,"%.10g",-0.5*n*(1.0 + log(2.0*M_PI) + log(e->tss/n)));
+            snprintf(bb,sizeof bb,"%.17g",-0.5*n*(1.0 + log(2.0*M_PI) + log(e->tss/n)));
             mac_set(&c->ip->rret,"e(ll_0)",bb); }
     }
     store_coef_macros(e, &c->ip->rret);
@@ -1265,15 +1265,15 @@ static int wald_report(Cmd *c, Estimates *e, const double *R, const double *r, i
     if(e->use_z){
         double pv = tea_pval_chi2(W, q);
         printf("       chi2(%d) = %.2f,   p-value = %.4f\n\n", q, W, pv);
-        snprintf(b32,sizeof b32,"%.10g",W);  mac_set(&c->ip->rret,"r(chi2)",b32);
-        snprintf(b32,sizeof b32,"%.10g",pv); mac_set(&c->ip->rret,"r(p)",b32);
+        snprintf(b32,sizeof b32,"%.17g",W);  mac_set(&c->ip->rret,"r(chi2)",b32);
+        snprintf(b32,sizeof b32,"%.17g",pv); mac_set(&c->ip->rret,"r(p)",b32);
         snprintf(b32,sizeof b32,"%d",q);     mac_set(&c->ip->rret,"r(df)",b32);
     } else {
         double F = W / q;
         double pv = tea_pval_f(F, q, e->df_r);
         printf("       F(%d, %d) = %.2f,   p-value = %.4f\n\n", q, e->df_r, F, pv);
-        snprintf(b32,sizeof b32,"%.10g",F);  mac_set(&c->ip->rret,"r(F)",b32);
-        snprintf(b32,sizeof b32,"%.10g",pv); mac_set(&c->ip->rret,"r(p)",b32);
+        snprintf(b32,sizeof b32,"%.17g",F);  mac_set(&c->ip->rret,"r(F)",b32);
+        snprintf(b32,sizeof b32,"%.17g",pv); mac_set(&c->ip->rret,"r(p)",b32);
         snprintf(b32,sizeof b32,"%d",q);     mac_set(&c->ip->rret,"r(df)",b32);
         snprintf(b32,sizeof b32,"%d",e->df_r); mac_set(&c->ip->rret,"r(df_r)",b32);
     }
@@ -1497,10 +1497,10 @@ int do_lincom(Cmd *c){
     double tcrit = e->use_z ? tea_invnormal(0.975) : tea_invt(0.975, e->df_r);
     /* stored results: r(estimate), r(se), r(t), r(p), r(df) */
     { char bb[40];
-      snprintf(bb,sizeof bb,"%.10g",est); mac_set(&c->ip->rret,"r(estimate)",bb);
-      snprintf(bb,sizeof bb,"%.10g",se);  mac_set(&c->ip->rret,"r(se)",bb);
-      snprintf(bb,sizeof bb,"%.10g",t);   mac_set(&c->ip->rret, e->use_z ? "r(z)" : "r(t)",bb);
-      snprintf(bb,sizeof bb,"%.10g",pv);  mac_set(&c->ip->rret,"r(p)",bb);
+      snprintf(bb,sizeof bb,"%.17g",est); mac_set(&c->ip->rret,"r(estimate)",bb);
+      snprintf(bb,sizeof bb,"%.17g",se);  mac_set(&c->ip->rret,"r(se)",bb);
+      snprintf(bb,sizeof bb,"%.17g",t);   mac_set(&c->ip->rret, e->use_z ? "r(z)" : "r(t)",bb);
+      snprintf(bb,sizeof bb,"%.17g",pv);  mac_set(&c->ip->rret,"r(p)",bb);
       if(!e->use_z){ snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"r(df)",bb); } }
     printf("\n[1]  %s\n\n", c->varlist);
     printf("------------------------------------------------------------------------------\n");
@@ -1855,14 +1855,14 @@ int do_xtreg(Cmd *c)
         char bb[32];
         snprintf(bb,sizeof bb,"%ld",D.N); mac_set(&c->ip->rret,"e(N)",bb);
         snprintf(bb,sizeof bb,"%ld",G_obs); mac_set(&c->ip->rret,"e(N_g)",bb);
-        snprintf(bb,sizeof bb,"%.10g",r2_be); mac_set(&c->ip->rret,"e(r2_b)",bb);
-        snprintf(bb,sizeof bb,"%.10g",r2_be); mac_set(&c->ip->rret,"e(r2)",bb);
-        snprintf(bb,sizeof bb,"%.10g",e->rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
+        snprintf(bb,sizeof bb,"%.17g",r2_be); mac_set(&c->ip->rret,"e(r2_b)",bb);
+        snprintf(bb,sizeof bb,"%.17g",r2_be); mac_set(&c->ip->rret,"e(r2)",bb);
+        snprintf(bb,sizeof bb,"%.17g",e->rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
         snprintf(bb,sizeof bb,"%d",e->df_m); mac_set(&c->ip->rret,"e(df_m)",bb);
         snprintf(bb,sizeof bb,"%d",e->df_r); mac_set(&c->ip->rret,"e(df_r)",bb);
         if(e->df_m > 0 && e->df_r > 0 && r2_be < 1){
             double Fb = (r2_be / e->df_m) / ((1.0 - r2_be) / e->df_r);
-            snprintf(bb,sizeof bb,"%.10g",Fb); mac_set(&c->ip->rret,"e(F)",bb);
+            snprintf(bb,sizeof bb,"%.17g",Fb); mac_set(&c->ip->rret,"e(F)",bb);
         }
         {
             long tmn = 0, tmx = 0, tsum = 0, gg = 0;
@@ -1872,7 +1872,7 @@ int do_xtreg(Cmd *c)
                 tsum += cnt; gg++; }
             if(gg){
                 snprintf(bb,sizeof bb,"%ld",tmn); mac_set(&c->ip->rret,"e(g_min)",bb);
-                snprintf(bb,sizeof bb,"%.10g",(double)tsum/gg); mac_set(&c->ip->rret,"e(g_avg)",bb);
+                snprintf(bb,sizeof bb,"%.17g",(double)tsum/gg); mac_set(&c->ip->rret,"e(g_avg)",bb);
                 snprintf(bb,sizeof bb,"%ld",tmx); mac_set(&c->ip->rret,"e(g_max)",bb);
             }
         }
@@ -2659,14 +2659,14 @@ int do_xtreg(Cmd *c)
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",e->N); mac_set(&c->ip->rret,"e(N)",bb);
     snprintf(bb,sizeof bb,"%ld",G); mac_set(&c->ip->rret,"e(N_g)",bb);
-    snprintf(bb,sizeof bb,"%.10g",r2_w_out); mac_set(&c->ip->rret,"e(r2_w)",bb);
-    snprintf(bb,sizeof bb,"%.10g",r2_b_out); mac_set(&c->ip->rret,"e(r2_b)",bb);
-    snprintf(bb,sizeof bb,"%.10g",r2_o_out); mac_set(&c->ip->rret,"e(r2_o)",bb);
-    snprintf(bb,sizeof bb,"%.10g",sigma_u); mac_set(&c->ip->rret,"e(sigma_u)",bb);
-    snprintf(bb,sizeof bb,"%.10g",sigma_e); mac_set(&c->ip->rret,"e(sigma_e)",bb);
-    snprintf(bb,sizeof bb,"%.10g",rho); mac_set(&c->ip->rret,"e(rho)",bb);
+    snprintf(bb,sizeof bb,"%.17g",r2_w_out); mac_set(&c->ip->rret,"e(r2_w)",bb);
+    snprintf(bb,sizeof bb,"%.17g",r2_b_out); mac_set(&c->ip->rret,"e(r2_b)",bb);
+    snprintf(bb,sizeof bb,"%.17g",r2_o_out); mac_set(&c->ip->rret,"e(r2_o)",bb);
+    snprintf(bb,sizeof bb,"%.17g",sigma_u); mac_set(&c->ip->rret,"e(sigma_u)",bb);
+    snprintf(bb,sizeof bb,"%.17g",sigma_e); mac_set(&c->ip->rret,"e(sigma_e)",bb);
+    snprintf(bb,sizeof bb,"%.17g",rho); mac_set(&c->ip->rret,"e(rho)",bb);
     snprintf(bb,sizeof bb,"%ld",T_min); mac_set(&c->ip->rret,"e(g_min)",bb);
-    snprintf(bb,sizeof bb,"%.10g",T_avg); mac_set(&c->ip->rret,"e(g_avg)",bb);
+    snprintf(bb,sizeof bb,"%.17g",T_avg); mac_set(&c->ip->rret,"e(g_avg)",bb);
     snprintf(bb,sizeof bb,"%ld",T_max); mac_set(&c->ip->rret,"e(g_max)",bb);
     snprintf(bb,sizeof bb,"%d",df_m_out); mac_set(&c->ip->rret,"e(df_m)",bb);
     { int rk = 0; for(int j=0;j<K_out;j++) if(!omitted_out[j]) rk++;
@@ -2682,25 +2682,25 @@ int do_xtreg(Cmd *c)
          * panels Stata's e(theta) is a matrix of those five numbers, so
          * tea stores no scalar under that name. */
         if(T_min == T_max){
-            snprintf(bb,sizeof bb,"%.10g",theta_avg); mac_set(&c->ip->rret,"e(theta)",bb); }
+            snprintf(bb,sizeof bb,"%.17g",theta_avg); mac_set(&c->ip->rret,"e(theta)",bb); }
         if(T_min != T_max){
-            snprintf(bb,sizeof bb,"%.10g",theta_min); mac_set(&c->ip->rret,"e(thta_min)",bb);
-            snprintf(bb,sizeof bb,"%.10g",theta_p5);  mac_set(&c->ip->rret,"e(thta_5)",bb);
-            snprintf(bb,sizeof bb,"%.10g",theta_p50); mac_set(&c->ip->rret,"e(thta_50)",bb);
-            snprintf(bb,sizeof bb,"%.10g",theta_p95); mac_set(&c->ip->rret,"e(thta_95)",bb);
-            snprintf(bb,sizeof bb,"%.10g",theta_max); mac_set(&c->ip->rret,"e(thta_max)",bb);
+            snprintf(bb,sizeof bb,"%.17g",theta_min); mac_set(&c->ip->rret,"e(thta_min)",bb);
+            snprintf(bb,sizeof bb,"%.17g",theta_p5);  mac_set(&c->ip->rret,"e(thta_5)",bb);
+            snprintf(bb,sizeof bb,"%.17g",theta_p50); mac_set(&c->ip->rret,"e(thta_50)",bb);
+            snprintf(bb,sizeof bb,"%.17g",theta_p95); mac_set(&c->ip->rret,"e(thta_95)",bb);
+            snprintf(bb,sizeof bb,"%.17g",theta_max); mac_set(&c->ip->rret,"e(thta_max)",bb);
         }
         if(isfinite(F_out)){
-            snprintf(bb,sizeof bb,"%.10g",F_out * df_m_out); mac_set(&c->ip->rret,"e(chi2)",bb); }
-        snprintf(bb,sizeof bb,"%.10g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
+            snprintf(bb,sizeof bb,"%.17g",F_out * df_m_out); mac_set(&c->ip->rret,"e(chi2)",bb); }
+        snprintf(bb,sizeof bb,"%.17g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
         {   /* harmonic mean of the panel sizes */
             double hs = 0; for(long g=0; g<G; g++) hs += 1.0 / (double)grps[g].count;
-            snprintf(bb,sizeof bb,"%.10g",(double)G / hs); mac_set(&c->ip->rret,"e(Tbar)",bb);
+            snprintf(bb,sizeof bb,"%.17g",(double)G / hs); mac_set(&c->ip->rret,"e(Tbar)",bb);
         }
     } else {
         if(isfinite(F_out)){
-            snprintf(bb,sizeof bb,"%.10g",F_out); mac_set(&c->ip->rret,"e(F)",bb); }
-        snprintf(bb,sizeof bb,"%.10g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
+            snprintf(bb,sizeof bb,"%.17g",F_out); mac_set(&c->ip->rret,"e(F)",bb); }
+        snprintf(bb,sizeof bb,"%.17g",F_p_out); mac_set(&c->ip->rret,"e(p)",bb);
         snprintf(bb,sizeof bb,"%d",df_r_out); mac_set(&c->ip->rret,"e(df_r)",bb);
         snprintf(bb,sizeof bb,"%ld",G-1); mac_set(&c->ip->rret,"e(df_a)",bb);
         /* e(df_m) of the fixed-effects fit counts the panel effects too
@@ -2712,10 +2712,10 @@ int do_xtreg(Cmd *c)
              * and 2 for one, two and three regressors (runs 4 and 5).
              * The header's F keeps the number of slopes. */
             snprintf(bb,sizeof bb,"%d",df_m_out > 0 ? df_m_out - 1 : 0); mac_set(&c->ip->rret,"e(df_m)",bb); }
-        snprintf(bb,sizeof bb,"%.10g",corr_uXb); mac_set(&c->ip->rret,"e(corr)",bb);
+        snprintf(bb,sizeof bb,"%.17g",corr_uXb); mac_set(&c->ip->rret,"e(corr)",bb);
         if(se_kind == SE_CLASSICAL){
-            snprintf(bb,sizeof bb,"%.10g",F_u); mac_set(&c->ip->rret,"e(F_f)",bb); }
-        snprintf(bb,sizeof bb,"%.10g",rss_w); mac_set(&c->ip->rret,"e(rss)",bb);
+            snprintf(bb,sizeof bb,"%.17g",F_u); mac_set(&c->ip->rret,"e(F_f)",bb); }
+        snprintf(bb,sizeof bb,"%.17g",rss_w); mac_set(&c->ip->rret,"e(rss)",bb);
     }
     store_coef_macros(e, &c->ip->rret);
 
@@ -2928,8 +2928,8 @@ int do_hausman(Cmd *c)
 
     /* r() macros */
     char b32[32];
-    snprintf(b32,sizeof b32,"%.10g",H); mac_set(&c->ip->rret,"r(chi2)",b32);
-    snprintf(b32,sizeof b32,"%.10g",pval); mac_set(&c->ip->rret,"r(p)",b32);
+    snprintf(b32,sizeof b32,"%.17g",H); mac_set(&c->ip->rret,"r(chi2)",b32);
+    snprintf(b32,sizeof b32,"%.17g",pval); mac_set(&c->ip->rret,"r(p)",b32);
     snprintf(b32,sizeof b32,"%d",nc); mac_set(&c->ip->rret,"r(df)",b32);
 
     free(db); free(dV); free(dVinv); free(fe_map); free(re_map);
@@ -3210,10 +3210,10 @@ static int do_glm_binary(Cmd *c, const MleFamily *fam)
     /* r() macros */
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",e->N); mac_set(&c->ip->rret,"e(N)",bb);
-    snprintf(bb,sizeof bb,"%.10g",fit.loglik); mac_set(&c->ip->rret,"e(ll)",bb);
-    snprintf(bb,sizeof bb,"%.10g",fit.loglik_0); mac_set(&c->ip->rret,"e(ll_0)",bb);
-    snprintf(bb,sizeof bb,"%.10g",pseudo_r2); mac_set(&c->ip->rret,"e(r2_p)",bb);
-    snprintf(bb,sizeof bb,"%.10g",LR_chi2); mac_set(&c->ip->rret,"e(chi2)",bb);
+    snprintf(bb,sizeof bb,"%.17g",fit.loglik); mac_set(&c->ip->rret,"e(ll)",bb);
+    snprintf(bb,sizeof bb,"%.17g",fit.loglik_0); mac_set(&c->ip->rret,"e(ll_0)",bb);
+    snprintf(bb,sizeof bb,"%.17g",pseudo_r2); mac_set(&c->ip->rret,"e(r2_p)",bb);
+    snprintf(bb,sizeof bb,"%.17g",LR_chi2); mac_set(&c->ip->rret,"e(chi2)",bb);
     snprintf(bb,sizeof bb,"%d",df_m); mac_set(&c->ip->rret,"e(df_m)",bb);
     snprintf(bb,sizeof bb,"%d",(int)Kr); mac_set(&c->ip->rret,"e(rank)",bb);
     snprintf(bb,sizeof bb,"%d",(int)Kr); mac_set(&c->ip->rret,"e(k)",bb);
@@ -4324,10 +4324,10 @@ int do_ivregress(Cmd *c)
     /* r() macros + _b[]/_se[] */
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",N); mac_set(&c->ip->rret,"e(N)",bb);
-    snprintf(bb,sizeof bb,"%.10g",r2); mac_set(&c->ip->rret,"e(r2)",bb);
-    snprintf(bb,sizeof bb,"%.10g",rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
+    snprintf(bb,sizeof bb,"%.17g",r2); mac_set(&c->ip->rret,"e(r2)",bb);
+    snprintf(bb,sizeof bb,"%.17g",rmse); mac_set(&c->ip->rret,"e(rmse)",bb);
     if(isfinite(min_fstat)){
-        snprintf(bb,sizeof bb,"%.10g",min_fstat); mac_set(&c->ip->rret,"e(F_first)",bb);
+        snprintf(bb,sizeof bb,"%.17g",min_fstat); mac_set(&c->ip->rret,"e(F_first)",bb);
     }
     if(small){ snprintf(bb,sizeof bb,"%ld",df_r); mac_set(&c->ip->rret,"e(df_r)",bb); }
     store_coef_macros(e, &c->ip->rret);
