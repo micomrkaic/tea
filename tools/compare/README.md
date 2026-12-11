@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1360 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1380 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -67,7 +67,7 @@ From an empty working folder (the commands write a few files there):
 
 | n1-n3 | a comment line with the continuation mark on it; `xtreg` with a regressor that does not vary within panels (fe and re); numbers below one under `%g` |
 
-| o1-o4 | a number written into a macro (16 digits); `display` with no format; a panel command, and `predict`, when the rows are not in panel order; `egen double` |
+| o1-o5 | a number written into a macro (`%18.0g`); `display` with no format (`%10.0g`) and the format at its edges; a panel command, `predict`, `in` and `_n` when the rows are not in panel order; `egen double` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
 stopped part way, and every pin after the stop is missing from it.
@@ -94,11 +94,12 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1280 of the
-1360 or so that `compare.do` prints, from eleven runs in StataNow 19.5
-on 2026-12-09 and 2026-12-10.  Blocks m9, m10, n and o have not been run
-in Stata yet (run 11 stopped in m9: see the head of `stata19.pins`).
-Block k4 is not there on purpose: tea stops where Stata prints.
+`stata19.pins` holds the results confirmed in Stata so far: 1353 of the
+1381 that `compare.do` prints, from twelve runs in StataNow 19.5 on
+2026-12-09 and 2026-12-10.  Not yet run in Stata: block o5 and four pins
+of o3 (v1.6.82), and m10 on tea's side (Stata has saved its file; tea
+reads it on the next run).  Block k4 is not there on purpose: tea stops
+where Stata prints.
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

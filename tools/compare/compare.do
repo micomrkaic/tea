@@ -2034,11 +2034,14 @@ display "PIN o1.r.sd [`r(sd)']"
 display "PIN o1.r.min [`r(min)']"
 display "PIN o1.r.sd.num " %21.15g r(sd)
 quietly regress invest value capital
-display "PIN o1.e.rmse [`e(rmse)']"
+* (the sixteenth digit of e(rmse) is the last bit of a sum and differs
+* between the two programs: compared as a number, not as text)
+display "PIN o1.e.rmse.num " %21.15g `e(rmse)'
 display "PIN o1.b.value " %21.15g _b[value]
 display "PIN o1.se.value " %21.15g _se[value]
-* O2. display with no format (tea shows ten significant digits and a
-* zero before the point; these pins are here to learn Stata's rule)
+* O2. display with no format.  Run 12 gave Stata's rule (%10.0g: nine
+* characters, eight digits, d.ddde+XX outside 1e-4 to 1e8), which tea
+* follows from v1.6.82.
 display "PIN o2.third [" 1/3 "]"
 display "PIN o2.twothirds [" 2/3 "]"
 display "PIN o2.neghalf [" -0.5 "]"
@@ -2070,10 +2073,40 @@ display "PIN o3.predict.moved " r(N)
 sort firm year
 display "PIN o3.u.first " %21.15g o3u[7]
 display "PIN o3.u.last " %21.15g o3u[200]
-* `in' with the rows out of panel order: tea refuses (code 5)
+* `in' and _n with the rows out of panel order
 sort invest
 capture quietly xtreg invest value in 1/50, fe
 display "PIN o3.in.rc " _rc
+quietly xtreg invest value capital in 1/120, fe
+display "PIN o3.in.b " %21.15g _b[value]
+display "PIN o3.in.N " e(N) " " e(N_g)
+quietly xtreg invest value capital if _n <= 120, fe
+display "PIN o3.n.b " %21.15g _b[value]
+quietly count if o3pos != _n
+display "PIN o3.in.moved " r(N)
+* O5. the general format at its edges (tea's guesses, to be confirmed)
+display "PIN o5.int9 [" 123456789 "]"
+display "PIN o5.int10 [" 2^30 "]"
+display "PIN o5.e8 [" 1e8 "]"
+display "PIN o5.e10 [" 1e10 "]"
+display "PIN o5.exp5 [" 1/30000 "]"
+display "PIN o5.negthird [" -1/3 "]"
+display "PIN o5.roundup [" 99999999.99 "]"
+display "PIN o5.roundup1 [" 9.99999999 "]"
+display "PIN o5.exp100 [" 1e-100/3 "]"
+display "PIN o5.neg.e [" -1e-5/3 "]"
+display "PIN o5.g9 [" %9.0g 1/3 "]"
+display "PIN o5.g12 [" %12.0g 1/3 "]"
+display "PIN o5.g12.big [" %12.0g 123456789.5 "]"
+display "PIN o5.g8 [" %8.0g 12345.678 "]"
+local o5a = 1/30000
+local o5b = 1e17/3
+local o5c = 12345678901234567
+local o5d = -1e-100/3
+display "PIN o5.macro.exp5 [`o5a']"
+display "PIN o5.macro.e17 [`o5b']"
+display "PIN o5.macro.int17 [`o5c']"
+display "PIN o5.macro.exp100 [`o5d']"
 * O4. egen with a storage type before the name
 capture egen double o4m = mean(invest)
 display "PIN o4.egen.double.rc " _rc

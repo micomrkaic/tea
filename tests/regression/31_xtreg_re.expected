@@ -55,7 +55,7 @@ RE classical: see e(N), e(N_g), e(sigma_u), e(sigma_e), e(rho), e(theta)
   N = 30
   N_g = 3
   sigma_u = 0
-  sigma_e = 0.8847227154
+  sigma_e = .88472272
   rho = 0
   theta = .
 

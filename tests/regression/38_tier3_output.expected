@@ -86,7 +86,7 @@ N                            100           100
 r2                        0.9917         0.997
 
 === estimates restore m1 ===
-after restore, _b[x1] = 1.996435644
+after restore, _b[x1] = 1.9964356
 after restore, e(N)  = 100
 
 === estimates drop m1 ===

@@ -1,16 +1,16 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-0.005836
-0.006811
-0.015894
-0.017123
-0.021571
-0.023387
-0.017994
-0.037668
-0.037668
+.005836
+.006811
+.015894
+.017123
+.021571
+.023387
+.017994
+.037668
+.037668
 (nmes1988: 4406 obs loaded — Deb-Trivedi (1997) medical care demand, 4406 persons 66+ (poisson, logit))
-0.004086
-0.010628
-0.009114
+.004086
+.010628
+.009114
 logit: insurance is a string variable (regress requires numeric)
 do-file aborted at line 34 (rc=198)

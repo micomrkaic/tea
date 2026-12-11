@@ -35,7 +35,7 @@ local from a bad expression: rc=111
 (2 values changed)
 x[1] = 14
            s = tea
-           b = 2.333333333
+           b = 2.3333333
            a = 7
 0  -1
 line 54: display: a: variable a not found

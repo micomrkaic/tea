@@ -2,7 +2,7 @@
 
 ## Known limitations
 
-Checked against the binary on 2026-12-10 (v1.6.81): each entry below was
+Checked against the binary on 2026-12-10 (v1.6.82): each entry below was
 tried and still holds.  The entries taken out are listed at the end of
 the section with the release that retired them.
 
@@ -18,22 +18,6 @@ published layout; block m10 of `tools/compare/compare.do` tests it on a
 file Stata saves, and has not run there yet.
 
 **Workaround in Stata**: `xtset PANEL TIME` after `use` of a file tea wrote.
-
-### `in` and `_n` in a panel command when the rows are out of panel order
-
-The panel and time-series commands work in panel order and put the rows
-back afterwards.  `in 1/50` and `_n` would then count rows in the
-working order, not the one on screen, so they are refused (code 5) when
-the data are not sorted by the `xtset` variables.  Stata takes them.
-
-**Workaround**: `sort PANEL TIME` first, or mark the rows with
-`generate byte pick = _n <= 50` and use `if pick`.
-
-### `display` with no format shows 10 significant digits
-
-`display 1/3` prints `0.3333333333`; Stata prints `.33333333`.  Block o2
-of `tools/compare/compare.do` asks Stata for a dozen such cases; tea
-will follow once they are in.
 
 ### `estout` family, `matrix`, `hausman, sigmamore`, `input`
 
@@ -93,6 +77,12 @@ relative terms on the three models compared (block d4 of
 likelihood; the difference is where each optimizer stops.
 
 ### No longer limitations
+
+- *`in` and `_n` in a panel command when the rows are out of panel
+  order* were refused in v1.6.81; they count the rows on screen
+  (v1.6.82), as in Stata.
+- *`display` with no format shows 10 significant digits.*  It follows
+  Stata's `%10.0g` (v1.6.82): `display 1/3` is `.33333333`.
 
 - *Stored results keep 10 significant digits.*  `r()`, `e()`, `_b[]` and
   `_se[]` keep the double (v1.6.81); a macro gets 16 digits, as in

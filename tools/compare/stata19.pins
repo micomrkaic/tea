@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Eleven runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Twelve runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -34,6 +34,18 @@
 #     which tea 1.6.80 reproduces.  Block k4: Stata prints a string
 #     under a numeric format and a number under a string format; tea
 #     1.6.80 does the same.  m9, m10 and block n are not confirmed.
+#   Run 12, against tea 1.6.81: 1359 results, 1329 agreed, and Stata
+#     reached the end.  Confirmed: m9; block n (a star comment with the
+#     continuation mark takes the next line, a double-slash comment does
+#     not; xtreg fe and re with a regressor that does not vary within
+#     panels); block o but for 15 results.  Those 15: what display prints
+#     with no format (12) and a small number in a macro (1), which gave
+#     Stata's rule for %w.0g and which tea 1.6.82 reproduces; `in' in a
+#     panel command on rows out of panel order, which Stata takes and
+#     tea 1.6.82 takes; and the sixteenth digit of e(rmse), which is
+#     now compared as a number.  With the tolerance at 1e-10 instead of
+#     1e-7, 11 more results differ: three of ARIMA and eight in blocks
+#     f6 to f8.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1339,3 +1351,76 @@ PIN m8.pwcorr.two.rho .931021530849239
 PIN m8.pwcorr.two.N 117
 PIN m8.pwcorr.three.rho .931021530849239
 PIN m8.pwcorr.three.N 117
+PIN m9.block.invest 117
+PIN m9.block.value 117
+PIN m9.rename.abbrev.rc 0
+PIN n1.star.cont 0
+PIN n1.star.mid 0
+PIN n1.slash.cont 1
+PIN n1.star.product.rc 0
+PIN n1.star.product 6
+PIN n2.fe.plain.se .0118566942140438
+PIN n2.fe.plain.sigma_e 52.7679659526302
+PIN n2.fe.plain.df_r 188
+PIN n2.fe.plain.F 309.014175168281
+PIN n2.fe.big.se .0118566942140438
+PIN n2.fe.big.sigma_e 52.7679659526302
+PIN n2.fe.big.df_r 188
+PIN n2.fe.big.F 309.014175168281
+PIN n2.fe.big.df_m 11
+PIN n2.fe.big.cl.se .0151944939427171
+PIN n2.re.b.value .110733035566832
+PIN n2.re.b.capital .341632842308721
+PIN n2.re.b.big -10.713783673314
+PIN n2.re.b.cons -62.4773468343386
+PIN n2.re.se.value .0127687285330779
+PIN n2.re.se.big 73.8778105705887
+PIN n2.re.sigma_u 96.6023482672855
+PIN n2.re.sigma_e 55.4413597579464
+PIN n2.re.rho .752232442684379
+PIN n2.re.N 152 10
+PIN n2.re.plain.b.value .109832260704713
+PIN n2.re.plain.sigma_u 89.0234265020268
+PIN n2.re.plain.sigma_e 55.4413597579464
+PIN n3.g.half [       .5]
+PIN n3.g.neg [      -.5]
+PIN n3.g.wide [     .931021530849239]
+PIN n3.f.half [     0.50]
+PIN n3.e.half [ 5.000e-01]
+PIN o1.third [.3333333333333333]
+PIN o1.twothirds [.6666666666666666]
+PIN o1.half [.5]
+PIN o1.negquarter [-.25]
+PIN o1.million [1234567.891]
+PIN o1.sum [.3]
+PIN o1.small [3.33333333333e-06]
+PIN o1.bigint [123456789012]
+PIN o1.inline [.6666666666666666]
+PIN o1.r.sd [216.8752962303742]
+PIN o1.r.min [.93]
+PIN o1.r.sd.num 216.875296230374
+PIN o1.e.rmse.num 94.408403332255
+PIN o1.b.value .115562156360552
+PIN o1.se.value .00583570955722064
+PIN o2.third [.33333333]
+PIN o2.twothirds [.66666667]
+PIN o2.neghalf [-.5]
+PIN o2.thousandth [.00033333]
+PIN o2.small [3.333e-06]
+PIN o2.tiny [3.333e-13]
+PIN o2.hundreds [333.33333]
+PIN o2.million [1234567.9]
+PIN o2.hundredmillion [1.235e+08]
+PIN o2.tenbillion [3.333e+09]
+PIN o2.huge [3.333e+14]
+PIN o2.int8 [12345678]
+PIN o2.int12 [1.235e+11]
+PIN o3.b .141062969109732
+PIN o3.moved 0
+PIN o3.sortedby [invest]
+PIN o3.esample.out 0
+PIN o3.predict.moved 0
+PIN o3.u.first -68.8971069903408
+PIN o3.u.last 76.9820599855239
+PIN o3.in.rc 0
+PIN o4.egen.double.rc 0

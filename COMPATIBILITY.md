@@ -1977,3 +1977,91 @@ rows alone and takes `in` (o3).
 3. `outreg2` without `excel` and a name ending in `.xls`: tea writes
    the tab-separated table under that name, as it always has.  I have
    no outreg2 output of that case to compare with.
+
+## Twelfth comparison (v1.6.82)
+
+Run 12, against tea 1.6.81: 1359 results, 1329 agreed, and Stata
+reached the end of the do-file.
+
+### Confirmed
+
+- Block m9 (a continued line inside a block; `rename` with an
+  abbreviated name).
+- Block n, 33 of 33.  A `*` comment with the continuation mark on it
+  takes the next line; a `//` comment with the mark does not.  A
+  continued line that begins with `*` is a product.  `xtreg, fe` with a
+  regressor that does not vary within panels: the standard errors,
+  sigma_e, F and the degrees of freedom of the model without it.
+  `xtreg, re` with such a regressor on a panel with holes: the
+  coefficients, their standard errors, sigma_u, sigma_e, rho.  `.5` under
+  `%9.0g`.
+- Block o: the digits of a number written into a macro for all but
+  very small values; that the panel commands and `predict` leave the
+  rows where they were, with `e(sample)` on the right rows; `egen
+  double`.
+
+### Different, and changed in tea
+
+- **`display` with no format.**  Stata prints under `%10.0g`, and the
+  twelve results of block o2 that differed give its rule for `%w.0g`:
+  at most w - 1 characters; plain notation with w - 2 significant
+  digits while the number is between 1e-4 and 1e(w-2), fewer when zeros
+  after the point take the room (`.00033333`), no zero before the
+  point; outside that range `d.ddde+XX` with the digits that fit, four
+  under `%10.0g` (`3.333e-06`, `1.235e+08`).  tea printed ten
+  significant digits and `0.5`.  It follows the rule now, in `display`
+  with no format, in `%w.0g` formats given to `display` and to `list`,
+  in `scalar list`, `return list` and `ereturn list`.
+- **A small number in a macro.**  The same rule under `%18.0g`:
+  `3.33333333333e-06`, twelve digits, where tea wrote sixteen.
+- **`in` and `_n` in a panel command when the rows are not in panel
+  order.**  Stata takes them; v1.6.81 refused them (code 5).  tea marks
+  the rows they pick before it sorts and gives the command the marker
+  in their place, so they count the rows the user sees.
+
+One result differed in the sixteenth digit, `e(rmse)` written into a
+macro (`94.40840333225503` and `94.40840333225498`): the last bit of a
+sum.  It is compared as a number now.
+
+Fifteen test outputs changed with the `display` rule, each a number
+that now shows eight digits and no zero before the point.
+
+### How close the two programs are
+
+With stored results at full precision (v1.6.81) the logs can be
+compared more tightly than before.  At a tolerance of 1e-10 instead of
+1e-7, eleven more results differ: three of ARIMA, and eight in blocks
+f6 to f8, the iterated maximum-likelihood estimators.  Everything else
+that is a number agrees to ten digits.
+
+### Still different
+
+The 11 ARIMA results within their tolerance; which of three collinear
+regressors is omitted (2); `display` with a format of the wrong kind,
+on purpose (block k4).
+
+### State of the comparison
+
+`stata19.pins`: 1353 of the 1381 results `compare.do` prints.  Not
+there: block o5 (18) and four pins of o3, new in this release; the
+known difference (2); two pins of k1 rewritten after run 10; k4 (2).  Block m10 (the `xtset` of a file Stata
+saved) has Stata's half: its file was written in run 12, and tea reads
+it on the next run.
+
+### Not yet confirmed in Stata
+
+Block o5 holds tea's reading of the rule where run 12 did not reach: a
+whole number of nine and of ten digits (tea writes out nine, as
+`123456789`, and switches at ten); 1/30000; a number that rounds up
+across a power of ten; exponents of three digits; `%9.0g`, `%12.0g`
+and `%8.0g` given explicitly.
+
+### Decisions that are yours
+
+1. `display` with no format now follows Stata, the position I gave
+   with v1.6.81.  It changes what many do-files print (eight digits,
+   not ten).  If you would rather keep tea's ten digits it becomes an
+   entry of "Stricter than Stata, on purpose", though it is not
+   stricter, only different.
+2. `in` and `_n` in a panel command on unsorted rows work now, as in
+   Stata.

@@ -17,11 +17,11 @@ digits in the macro: 1
 === 2. return list, ereturn list ===
 
 scalars:
-                r(Var) =  1727830.579
+                r(Var) =  1727830.6
               r(sum_w) =  200
                   r(N) =  200
                r(mean) =  1081.6811
-                 r(sd) =  1314.469695
+                 r(sd) =  1314.4697
                 r(min) =  58.12
                 r(max) =  6241.7
                 r(sum) =  216336.22
@@ -29,24 +29,24 @@ scalars:
 scalars:
                   e(N) =  200
                 e(N_g) =  10
-               e(r2_w) =  0.7667575837
-               e(r2_b) =  0.819430178
-               e(r2_o) =  0.8059782118
-            e(sigma_u) =  85.73250167
-            e(sigma_e) =  52.76796595
-                e(rho) =  0.7252501144
+               e(r2_w) =  .76675758
+               e(r2_b) =  .81943018
+               e(r2_o) =  .80597821
+            e(sigma_u) =  85.732502
+            e(sigma_e) =  52.767966
+                e(rho) =  .72525011
               e(g_min) =  20
               e(g_avg) =  20
               e(g_max) =  20
                e(df_m) =  11
                e(rank) =  3
-                  e(F) =  309.0141752
-                  e(p) =  3.748935681e-60
+                  e(F) =  309.01418
+                  e(p) =  3.749e-60
                e(df_r) =  188
                e(df_a) =  9
-               e(corr) =  -0.1517246891
-                e(F_f) =  49.1766255
-                e(rss) =  523478.1474
+               e(corr) =  -.15172469
+                e(F_f) =  49.176625
+                e(rss) =  523478.15
 
 macros:
                 e(cmd) : "xtreg"
@@ -71,12 +71,54 @@ invest   overall |  145.9582   216.8753       0.93     1486.7 |     N =     200
          within  |             106.1986  -204.3618   1024.638 |     T =      20
 
   0
-line 64: xtreg: the data are not in the order xtset declared, so `in' and _n cannot be used here;
-    sort firm year first
-5
-line 66: xtreg: the data are not in the order xtset declared, so `in' and _n cannot be used here;
-    sort firm year first
-5
+
+Panel regression, fixed effects (within)        Observations      =         50
+Panel variable: firm                            Number of panels  =          6
+
+R-squared:                                      Obs per panel:
+     Within  = 0.3683                           min               =          1
+     Between = 0.3332                           avg               =        8.3
+     Overall = 0.4390                           max               =         20
+
+                                                F(1, 43)          =      25.07
+corr(u_i, Xb) = 0.0453                          p-value (F)       =     0.0000
+
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      t p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |   .0372552   .00744088    5.01 0.000     .0222492    .0522611
+       _cons |    8.77956     1.79794    4.88 0.000      5.15367     12.4055
+-------------+----------------------------------------------------------------
+     sigma_u |     12.332   
+     sigma_e |    3.12128   
+         rho |    .939796   (share of variance from the panel effects u_i)
+------------------------------------------------------------------------------
+Test that the panel effects are jointly zero:  F(5, 43) = 79.91,  p = 0.0000
+0
+
+Panel regression, fixed effects (within)        Observations      =         50
+Panel variable: firm                            Number of panels  =          6
+
+R-squared:                                      Obs per panel:
+     Within  = 0.3683                           min               =          1
+     Between = 0.3332                           avg               =        8.3
+     Overall = 0.4390                           max               =         20
+
+                                                F(1, 43)          =      25.07
+corr(u_i, Xb) = 0.0453                          p-value (F)       =     0.0000
+
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      t p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |   .0372552   .00744088    5.01 0.000     .0222492    .0522611
+       _cons |    8.77956     1.79794    4.88 0.000      5.15367     12.4055
+-------------+----------------------------------------------------------------
+     sigma_u |     12.332   
+     sigma_e |    3.12128   
+         rho |    .939796   (share of variance from the panel effects u_i)
+------------------------------------------------------------------------------
+Test that the panel effects are jointly zero:  F(5, 43) = 79.91,  p = 0.0000
+0
 50
 === 4. outreg2, excel ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))

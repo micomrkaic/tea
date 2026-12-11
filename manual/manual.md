@@ -262,8 +262,9 @@ was lost.
 ## Macros
 
 Local macros are referenced as “`` `name' ``” (back-tick … tick); global
-macros as `$name`.  A number goes into a macro with 16 significant
-digits, as in Stata (`local t = 1/3` is `.3333333333333333`).  Stored
+macros as `$name`.  A number goes into a macro as Stata writes it, under
+`%18.0g` (`local t = 1/3` is `.3333333333333333`), and `display` with no
+format shows it under `%10.0g` (`display 1/3` is `.33333333`).  Stored
 results (`r()`, `e()`, `_b[]`, `_se[]`) keep the full double; `return
 list` and `ereturn list` show them.  They can be written the same way,
 `` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro
@@ -817,9 +818,7 @@ order the data are in, and leave the rows as they found them:
     xtreg y x, fe           // the same estimates as before the sort
     list in 1/5             // still in order of gdp
 
-One thing is refused when the rows are out of panel order: `in` and
-`_n` in such a command, which count rows in the order you see.  Sort by
-the panel and time variables first.
+`in` and `_n` in such a command count rows in the order you see.
 
 `xtset` by itself shows the declaration and returns `r(panelvar)` and
 `r(timevar)`.
