@@ -416,7 +416,7 @@ int do_ucm(Cmd *c){
         c->ws->last_est=ee;
         store_coef_macros(ee, &c->ip->rret);
         char bb[32];
-        snprintf(bb, sizeof bb, "%.10g", ll);
+        snprintf(bb, sizeof bb, "%.17g", ll);
         mac_set(&c->ip->rret, "e(ll)", bb);
     }
     free(y); ucm_free(&u); tsop_drop_temps(c->f,ntp);

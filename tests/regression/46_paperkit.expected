@@ -2,9 +2,9 @@
 panel id: firm
     time: year
     step: 1 unit
-(outreg2: column 1 written to /tmp/tea_test_table1.txt)
-(outreg2: column 2 written to /tmp/tea_test_table1.txt)
-(outreg2: column 3 written to /tmp/tea_test_table1.txt)
+(outreg2: column 1 written to /tmp/tea_test_table1.txt and /tmp/tea_test_table1.xml)
+(outreg2: column 2 written to /tmp/tea_test_table1.txt and /tmp/tea_test_table1.xml)
+(outreg2: column 3 written to /tmp/tea_test_table1.txt and /tmp/tea_test_table1.xml)
 tempfile ok
 Duplicate check on the varlist
   total observations: 200

@@ -5,7 +5,8 @@
 *  (2) xtreg: a regressor the within regression omits takes no degree
 *      of freedom (fe: se, sigma_e, F as without it; re: sigma_e, and
 *      with it every coefficient)
-*  (3) display: a format of the wrong kind is set aside; .5 under %g
+*  (3) display: .5 under %g.  (A format of the wrong kind: Stata sets
+*      it aside; tea did in v1.6.80 and stops again from v1.6.81.)
 *  (4) tabstat: the count of a variable with no observations is 0
 *  (5) outreg2: the base level of an interaction is marked 0b.
 display "=== 1. comments ==="
@@ -45,9 +46,10 @@ xtreg invest value capital big, re
 display %12.8f _b[value] " " %12.8f _b[big] " " %12.8f e(sigma_u) " " %12.8f e(sigma_e)
 
 display "=== 3. display formats ==="
-display "[" %9.2f "abc" "]"
-display "[" %9s 5 "]"
-display "[" %9s 5.25 "]"
+capture noisily display "[" %9.2f "abc" "]"
+display _rc
+capture noisily display "[" %9s 5 "]"
+display _rc
 display "[" %9.0g .5 "] [" %9.0g -.5 "] [" %9.2f .5 "]"
 display "[" %21.15g .931021530849239 "]"
 

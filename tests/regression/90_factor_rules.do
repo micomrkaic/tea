@@ -132,7 +132,9 @@ predict float pd2, residuals
 capture confirm variable double
 display "predict double made a variable called double: " (_rc == 0)
 quietly summarize pd1
-display "predict double: mean = " %9.4f r(mean)
+* five decimals: the mean is 145.95825 to within rounding, and four would
+* print 145.9582 or 145.9583 by the last bit of the sum (native and WASM differ)
+display "predict double: mean = " %10.5f r(mean)
 quietly areg invest value capital vc, absorb(firm)
 display "areg value capital vc: _b[capital] = " _b[capital] "  _b[vc] = " %9.6f _b[vc] "  df_m = " e(df_m)
 gen byte d1 = firm <= 5

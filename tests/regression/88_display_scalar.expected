@@ -25,8 +25,8 @@ line 32: display: nosuchthing: variable nosuchthing not found
 unknown name between strings: rc=111
 line 34: display: %9.2z is not a format tea has (use %w.df, %w.dg, %w.de, %ws, or a %t date format)
 unknown format: rc=120
-text
-numeric format, string value: rc=0
+line 36: display: %9.2f is a numeric format, and the value is a string
+numeric format, string value: rc=120
 line 38: display: the format %9.2f has no value after it
 format with nothing after it: rc=198
 line 40: local bad: variable nosuchvariable not found

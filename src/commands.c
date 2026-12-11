@@ -620,6 +620,14 @@ static int do_genrep(Cmd *c,int is_replace){
 static int do_egen(Cmd *c){
     char *eq=strchr(c->varlist,'='); if(!eq){tea_err("egen: '=' required\n");return 198;}
     *eq=0; char nm[64]; sscanf(c->varlist,"%63s",nm);
+    { /* egen [type] newvar = ...: a storage type before the name, as in
+       * generate (every number in tea is a double; the word was taken
+       * for the name, and refused, until v1.6.80) */
+      char a[64], b[64];
+      if(sscanf(c->varlist,"%63s %63s",a,b)==2
+         && (!strcmp(a,"double")||!strcmp(a,"float")||!strcmp(a,"long")||!strcmp(a,"int")||!strcmp(a,"byte")))
+          snprintf(nm,sizeof nm,"%s",b);
+    }
     char *rhs=eq+1; while(*rhs==' ')rhs++;
     char fn[32]; char inside[1024]; 
     if(sscanf(rhs,"%31[^ (](%1023[^)])",fn,inside)!=2){ tea_err("egen: bad syntax\n"); return 198; }
@@ -1099,9 +1107,9 @@ static int do_summarize(Cmd *c){
                                                      "r(p75)","r(p90)","r(p95)","r(p99)"};
                   const double pvv[9] = {p1,p5,p10,p25,p50,p75,p90,p95,p99};
                   char b[32];
-                  for(int q=0;q<9;q++){ snprintf(b,sizeof b,"%.10g",pvv[q]); mac_set(&c->ip->rret,pk[q],b); }
-                  snprintf(b,sizeof b,"%.10g",skew); mac_set(&c->ip->rret,"r(skewness)",b);
-                  snprintf(b,sizeof b,"%.10g",kurt); mac_set(&c->ip->rret,"r(kurtosis)",b); }
+                  for(int q=0;q<9;q++){ snprintf(b,sizeof b,"%.17g",pvv[q]); mac_set(&c->ip->rret,pk[q],b); }
+                  snprintf(b,sizeof b,"%.17g",skew); mac_set(&c->ip->rret,"r(skewness)",b);
+                  snprintf(b,sizeof b,"%.17g",kurt); mac_set(&c->ip->rret,"r(kurtosis)",b); }
             } else {
                 if(!c->quiet){ char an[16]; stata_abbrev(v->name,12,an,sizeof an);
                     printf("%12s |%11.0f %11.4g %12.4g %11.4g %11.4g\n",
@@ -1112,14 +1120,14 @@ static int do_summarize(Cmd *c){
              * single variable, so `summarize x y` left the r() of whatever
              * ran before. */
             { char b[32];
-                snprintf(b,sizeof b,"%.10g",sv_is_miss(sd)?SV_MISS:sd*sd); mac_set(&c->ip->rret,"r(Var)",b);
-                snprintf(b,sizeof b,"%.10g",sw); mac_set(&c->ip->rret,"r(sum_w)",b);
+                snprintf(b,sizeof b,"%.17g",sv_is_miss(sd)?SV_MISS:sd*sd); mac_set(&c->ip->rret,"r(Var)",b);
+                snprintf(b,sizeof b,"%.17g",sw); mac_set(&c->ip->rret,"r(sum_w)",b);
                 snprintf(b,sizeof b,"%.0f",dispObs); mac_set(&c->ip->rret,"r(N)",b);
-                snprintf(b,sizeof b,"%.10g",mean); mac_set(&c->ip->rret,"r(mean)",b);
-                snprintf(b,sizeof b,"%.10g",sd);   mac_set(&c->ip->rret,"r(sd)",b);
-                snprintf(b,sizeof b,"%.10g",n?mn:SV_MISS); mac_set(&c->ip->rret,"r(min)",b);
-                snprintf(b,sizeof b,"%.10g",n?mx:SV_MISS); mac_set(&c->ip->rret,"r(max)",b);
-                snprintf(b,sizeof b,"%.10g",swx); mac_set(&c->ip->rret,"r(sum)",b);
+                snprintf(b,sizeof b,"%.17g",mean); mac_set(&c->ip->rret,"r(mean)",b);
+                snprintf(b,sizeof b,"%.17g",sd);   mac_set(&c->ip->rret,"r(sd)",b);
+                snprintf(b,sizeof b,"%.17g",n?mn:SV_MISS); mac_set(&c->ip->rret,"r(min)",b);
+                snprintf(b,sizeof b,"%.17g",n?mx:SV_MISS); mac_set(&c->ip->rret,"r(max)",b);
+                snprintf(b,sizeof b,"%.17g",swx); mac_set(&c->ip->rret,"r(sum)",b);
             }
             free(xs); free(ws);
         }
@@ -1701,7 +1709,7 @@ static void tab_count(double x, int whole, char *out, size_t n){
 static void tab_setr(Cmd *c, const char *name, double x){
     char b[40];
     if(x == floor(x) && fabs(x) < 1e15) snprintf(b, sizeof b, "%.0f", x);
-    else snprintf(b, sizeof b, "%.10g", x);
+    else snprintf(b, sizeof b, "%.17g", x);
     mac_set(&c->ip->rret, name, b);
 }
 
@@ -5772,7 +5780,7 @@ static void ttest_row(const char *lab, long n, double mean, double sd){
  * `param` is "diff" or "mean"; `defn` says how it is computed; `null`
  * is the hypothesised value as text. */
 static void ttest_r(Cmd *c, const char *key, double v){
-    char b[40]; snprintf(b, sizeof b, "%.10g", v);
+    char b[40]; snprintf(b, sizeof b, "%.17g", v);
     mac_set(&c->ip->rret, key, b);
 }
 /* one sample's N, mean and sd, stored as r(N_k), r(mu_k), r(sd_k) */
@@ -6016,9 +6024,9 @@ static int do_correlate(Cmd *c){
       if(nv>=2){
           double c12=cov[(size_t)1*nv+0];
           double rho=(sd[0]>0&&sd[1]>0)? c12/(sd[0]*sd[1]) : SV_MISS;
-          if(sv_is_miss(rho)) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.10g",rho);
+          if(sv_is_miss(rho)) snprintf(bb,sizeof bb,"."); else snprintf(bb,sizeof bb,"%.17g",rho);
           mac_set(&c->ip->rret,"r(rho)",bb);
-          snprintf(bb,sizeof bb,"%.10g",c12); mac_set(&c->ip->rret,"r(cov_12)",bb);
+          snprintf(bb,sizeof bb,"%.17g",c12); mac_set(&c->ip->rret,"r(cov_12)",bb);
       } }
     printf("(%ld observations)\n", N);
     if(opt_present(c->options,"means")){
@@ -7185,7 +7193,7 @@ Disp TABLE[]={
         "      graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs\n"
         "      graph dir | graph drop NAME|_all                            registry\n"
         "      graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);\n"
-        "            any other extension (png, pdf) is written as .svg beside the name asked for, with a note",1},
+        "            SVG only: any other extension (png, pdf) is an error",1},
     {"scatter",do_scatter,1,
         "scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]\n"
         "      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg\n"
@@ -7367,8 +7375,9 @@ Disp TABLE[]={
         "outreg2 using FILE [, replace|append ctitle() dec() bdec() adec() se label\n"
         "      symbol() alpha() keep() drop() nocons noaster nor2 noobs nonotes\n"
         "      addstat(\"Name\", expr, ...) addtext() addnote()]\n"
-        "      regression-table exporter (tab-separated; opens in Excel);\n"
-        "      an option not in this list is an error",1},
+        "      regression-table exporter: FILE is a tab-separated table;\n"
+        "      with excel: NAME.txt and an XML spreadsheet (FILE if it ends in .xls or .xml,\n"
+        "      else NAME.xml), as outreg2 writes them.  An option not in this list is an error",1},
 #endif /* !TEA_DECAF */
     {"which",do_which,0,
         "which CMD  \u2014 report whether CMD is a built-in tea command"},
@@ -7654,14 +7663,35 @@ static void frame_rows_replaced(Frame *f){
 }
 
 /* The commands that walk the panels, or the time series, row after row.
- * They need the rows in the order xtset put them in; if a sort or a merge
- * has changed it since, the data are put back in that order first.
+ * They need the rows in the order xtset put them in.  If a sort or a
+ * merge has changed it since, the rows are put in that order for the
+ * command and put back as they were when it is done, so the order the
+ * user left the data in is the order they stay in, as in Stata.
+ * e(sample) follows the rows both ways (est_rows_hook).
  * (Until v1.6.78 xtreg after `sort x' took every run of rows with the
- * same panel value for a panel of its own, and printed the result.) */
-static int needs_ts_order(const char *cmd){
+ * same panel value for a panel of its own, and printed the result;
+ * v1.6.79 and v1.6.80 sorted the data for good and said so.) */
+static int mentions_n(const char *e){
+    for(const char *p = e; (p = strstr(p, "_n")) != NULL; p += 2){
+        int lead = (p == e) || !(isalnum((unsigned char)p[-1]) || p[-1] == '_');
+        int tail = !(isalnum((unsigned char)p[2]) || p[2] == '_');
+        if(lead && tail) return 1;
+    }
+    return 0;
+}
+static int needs_ts_order(const Cmd *c){
     static const char *const L[] = {"xtreg","xtivreg","xtabond","xtdescribe","xtdes","xtsum",
         "arima","newey","dfuller","pperron","var","lpirf","vecrank","tsfilter","ucm","sspace","dfactor",NULL};
+    const char *cmd = c->cmd;
     for(int i = 0; L[i]; i++) if(!strcmp(L[i], cmd)) return 1;
+#ifndef TEA_DECAF
+    /* predict after one of them walks the panels (u_i) or the series
+     * (dynamic forecasts, states) too */
+    if(!strcmp(cmd, "predict") && c->ws && c->ws->last_est){
+        const char *ec = ((Estimates*)c->ws->last_est)->cmd;
+        for(int i = 0; L[i]; i++) if(!strcmp(L[i], ec)) return 1;
+    }
+#endif
     return 0;
 }
 
@@ -7674,14 +7704,20 @@ int run_command(Cmd *c){
         if(d->needs_data && c->f->nvar==0 && strcmp(c->cmd,"set")){ }
         { int qrc = qual_guard(c); if(qrc) return qrc; }
         frame_ts_sync(c->f);
-        if(needs_ts_order(c->cmd) && (c->f->ts_panel >= 0 || c->f->ts_time >= 0) && !frame_ts_sorted(c->f)){
+        struct SortMemo *ts_memo = NULL;
+        if(needs_ts_order(c) && (c->f->ts_panel >= 0 || c->f->ts_time >= 0) && !frame_ts_sorted(c->f)){
+            /* `in' and _n count rows in the order the user sees, not in
+             * the order the command works in */
+            if(c->in_lo > 0 || c->in_hi > 0 || mentions_n(c->ifexp)){
+                tea_err("%s: the data are not in the order %s declared, so `in' and _n cannot be used here;\n"
+                        "    sort %s%s%s first\n", c->cmd, c->f->xt_panel[0] ? "xtset" : "tsset",
+                        c->f->xt_panel, c->f->xt_panel[0] && c->f->xt_time[0] ? " " : "", c->f->xt_time);
+                return 5;
+            }
             int keys[2], nk = 0;
             if(c->f->ts_panel >= 0) keys[nk++] = c->f->ts_panel;
             if(c->f->ts_time  >= 0) keys[nk++] = c->f->ts_time;
-            frame_physical_sort(c->f, keys, nk, NULL);
-            if(!c->quiet) printf("(data sorted by %s%s%s, the order %s declared)\n",
-                c->f->xt_panel, c->f->xt_panel[0] && c->f->xt_time[0] ? " " : "", c->f->xt_time,
-                c->f->xt_panel[0] ? "xtset" : "tsset");
+            ts_memo = frame_sort_remember(c->f, keys, nk);
         }
         { extern int g_tea_result_gen; g_tea_result_gen++; }
         cmd_opt_track_begin(c);
@@ -7697,6 +7733,7 @@ int run_command(Cmd *c){
                 if(ty == 's'){
                     tea_err("%s: type mismatch: the if condition is a string\n", c->cmd);
                     tsop_cmd_end(&tsave);
+                    if(ts_memo) frame_sort_restore(c->f, ts_memo);
                     return 109;
                 }
             }
@@ -7704,6 +7741,7 @@ int run_command(Cmd *c){
         { extern int g_expr_type_mismatch; g_expr_type_mismatch = 0; }
         int rc = d->fn(c);
         tsop_cmd_end(&tsave);
+        if(ts_memo) frame_sort_restore(c->f, ts_memo);   /* the rows as the user had them */
         /* an expression of the command held a type mismatch: Stata's code
          * for that is 109, whatever the command made of the parse error */
         { extern int g_expr_type_mismatch;

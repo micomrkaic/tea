@@ -129,6 +129,12 @@ is the whole list; a difference from Stata that is not here is a bug.
   did tea up to v1.6.73: a do-file that read `` `c(username)' `` ran on
   with an empty string in its place.  (Error: v1.6.74; date, time,
   folder, system and separator: v1.6.75.)
+- **`display` with a format of the wrong kind is an error** (code 120):
+  a numeric format on a string, `display %9.2f "abc"`, or a string
+  format on a number, `display %9s 5`.  Stata sets the format aside and
+  prints the value (run 11 of the comparison, block k4), which hides
+  the mistake.  (Error: v1.6.77 to v1.6.79 and from v1.6.81; v1.6.80
+  did as Stata does.)
 - **`merge m:m` is refused.**
 
 ## Reporting compatibility breaks
@@ -1887,3 +1893,87 @@ published layout.  Block m10 will test it once a run reaches it.
    It is what Stata does and it is a trap (it cost run 11 its last two
    blocks).  tea could warn when the line taken looks like a command.
    I left it silent, as in Stata.
+
+## Seven rulings (v1.6.81)
+
+Decisions by the author on the open points of v1.6.79 and v1.6.80, and
+what each changed.
+
+1. **Stored results keep the double.**  `r()`, `e()`, `_b[]` and
+   `_se[]` were kept as text with 10 significant digits (104 places in
+   the estimators and commands).  They are kept with 17, which gives
+   the double back exactly.  `generate z = (x - r(mean)) / r(sd)` now
+   agrees with the same computation from `egen` to the last bit that
+   matters (the test asks for 1e-14), where it agreed to about 1e-10.
+   A number written into a macro (`local t = 1/3`, `` `=2/3' ``,
+   `` `r(sd)' ``, a scalar read as `$name`) gets 16 significant digits
+   and no zero before the point, as Stata writes it:
+   `.3333333333333333`.  It had 10.  All 1,280 results confirmed in
+   Stata still agree; three test outputs changed, two in a last digit
+   and one `0.93` that is now `.93`.
+2. **`display` with a format of the wrong kind is an error again**
+   (120).  It is the third entry of "Stricter than Stata, on purpose".
+   v1.6.80 had followed Stata.
+3. **A comment that takes the next line says so.**  `* text ///` runs
+   on into the next line, as in Stata.  When that line is not blank
+   and not itself a comment, tea prints a warning with the line number
+   and the line.  Stata prints nothing.
+4. **The panel commands leave the rows where they were.**  When the
+   rows are not in panel order, `xtreg`, `xtivreg`, `xtabond`,
+   `xtsum`, `xtdescribe`, the time-series commands, and `predict`
+   after any of them, put the rows in order for their own work and
+   put them back when done.  v1.6.79 and v1.6.80 sorted the data for
+   good and printed a line.  `e(sample)` follows the rows both ways.
+   Found while testing: `predict, u` after `xtreg` gave wrong panel
+   effects when the rows had been sorted since the estimation; it was
+   not covered by the v1.6.79 fix and is now.
+5. **`graph export` to anything but SVG is an error** (198), and no
+   file is written.  v1.6.79 and v1.6.80 wrote `name.svg` and a note.
+6. **`outreg2 ..., excel` writes the two files outreg2 writes**: the
+   tab-separated table as `NAME.txt` and an XML spreadsheet under the
+   name given when it ends in `.xls` or `.xml`, else `NAME.xml`.
+   Checked against the pair the paper's Stata run had written: the XML
+   file is the same byte for byte, and the text file the same but for
+   the line ends (CR LF from Windows).  Without `excel` the file named
+   is the tab-separated table, as before.
+7. **`xtreg` with no estimator named is random effects** (v1.6.79,
+   confirmed by run 11); the manual and the help say so.
+
+### Also new
+
+- `return list` and `ereturn list`.
+- `egen double newvar = ...` (and `float`, `long`, `int`, `byte`): the
+  storage type was taken for the name and refused.
+
+### Limits that come with ruling 4
+
+`in` and `_n` count rows in the order on screen.  In a panel or
+time-series command run on rows that are not in panel order they would
+count in the working order instead, so they are refused there (code 5)
+with a line saying to sort first.  Stata takes them.
+
+### What the rulings do to the paper's scripts
+
+`residual_plot.do` now stops at `graph export "residual_plot.png"`.
+Change the name to `.svg`, or convert the file outside tea.
+
+### Not yet confirmed in Stata
+
+Blocks m9, m10, n (v1.6.80) and o (this release): 73 results.  Block o
+asks three things I could not settle from the documentation: the
+digits of a number in a macro for very small and very large values
+(o1); what `display` prints with no format (o2: tea shows 10
+significant digits and a zero before the point, Stata fewer and no
+zero; tea will follow once the pins are in); and that Stata leaves the
+rows alone and takes `in` (o3).
+
+### Decisions that are yours
+
+1. `display` with no format: follow Stata once o2 shows its rule?  My
+   position: yes.
+2. `in` and `_n` in a panel command on unsorted rows: refused now.
+   They can be made to work (mark the rows before sorting).  Say if it
+   matters.
+3. `outreg2` without `excel` and a name ending in `.xls`: tea writes
+   the tab-separated table under that name, as it always has.  I have
+   no outreg2 output of that case to compare with.

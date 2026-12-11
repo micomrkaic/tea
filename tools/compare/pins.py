@@ -22,9 +22,10 @@ only in tea's log are counted but are not a failure.  `make compare-test`
 uses this against tools/compare/stata19.pins, the results confirmed in
 Stata so far.
 
-The default tolerance is 1e-7: tea keeps its stored results to ten
-significant digits, so a relative difference below about 1e-9 is only
-rounding.
+The default tolerance is 1e-7.  Until v1.6.80 tea kept its stored
+results to ten significant digits, and the values in stata19.pins were
+recorded then; from v1.6.81 it keeps the double, so two raw logs can be
+compared more closely (--tol 1e-10).
 """
 import math
 import re

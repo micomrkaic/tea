@@ -2,7 +2,7 @@
 
 ## Known limitations
 
-Checked against the binary on 2026-12-10 (v1.6.80): each entry below was
+Checked against the binary on 2026-12-10 (v1.6.81): each entry below was
 tried and still holds.  The entries taken out are listed at the end of
 the section with the release that retired them.
 
@@ -19,14 +19,21 @@ file Stata saves, and has not run there yet.
 
 **Workaround in Stata**: `xtset PANEL TIME` after `use` of a file tea wrote.
 
-### Stored results keep 10 significant digits
+### `in` and `_n` in a panel command when the rows are out of panel order
 
-`r()` and `e()` results and `_b[]`, `_se[]` are kept as text written with
-10 significant digits, and a macro set from an expression (`local m =
-r(mean)`) gets 10 as well.  Stata keeps the full double (16 digits in a
-macro).  `generate z = (x - r(mean)) / r(sd)` is therefore right to about
-1e-10 in relative terms, not 1e-16.  `test`, `lincom`, `predict` and
-`margins` work from the estimates themselves and are not affected.
+The panel and time-series commands work in panel order and put the rows
+back afterwards.  `in 1/50` and `_n` would then count rows in the
+working order, not the one on screen, so they are refused (code 5) when
+the data are not sorted by the `xtset` variables.  Stata takes them.
+
+**Workaround**: `sort PANEL TIME` first, or mark the rows with
+`generate byte pick = _n <= 50` and use `if pick`.
+
+### `display` with no format shows 10 significant digits
+
+`display 1/3` prints `0.3333333333`; Stata prints `.33333333`.  Block o2
+of `tools/compare/compare.do` asks Stata for a dozen such cases; tea
+will follow once they are in.
 
 ### `estout` family, `matrix`, `hausman, sigmamore`, `input`
 
@@ -86,6 +93,10 @@ relative terms on the three models compared (block d4 of
 likelihood; the difference is where each optimizer stops.
 
 ### No longer limitations
+
+- *Stored results keep 10 significant digits.*  `r()`, `e()`, `_b[]` and
+  `_se[]` keep the double (v1.6.81); a macro gets 16 digits, as in
+  Stata.
 
 - *`.dta` round-trip loses `xtset` state.*  `use` restores the
   declaration of a file saved by Stata or by tea (v1.6.79).  See the

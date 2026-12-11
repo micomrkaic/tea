@@ -12,8 +12,10 @@
  *            addnote(txt, ...) ]
  *
  * Each call appends one column (the current estimates) to an in-memory
- * table keyed by FILE and rewrites FILE as a tab-separated table (opens
- * in Excel; the `excel` flag is accepted and changes nothing).  `replace`
+ * table keyed by FILE and rewrites it.  Without `excel` FILE is the
+ * tab-separated table.  With `excel` the files are the two outreg2
+ * itself writes: the tab-separated table as NAME.txt and an XML
+ * spreadsheet (FILE when it ends in .xls or .xml, else NAME.xml).  `replace`
  * resets the table; `append` (or nothing) adds a column.  Stars use the
  * t distribution with the model's residual df (the normal distribution
  * for the estimators that report z) against the alpha() levels.
@@ -75,6 +77,7 @@ typedef struct {
     int    nnote; char **note;
     int    dec, bdec, adec, use_label;
     int    noaster, nor2, noobs, nonotes;
+    int    excel;                /* also write the XML spreadsheet */
     char   sym[3][16];
     double alev[3]; char atxt[3][24];
 } ORTable;
@@ -361,9 +364,122 @@ static void or_text_row(FILE *o, const char *txt, int cells){
     or_blank_row(o, cells);
 }
 
+/* The files of a table.  Without `excel': the tab-separated table under
+ * the name given.  With it, what outreg2 itself writes: the
+ * tab-separated table as NAME.txt and an XML spreadsheet beside it,
+ * under the name given when that ends in .xls or .xml, else NAME.xml. */
+static void or_names(const ORTable *t, char *txt, char *xml, size_t n){
+    const char *slash = strrchr(t->fname, '/'), *dot = strrchr(t->fname, '.');
+    if(dot && slash && dot < slash) dot = NULL;
+    int stem = dot ? (int)(dot - t->fname) : (int)strlen(t->fname);
+    xml[0] = 0;
+    if(!t->excel){ snprintf(txt, n, "%s", t->fname); return; }
+    snprintf(txt, n, "%.*s.txt", stem, t->fname);
+    if(dot && (!strcmp(dot, ".xls") || !strcmp(dot, ".xml"))) snprintf(xml, n, "%s", t->fname);
+    else snprintf(xml, n, "%.*s.xml", stem, t->fname);
+}
+
+static void or_xml_text(FILE *o, const char *s, size_t len){
+    for(size_t i = 0; i < len; i++){
+        if(s[i] == '&') fputs("&amp;", o);
+        else if(s[i] == '<') fputs("&lt;", o);
+        else if(s[i] == '>') fputs("&gt;", o);
+        else fputc(s[i], o);
+    }
+}
+
+/* The XML spreadsheet (SpreadsheetML), from the finished tab-separated
+ * table: the same cells, as text, in the layout of a file outreg2 wrote.
+ * One column before the models: the label where the table has labels and
+ * the row has one, else the name.  A line above the first row and under
+ * the title rows, a line under the last row of the body, the notes below
+ * it in one cell each.  hdr: rows up to and including VARIABLES; nnote:
+ * rows of notes at the end. */
+static void or_render_xml(const ORTable *t, const char *path, const char *tsv, int hdr, int nnote){
+    FILE *o = fopen(path, "w");
+    if(!o){ tea_err("cannot write %s\n", path); return; }
+    int nrows = 0; for(const char *p = tsv; *p; p++) if(*p == '\n') nrows++;
+    fputs("<?xml version=\"1.0\" encoding=\"US-ASCII\" standalone=\"yes\"?><?mso-application progid=\"Excel.Sheet\"?>"
+          "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" "
+          "xmlns:x=\"urn:schemas-microsoft-com:office:excel\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\" "
+          "xmlns:html=\"http://www.w3.org/TR/REC-html40\">"
+          "<DocumentProperties xmlns=\"urn:schemas-microsoft-com:office:office\"><Author></Author><LastAuthor></LastAuthor>"
+          "<Created></Created><LastSaved></LastSaved><Company></Company><Version></Version></DocumentProperties>"
+          "<ExcelWorkbook  xmlns=\"urn:schemas-microsoft-com:office:excel\"><ProtectStructure>False</ProtectStructure>"
+          "<ProtectWindows>False</ProtectWindows></ExcelWorkbook><Styles>"
+          "<Style ss:ID=\"Default\" ss:Name=\"Normal\"><Alignment ss:Vertical=\"Bottom\"/><Borders/>"
+          "<Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><Interior/><NumberFormat/><Protection/></Style>"
+          "<Style ss:ID=\"s1\"><Font ss:FontName=\"Calibri\" ss:Bold=\"1\" ss:Size=\"12\"/><NumberFormat/></Style>"
+          "<Style ss:ID=\"s21\"><Alignment ss:Horizontal=\"Center\" ss:Vertical=\"Bottom\"/><NumberFormat/>"
+          "<Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><Borders><Border ss:Position=\"Top\" ss:LineStyle=\"Continuous\" ss:Weight=\"1\"/></Borders></Style>"
+          "<Style ss:ID=\"s22\"><Alignment ss:Horizontal=\"Center\" ss:Vertical=\"Bottom\"/>"
+          "<Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><NumberFormat/></Style>"
+          "<Style ss:ID=\"s23\"><Alignment ss:Horizontal=\"Center\" ss:Vertical=\"Bottom\"/><NumberFormat/>"
+          "<Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><Borders><Border ss:Position=\"Bottom\" ss:LineStyle=\"Continuous\" ss:Weight=\"1\"/></Borders></Style>"
+          "<Style ss:ID=\"s24\"><Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><NumberFormat/></Style>"
+          "<Style ss:ID=\"s31\"><Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><Borders>"
+          "<Border ss:Position=\"Top\" ss:LineStyle=\"Continuous\" ss:Weight=\"1\"/></Borders></Style>"
+          "<Style ss:ID=\"s32\"><Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><Borders/></Style>"
+          "<Style ss:ID=\"s33\"><Font ss:FontName=\"Calibri\" ss:Size=\"10\"/><Borders>"
+          "<Border ss:Position=\"Bottom\" ss:LineStyle=\"Continuous\" ss:Weight=\"1\"/></Borders></Style>"
+          "</Styles><Names></Names><Worksheet ss:Name=\"Sheet1\">", o);
+    fprintf(o, "<Table ss:ExpandedColumnCount=\"%d\" ss:ExpandedRowCount=\"%d\" x:FullColumns=\"1\" x:FullRows=\"1\">",
+            t->ncol + 1, nrows + 1);
+    fputs("<Column ss:AutoFitWidth=\"0\" ss:Width=\"150\"/>", o);
+    for(int c = 0; c < t->ncol; c++) fputs("<Column ss:AutoFitWidth=\"0\" ss:Width=\"58\"/>", o);
+    fputs("<Row></Row>", o);
+    int lead = t->use_label ? 2 : 1, r = 0, body_last = nrows - nnote - 1;
+    for(const char *line = tsv; *line; r++){
+        const char *eol = strchr(line, '\n'); if(!eol) eol = line + strlen(line);
+        fputs("<Row>", o);
+        if(r > body_last){
+            const char *tab = memchr(line, '\t', (size_t)(eol - line));
+            fputs("<Cell ss:StyleID=\"s24\"><Data ss:Type=\"String\">", o);
+            or_xml_text(o, line, (size_t)((tab ? tab : eol) - line));
+            fputs("</Data></Cell>", o);
+        } else {
+            const char *first = (r == 0 || r == hdr) ? "s31" : r == body_last ? "s33" : "s32";
+            const char *rest  = (r == 0 || r == hdr) ? "s21" : r == body_last ? "s23" : "s22";
+            /* the cells of the line */
+            const char *cell = line; int ci = 0;
+            const char *name = NULL, *label = NULL; size_t nl = 0, ll = 0;
+            while(cell <= eol){
+                const char *tab = memchr(cell, '\t', (size_t)(eol - cell));
+                const char *ce = tab ? tab : eol;
+                if(ci == 0){ name = cell; nl = (size_t)(ce - cell); }
+                else if(ci == 1 && lead == 2){ label = cell; ll = (size_t)(ce - cell); }
+                if(ci == lead - 1){
+                    /* the one leading column */
+                    const char *tx = name; size_t tl = nl;
+                    if(lead == 2 && ll && r != hdr - 1){ tx = label; tl = ll; }
+                    fprintf(o, "<Cell ss:StyleID=\"%s\"><Data ss:Type=\"String\">", first);
+                    or_xml_text(o, tx, tl);
+                    fputs("</Data></Cell>", o);
+                } else if(ci >= lead){
+                    fprintf(o, "<Cell ss:StyleID=\"%s\"><Data ss:Type=\"String\">", rest);
+                    or_xml_text(o, cell, (size_t)(ce - cell));
+                    fputs("</Data></Cell>", o);
+                }
+                ci++;
+                if(!tab) break;
+                cell = tab + 1;
+            }
+        }
+        fputs("</Row>", o);
+        line = *eol ? eol + 1 : eol;
+    }
+    fputs("</Table><WorksheetOptions xmlns=\"urn:schemas-microsoft-com:office:excel\"><ProtectedObjects>False</ProtectedObjects>"
+          "<ProtectedScenarios>False</ProtectedScenarios></WorksheetOptions></Worksheet></Workbook>", o);
+    fclose(o);
+}
+
 static void or_render(ORTable *t, Frame *f){
-    FILE *o = fopen(t->fname, "w");
-    if(!o){ tea_err("cannot write %s\n", t->fname); return; }
+    char txtname[1100], xmlname[1100];
+    or_names(t, txtname, xmlname, sizeof txtname);
+    char *tsv = NULL; size_t tsvlen = 0;
+    FILE *o = open_memstream(&tsv, &tsvlen);
+    if(!o){ tea_err("outreg2: out of memory\n"); return; }
+    int hdr_rows = 0, note_rows = 0;
     int lead = t->use_label ? 2 : 1;          /* cells before the columns */
     int cells = lead + t->ncol;
     /* (1) (2) ... */
@@ -389,6 +505,7 @@ static void or_render(ORTable *t, Frame *f){
     }
     for(int c = 0; c < t->ncol; c++) or_split_free(pieces[c], np[c]);
     free(pieces); free(np);
+    hdr_rows = 1 + H;
     or_blank_row(o, cells);
     /* the coefficients, the constant last */
     char stars[16], lab[128];
@@ -474,16 +591,22 @@ static void or_render(ORTable *t, Frame *f){
         free(seen);
     }
     if(!t->nonotes){
-        or_text_row(o, "Standard errors in parentheses", cells);
+        or_text_row(o, "Standard errors in parentheses", cells); note_rows++;
         if(!t->noaster){
+            note_rows++;
             char leg[160];
             snprintf(leg, sizeof leg, "%s p<%s, %s p<%s, %s p<%s",
                      t->sym[0], t->atxt[0], t->sym[1], t->atxt[1], t->sym[2], t->atxt[2]);
             or_text_row(o, leg, cells);
         }
     }
-    for(int i = 0; i < t->nnote; i++) or_text_row(o, t->note[i], cells);
+    for(int i = 0; i < t->nnote; i++){ or_text_row(o, t->note[i], cells); note_rows++; }
     fclose(o);
+    FILE *out = fopen(txtname, "w");
+    if(!out) tea_err("cannot write %s\n", txtname);
+    else { fwrite(tsv, 1, tsvlen, out); fclose(out); }
+    if(xmlname[0]) or_render_xml(t, xmlname, tsv, hdr_rows, note_rows);
+    free(tsv);
 }
 
 /* take back the column being added (an option of it was wrong) */
@@ -572,6 +695,7 @@ int do_outreg2(Cmd *c){
     if(or_flag(opts, "label")) t->use_label = 1;
     t->noaster = or_flag(opts, "noaster"); t->nor2 = or_flag(opts, "nor2");
     t->noobs = or_flag(opts, "noobs");     t->nonotes = or_flag(opts, "nonotes");
+    if(or_flag(opts, "excel")) t->excel = 1;
     snprintf(t->sym[0],16,"***"); snprintf(t->sym[1],16,"**"); snprintf(t->sym[2],16,"*");
     if((v = or_opt(opts, "symbol"))){
         char **it; int n = or_split(v, &it);
@@ -656,7 +780,11 @@ int do_outreg2(Cmd *c){
     }
 
     or_render(t, c->f);
-    if(!or_flag(opts,"noout") && !c->quiet)
-        printf("(outreg2: column %d written to %s)\n", t->ncol, fname);
+    if(!or_flag(opts,"noout") && !c->quiet){
+        char txtname[1100], xmlname[1100];
+        or_names(t, txtname, xmlname, sizeof txtname);
+        if(xmlname[0]) printf("(outreg2: column %d written to %s and %s)\n", t->ncol, txtname, xmlname);
+        else printf("(outreg2: column %d written to %s)\n", t->ncol, txtname);
+    }
     return 0;
 }

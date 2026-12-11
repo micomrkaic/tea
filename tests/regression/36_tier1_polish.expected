@@ -83,7 +83,7 @@ _b[x]      = 2.9879988
 _se[x]     = 0.04947478987
 _b[_cons]  = 2.060606061
 _se[_cons] = 0.2877842677
-t-stat of x = 60.39437071
+t-stat of x = 60.3943707
 (100 values changed)
      +          +          +
      | x        | pred     |

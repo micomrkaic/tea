@@ -103,6 +103,19 @@ const char *mac_get(MacroKV *tbl,const char *name){
 }
 void mac_clear(MacroKV **tbl){ free_tbl(*tbl); *tbl=NULL; }
 
+/* A number as it goes into a macro: 16 significant digits and no zero
+ * before the decimal point, as Stata writes it (`local x = 1/3' is
+ * .3333333333333333).  It was 10 digits until v1.6.80. */
+static void macro_num_text(double x, char *out, size_t n){
+    if(sv_is_miss(x)){ int c = sv_miss_code(x);
+        if(c <= 0) snprintf(out, n, "."); else snprintf(out, n, ".%c", 'a' + c - 1); return; }
+    if(fabs(x) < 1e15 && x == (double)(long long)x){ snprintf(out, n, "%lld", (long long)x); return; }
+    char b[48]; snprintf(b, sizeof b, "%.16g", x);
+    char *z = b; if(*z == '-') z++;
+    if(z[0] == '0' && z[1] == '.') memmove(z, z + 1, strlen(z));
+    snprintf(out, n, "%s", b);
+}
+
 /* evaluate a constant/scalar expression (may reference r() via pre-expand). */
 static int eval_scalar(Interp *ip,const char *e,char *out,size_t n){
     /* Use the active frame so expressions can reference _N, _n, and
@@ -125,9 +138,7 @@ static int eval_scalar(Interp *ip,const char *e,char *out,size_t n){
     ec.i = 0;
     EVal v=expr_eval(a,&ec); node_free(a);
     if(v.is_str) snprintf(out,n,"%s",v.str);
-    else if(sv_is_miss(v.num)) snprintf(out,n,".");
-    else if(v.num==(long long)v.num) snprintf(out,n,"%lld",(long long)v.num);
-    else snprintf(out,n,"%.10g",v.num);
+    else macro_num_text(v.num, out, n);
     eval_free(&v); return 0;
 }
 
@@ -222,18 +233,19 @@ static int display_format(const char *fmt, const EVal *v, char *out, size_t n,
     if(prec > 30) prec = 30;
     char type = *p;
     if(type == 's' && p[1] == 0){
-        /* a string format on a number: Stata sets the format aside and
-         * prints the number as display would without one (run 11 of the
-         * comparison; tea made it an error, 120, in v1.6.77 and v1.6.78) */
-        if(!v->is_str){ value_text(v, out, n); return 0; }
+        /* A string format on a number is an error in tea, on purpose.
+         * Stata sets the format aside and prints the number (run 11 of
+         * the comparison), which hides the mistake; tea did the same in
+         * v1.6.80 only.  COMPATIBILITY.md, "Stricter than Stata". */
+        if(!v->is_str){ snprintf(msg, msgn, "%s is a string format, and the value is a number", fmt); return 120; }
         int left = strchr(flags, '-') != NULL;
         if(width < 0) snprintf(out, n, "%s", v->str ? v->str : "");
         else if(left) snprintf(out, n, "%-*s", width, v->str ? v->str : "");
         else snprintf(out, n, "%*s", width, v->str ? v->str : "");
         return 0;
     }
-    /* a numeric format on a string: the string as it is, as in Stata */
-    if(v->is_str){ snprintf(out, n, "%s", v->str ? v->str : ""); return 0; }
+    /* a numeric format on a string: an error, on purpose (see above) */
+    if(v->is_str){ snprintf(msg, msgn, "%s is a numeric format, and the value is a string", fmt); return 120; }
     if(type == 't'){ tea_fmt_num(fmt, v->num, out, n); return 0; }
     if(sv_is_miss(v->num)){
         char mt[4]; value_text(v, mt, sizeof mt);
@@ -817,13 +829,22 @@ char *macro_expand(Interp *ip,const char *line){
                 if(v){
                     size_t L = strlen(v);
                     if(L >= 2 && v[0] == '"' && v[L-1] == '"'){ char *t = malloc(L); memcpy(t, v+1, L-2); t[L-2] = 0; PUT(t); free(t); }
-                    else PUT(v);
+                    else {
+                        /* a number is kept with 17 digits, enough to give
+                         * the double back; a macro shows 16, as in Stata */
+                        char *endp = NULL; double xv = strtod(v, &endp);
+                        if(L && endp && *endp == 0 && (isdigit((unsigned char)v[0]) || v[0]=='-' || v[0]=='.') && strcmp(v, ".")){
+                            char nb[48]; macro_num_text(xv, nb, sizeof nb); PUT(nb); }
+                        else PUT(v);
+                    }
                 } else if(ix[0] == 'e' && strcmp(ix, "e(sample)")){
                     /* the results kept with the estimates themselves */
                     EVal ev; const char *perr = NULL;
                     if(eval_value(ip, ix, &ev, &perr) == 0){
                         if(ev.is_str || !sv_is_miss(ev.num)){
-                            char vb[512]; value_text(&ev, vb, sizeof vb); PUT(vb); }
+                            char vb[512];
+                            if(ev.is_str) value_text(&ev, vb, sizeof vb); else macro_num_text(ev.num, vb, sizeof vb);
+                            PUT(vb); }
                         eval_free(&ev);
                     }
                 }
@@ -1257,7 +1278,8 @@ int run_line(Interp *ip,const char *raw){
                 free(val);free(ex);free(byv);free(sortk); RL_DONE();
                 g_tea_last_rc=ip->rc=erc; return cap?0:erc; }
             if(ev.is_str && ev.str && strlen(ev.str) + 1 > vcap){ vcap = strlen(ev.str) + 1; val = realloc(val, vcap); }
-            value_text(&ev,val,vcap); eval_free(&ev);
+            if(ev.is_str) value_text(&ev,val,vcap); else macro_num_text(ev.num,val,vcap);
+            eval_free(&ev);
         }
         else { snprintf(val,vcap,"%s",p);
             for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
@@ -1297,7 +1319,8 @@ int run_line(Interp *ip,const char *raw){
                 free(val);free(ex);free(byv);free(sortk); RL_DONE();
                 g_tea_last_rc=ip->rc=erc; return cap?0:erc; }
             if(ev.is_str && ev.str && strlen(ev.str) + 1 > vcap){ vcap = strlen(ev.str) + 1; val = realloc(val, vcap); }
-            value_text(&ev,val,vcap); eval_free(&ev);
+            if(ev.is_str) value_text(&ev,val,vcap); else macro_num_text(ev.num,val,vcap);
+            eval_free(&ev);
         }
         else { snprintf(val,vcap,"%s",p); for(int i=(int)strlen(val)-1;i>=0&&val[i]==' ';i--)val[i]=0;
             size_t L=strlen(val);
@@ -1310,6 +1333,41 @@ int run_line(Interp *ip,const char *raw){
         free(ex);free(byv);free(sortk); RL_DONE();
         g_tea_last_rc=ip->rc=drc;
         return cap?0:drc;
+    }
+    if((!strncmp(t,"return list",11) && (t[11]==0||t[11]==' ')) ||
+       (!strncmp(t,"ereturn list",12) && (t[12]==0||t[12]==' '))){
+        /* return list / ereturn list: the stored results, numbers first.
+         * A number is kept with all its digits and shown as display
+         * shows one. */
+        char pre = t[0];   /* 'r' or 'e' */
+        int cnt = 0; for(MacroKV *m = ip->rret; m; m = m->next) cnt++;
+        MacroKV **all = malloc((size_t)(cnt ? cnt : 1) * sizeof *all);
+        { int k = cnt; for(MacroKV *m = ip->rret; m; m = m->next) all[--k] = m; }   /* oldest first */
+        for(int pass = 0; pass < 2 && !quiet; pass++){
+            int shown = 0;
+            for(int k = 0; k < cnt; k++){
+                const char *nm = all[k]->name, *v = all[k]->val;
+                if(nm[0] != pre || nm[1] != '(') continue;
+                char *endp = NULL; (void)strtod(v, &endp);
+                int isnum = v[0] && endp && *endp == 0;
+                if(isnum != (pass == 0)) continue;
+                if(!shown++) printf("\n%s:\n", pass == 0 ? "scalars" : "macros");
+                if(isnum){
+                    EVal ev; ev.is_str = false; ev.num = strtod(v, NULL); ev.str = NULL;
+                    if(!strcmp(v, ".")) ev.num = SV_MISS;
+                    char b[64]; value_text(&ev, b, sizeof b);
+                    printf("%22s =  %s\n", nm, b);
+                } else {
+                    size_t L = strlen(v);
+                    if(L >= 2 && v[0] == '"' && v[L-1] == '"') printf("%22s : %s\n", nm, v);
+                    else printf("%22s : \"%s\"\n", nm, v);
+                }
+            }
+        }
+        free(all);
+        free(ex);free(byv);free(sortk); RL_DONE();
+        g_tea_last_rc=ip->rc=0;
+        return 0;
     }
     if(!strncmp(t,"scalar ",7)){
         /* scalar [define] name = exp | scalar list | scalar drop name ...|_all */
@@ -1347,7 +1405,8 @@ int run_line(Interp *ip,const char *raw){
                 else {
                     tea_scalar_set(nm, v.is_str, v.is_str?0:v.num, v.is_str?v.str:NULL);
                     /* the value is also reachable as $name, as before */
-                    char txt[2100]; value_text(&v,txt,sizeof txt);
+                    char txt[2100];
+                    if(v.is_str) value_text(&v,txt,sizeof txt); else macro_num_text(v.num,txt,sizeof txt);
                     mac_set(&ip->globals,nm,txt);
                     eval_free(&v);
                 }
@@ -1963,6 +2022,17 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
      * it took the `foreach' line after it); until v1.6.79 tea ended the
      * comment at the end of its line. */
     if(s->star_cont){
+        /* Say so, unless the line taken is blank or a comment itself: a
+         * command lost this way gives no other sign (the mark in a
+         * comment of compare.do cost run 11 its last two blocks). */
+        { const char *cs = raw; while(*cs==' '||*cs=='\t') cs++;
+          if(*cs && *cs != '*' && !(cs[0]=='/' && cs[1]=='/')){
+              char shown[64]; snprintf(shown, sizeof shown, "%.60s", cs);
+              { char *e = shown + strlen(shown); while(e > shown && (e[-1]==' '||e[-1]=='\t'||e[-1]=='\r')) *--e = 0; }
+              if(g_current_line) fprintf(stderr, "line %d: ", g_current_line);
+              fprintf(stderr, "warning: this line is part of the comment before it, which has /// on it,\n"
+                              "    and is not run:  %s%s\n", shown, strlen(cs) > 60 ? "..." : "");
+          } }
         s->star_cont = line_has_cont(raw);
         if(need_more) *need_more = (s->in_block || s->pending || s->acc[0] != 0);
         return 0;

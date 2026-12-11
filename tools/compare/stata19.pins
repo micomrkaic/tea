@@ -46,6 +46,10 @@
 # there.  The values recorded are Stata's.  These are the 11 pins that
 # pins.py still lists as different when it is given the two raw logs.
 #
+# Not here: block k4.  Stata prints a string under a numeric format and
+# a number under a string format (run 11); tea stops with code 120, on
+# purpose (COMPATIBILITY.md, "Stricter than Stata, on purpose").
+#
 # Not here: f11.dvc.a and f11.dvc.b, the one known difference: regress
 # with value, capital and value - capital omits the difference in Stata
 # and capital in tea (COMPATIBILITY.md, seventh comparison).  f9.logit
@@ -1244,10 +1248,6 @@ PIN l3.words 900
 PIN l3.len 4391
 PIN l3.pos 4388
 PIN l3.global 4391
-PIN k4.numfmt.string.rc 0
-PIN k4.strfmt.number.rc 0
-PIN k4.numfmt.string [abc]
-PIN k4.strfmt.number [5]
 PIN m1.yi.1 .
 PIN m1.ye.1 -1.66666666666667
 PIN m1.yall.1 .

@@ -865,10 +865,10 @@ int do_arima(Cmd *c)
     /* r() macros */
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",n_d); mac_set(&c->ip->rret,"e(N)",bb);
-    snprintf(bb,sizeof bb,"%.10g",loglik); mac_set(&c->ip->rret,"e(ll)",bb);
-    snprintf(bb,sizeof bb,"%.10g",sigma2); mac_set(&c->ip->rret,"e(sigma2)",bb);
+    snprintf(bb,sizeof bb,"%.17g",loglik); mac_set(&c->ip->rret,"e(ll)",bb);
+    snprintf(bb,sizeof bb,"%.17g",sigma2); mac_set(&c->ip->rret,"e(sigma2)",bb);
     snprintf(bb,sizeof bb,"%d",iter); mac_set(&c->ip->rret,"e(iter)",bb);
-    snprintf(bb,sizeof bb,"%.10g",rmse); mac_set(&c->ip->rret,"e(sigma)",bb);
+    snprintf(bb,sizeof bb,"%.17g",rmse); mac_set(&c->ip->rret,"e(sigma)",bb);
     store_coef_macros(e, &c->ip->rret);
     /* The coefficients are also reachable under equation-style names, so
      * that _b[ARMA:L.ar], _b[ARMA:L2.ma], _b[ARMA12:L.ma] and
@@ -879,9 +879,9 @@ int do_arima(Cmd *c)
         char key[96], val[40];
         #define ARIMA_ALIAS(fmt_b, fmt_se, ...) do{ \
             double se_ = e->V[(size_t)at*K + at] > 0 ? sqrt(e->V[(size_t)at*K + at]) : 0; \
-            snprintf(key, sizeof key, fmt_b, __VA_ARGS__); snprintf(val, sizeof val, "%.10g", e->b[at]); \
+            snprintf(key, sizeof key, fmt_b, __VA_ARGS__); snprintf(val, sizeof val, "%.17g", e->b[at]); \
             mac_set(&c->ip->rret, key, val); \
-            snprintf(key, sizeof key, fmt_se, __VA_ARGS__); snprintf(val, sizeof val, "%.10g", se_); \
+            snprintf(key, sizeof key, fmt_se, __VA_ARGS__); snprintf(val, sizeof val, "%.17g", se_); \
             mac_set(&c->ip->rret, key, val); at++; }while(0)
         char lag[8];
         if(hc) ARIMA_ALIAS("_b[%s:_cons]", "_se[%s:_cons]", e->depvar);
