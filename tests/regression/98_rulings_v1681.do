@@ -38,11 +38,26 @@ count if abs(xb1 - xb2) > 1e-10
 display "`e(N)' `e(df_r)' `e(cmd)'"
 
 display "=== 2. return list, ereturn list ==="
-quietly summarize value
+* Sixteen digits from v1.6.84 (%18.0g, as in a macro).  The numbers
+* listed here are ones every platform computes to the last digit: whole
+* numbers and their thirds, no linear algebra.  The sixteen digits of an
+* estimate differ in the last place between the native build and the
+* WebAssembly one, so ereturn list is run and not printed.
+quietly gen double q = year - 1934
+quietly summarize q
 return list
+quietly gen double q3 = q/3
+quietly summarize q3 in 1/3
+return list
+quietly gen double bign = 123456789
+quietly summarize bign in 1/1
+display "[`r(mean)'] [" r(mean) "]"
+return list
+drop q q3 bign
 quietly xtset firm year
 quietly xtreg invest value capital, fe
-ereturn list
+capture ereturn list
+display "ereturn list rc " _rc
 
 display "=== 3. the rows stay where they were ==="
 quietly xtreg invest value capital if year > 1940, fe

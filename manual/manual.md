@@ -268,7 +268,8 @@ format shows it under `%10.0g` (`display 1/3` is `.33333333`; a number
 of nine digits or more is shown as `1.235e+08`, so give a format,
 `display %12.0g x`, to see them all).  Stored
 results (`r()`, `e()`, `_b[]`, `_se[]`) keep the full double; `return
-list` and `ereturn list` show them.  They can be written the same way,
+list` and `ereturn list` show them with sixteen digits
+(`r(mean) =  10.5`, `r(sd) =  5.780751285701166`).  They can be written the same way,
 `` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro
 functions that read something: `` `: variable label x' ``, `` `: value
 label x' ``, `` `: label lbl 2' ``, `` `: type x' ``, `` `: format x' ``,

@@ -2121,4 +2121,23 @@ display "PIN o5.macro.exp100 [`o5d']"
 capture egen double o4m = mean(invest)
 display "PIN o4.egen.double.rc " _rc
 
+* O6. stored results at sixteen digits, the way return list shows them
+* from v1.6.84.  In brackets, so the comparison is of the text: a pin
+* that differs here differs in the sixteenth digit, and says whose sum
+* is the more exact (29191.65 is the sum of invest to the cent).
+use grunfeld, clear
+quietly summarize invest
+display "PIN o6.sum [" %18.0g r(sum) "]"
+display "PIN o6.mean [" %18.0g r(mean) "]"
+display "PIN o6.var [" %18.0g r(Var) "]"
+display "PIN o6.sd [" %18.0g r(sd) "]"
+local o6m = r(mean)
+display "PIN o6.macro.mean [`o6m']"
+quietly summarize value
+display "PIN o6.value.sum [" %18.0g r(sum) "]"
+display "PIN o6.value.mean [" %18.0g r(mean) "]"
+quietly regress invest value capital
+display "PIN o6.r2 [" %18.0g e(r2) "]"
+display "PIN o6.rmse [" %18.0g e(rmse) "]"
+
 display "PIN z.done 1"
