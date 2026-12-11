@@ -1,0 +1,52 @@
+=== 1a. display, as Stata printed ===
+[.33333333] [.66666667] [-.5] [.00033333]
+[3.333e-06] [3.333e-13] [333.33333] [1234567.9]
+[1.235e+08] [3.333e+09] [3.333e+14] [12345678] [1.235e+11]
+=== 1b. macros, as Stata printed ===
+[.3333333333333333] [.6666666666666666] [.5] [-.25]
+[1234567.891] [.3] [3.33333333333e-06] [123456789012] [.6666666666666666]
+=== 1c. the edges ===
+[123456789] [1.074e+09] [100000000] [1.000e+10] [3.333e-05]
+[-.33333333] [1.000e+08] [10] [3.33e-101] [-3.333e-06]
+[0] [5] [-17.25] [.14285714] [3.1428571] [14285.714]
+[ .3333333] [ .3333333333] [ 123456789.5] [ 12345.7]
+           s = .33333333
+number of observations set to 3
+(3 values changed)
++           +
+| x         |
+| .00033333 |
+| .00066667 |
+| .001      |
+=== 2. in and _n when the rows are not in panel order ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+marker   0.0333803321 120 8
+in       0.0333803321 120 8
+_n       0.0333803321 120 8
+if+in    0.0392653864 105
+if&pick  0.0392653864 105
+  0
+  105
+
+Variable         |      Mean   Std. dev.       Min        Max |    Observations
+-----------------+--------------------------------------------+----------------
+invest   overall |    37.415   20.20514       0.93      70.34 |     N =     120
+         between |             16.60313     3.0845     56.477 |     n =       8
+         within  |             11.43189      11.68     67.385 |     T =      15
+
+
+Dataset in memory
+  observations: 200
+  variables:    7
+-------------------------------------------------------------
+variable         type     format     label
+firm             double   %9.0g      Firm number (1-10)
+year             double   %9.0g      Year
+invest           double   %9.0g      Gross investment (millions of 1947 dollars)
+value            double   %9.0g      Market value of the firm (millions)
+capital          double   %9.0g      Capital stock (millions)
+pos              double   %9.0g      
+pick             double   %9.0g      
+-------------------------------------------------------------

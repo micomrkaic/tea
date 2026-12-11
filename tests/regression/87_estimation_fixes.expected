@@ -1,13 +1,13 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 (200 values changed)
-t before the group: b[t]=5.408093 b[value]=0.1987826
-t after the group:  b[t]=5.408093 b[value]=0.1987826
+t before the group: b[t]=5.408093 b[value]=.1987826
+t after the group:  b[t]=5.408093 b[value]=.1987826
 (200 values changed)
 (1 value changed)
 missing instrument: N=199
 line 14: ivregress: weights are not supported by this command
 ivregress with weights: rc=101
-areg vce(cluster) = cluster(): 1   se=0.0555168
+areg vce(cluster) = cluster(): 1   se=.0555168
 areg: vce(bootstrap) is not available; use vce(robust) or vce(cluster varname)
 areg vce(bootstrap): rc=198
 (option xb assumed; 200 observations)

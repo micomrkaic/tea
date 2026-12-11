@@ -1,11 +1,11 @@
 number of observations set to 1
 === normalden ===
-normalden(0)       = 0.3989422804
-normalden(0,1)     = 0.3989422804
-normalden(1,0,2)   = 0.1760326634
-lnnormal(0)        = -0.6931471806
-lnnormal(-10)      = -53.23157396
-lnnormalden(0)     = -0.9189385332
+normalden(0)       = .39894228
+normalden(0,1)     = .39894228
+normalden(1,0,2)   = .17603266
+lnnormal(0)        = -.69314718
+lnnormal(-10)      = -53.231574
+lnnormalden(0)     = -.91893853
 
 === regex submatch ===
 (1 value changed)
@@ -80,10 +80,10 @@ number of observations set to 100
 (100 values changed)
 (100 values changed)
 _b[x]      = 2.9879988
-_se[x]     = 0.04947478987
-_b[_cons]  = 2.060606061
-_se[_cons] = 0.2877842677
-t-stat of x = 60.3943707
+_se[x]     = .04947479
+_b[_cons]  = 2.0606061
+_se[_cons] = .28778427
+t-stat of x = 60.394371
 (100 values changed)
      +          +          +
      | x        | pred     |

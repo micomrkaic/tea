@@ -3,7 +3,7 @@ number of observations set to 200
 (200 values changed)
 (200 values changed)
 (200 values changed)
-OLS (biased): _b[x] = 2.403970535
+OLS (biased): _b[x] = 2.4039705
 
 IV regression, two-stage least squares           Observations    =      200
                                                  R-squared       =     0.8328
@@ -20,12 +20,12 @@ Instruments used:      z _cons
 
 First-stage diagnostic (weakest endog regressor):
     x: F(1, 198) = 221.69
-IV recovered: _b[x] = 1.864276259
+IV recovered: _b[x] = 1.8642763
 Expected: ~2.0
 number of observations set to 200
 (200 values changed)
 
-Poisson intercept-only: _b[_cons] = 0.6931471806
+Poisson intercept-only: _b[_cons] = .69314718
 Expected: log(mean(y)) = log(2.0) = 0.6931
 number of observations set to 12
 (12 values changed)
@@ -358,7 +358,7 @@ number of observations set to 300
 (1 value changed)
 
 ARIMA AR(1) within 0.05 of true 0.7: 1
-ARIMA AR(1) rounded: 0.6733
+ARIMA AR(1) rounded: .6733
 
 First runiform with seed 42:
 number of observations set to 3

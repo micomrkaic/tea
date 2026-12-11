@@ -2561,7 +2561,7 @@ static int do_xtsum(Cmd *c){
     if(c->varlist[0]) nv = tsop_expand_varlist(f, c->varlist, &vs, &n_temps, &vlerr);
     else {
         vs = malloc((size_t)(f->nvar + 1) * sizeof(int)); nv = 0;
-        for(int i = 0; i < f->nvar; i++) if(f->vars[i].type == VT_NUM) vs[nv++] = i;
+        for(int i = 0; i < f->nvar; i++) if(f->vars[i].type == VT_NUM && strcmp(f->vars[i].name, "__tea_in")) vs[nv++] = i;
     }
     if(nv < 0){ tea_err("xtsum: %s\n", vlerr ? vlerr : "variable not found"); free(vs); return 111; }
     f = c->f;
@@ -7671,6 +7671,19 @@ static void frame_rows_replaced(Frame *f){
  * (Until v1.6.78 xtreg after `sort x' took every run of rows with the
  * same panel value for a panel of its own, and printed the result;
  * v1.6.79 and v1.6.80 sorted the data for good and said so.) */
+/* take one variable out of the frame, wherever it stands */
+static void drop_var_named(Frame *f, const char *name){
+    int vi = var_find(f, name);
+    if(vi < 0) return;
+    Variable *v = &f->vars[vi];
+    if(v->type == VT_NUM) free(v->num);
+    else if(v->str){ for(size_t r = 0; r < f->nobs; r++) free(v->str[r]); free(v->str); }
+    memmove(&f->vars[vi], &f->vars[vi + 1], (size_t)(f->nvar - vi - 1) * sizeof(Variable));
+    f->nvar--;
+    memset(&f->vars[f->nvar], 0, sizeof(Variable));
+    for(int k = 0; k < f->nsort; k++) if(f->sortvars[k] > vi) f->sortvars[k]--;
+    frame_ts_sync(f);
+}
 static int mentions_n(const char *e){
     for(const char *p = e; (p = strstr(p, "_n")) != NULL; p += 2){
         int lead = (p == e) || !(isalnum((unsigned char)p[-1]) || p[-1] == '_');
@@ -7704,15 +7717,40 @@ int run_command(Cmd *c){
         if(d->needs_data && c->f->nvar==0 && strcmp(c->cmd,"set")){ }
         { int qrc = qual_guard(c); if(qrc) return qrc; }
         frame_ts_sync(c->f);
-        struct SortMemo *ts_memo = NULL;
+        struct SortMemo *ts_memo = NULL; int ts_marker = 0;
         if(needs_ts_order(c) && (c->f->ts_panel >= 0 || c->f->ts_time >= 0) && !frame_ts_sorted(c->f)){
             /* `in' and _n count rows in the order the user sees, not in
-             * the order the command works in */
+             * the order the command works in.  The rows they pick are
+             * marked now, before the sort, and the command is given the
+             * marker in their place.  (v1.6.81 refused them, code 5;
+             * Stata takes them: run 12, pin o3.in.rc.) */
             if(c->in_lo > 0 || c->in_hi > 0 || mentions_n(c->ifexp)){
-                tea_err("%s: the data are not in the order %s declared, so `in' and _n cannot be used here;\n"
-                        "    sort %s%s%s first\n", c->cmd, c->f->xt_panel[0] ? "xtset" : "tsset",
-                        c->f->xt_panel, c->f->xt_panel[0] && c->f->xt_time[0] ? " " : "", c->f->xt_time);
-                return 5;
+                int with_if = mentions_n(c->ifexp);
+                Node *ifn = NULL; const char *pe = NULL;
+                if(with_if){ ifn = expr_parse(c->ifexp, c->f, &pe);
+                    if(!ifn){ tea_err("if error: %s\n", pe); return 111; } }
+                if(var_find(c->f, "__tea_in") >= 0){ node_free(ifn);
+                    tea_err("%s: a variable named __tea_in is in the way; drop it\n", c->cmd); return 110; }
+                size_t extra = strlen(c->ifexp) + 16;
+                if(!with_if && c->ifexp[0] && extra > sizeof c->ifexp){ node_free(ifn);
+                    tea_err("%s: the if condition is too long to combine with `in' here; sort by the panel variables first\n", c->cmd);
+                    return 198; }
+                Variable *mk = var_add(c->f, "__tea_in", VT_NUM);
+                EvalCtx ec = {0}; ec.f = c->f;
+                size_t n0 = c->f->nobs;
+                for(size_t i = 0; i < n0; i++){
+                    int ok = 1;
+                    if(c->in_lo > 0 && (long)i + 1 < c->in_lo) ok = 0;
+                    if(c->in_hi > 0 && (long)i + 1 > c->in_hi) ok = 0;
+                    if(ok && ifn){ ec.i = i; ec.n = (long)i + 1; ec.N = (long)n0; ok = expr_eval_bool(ifn, &ec); }
+                    mk->num[i] = ok ? 1.0 : 0.0;
+                }
+                node_free(ifn); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+                c->in_lo = c->in_hi = 0;
+                if(with_if || !c->ifexp[0]) snprintf(c->ifexp, sizeof c->ifexp, "__tea_in");
+                else { char *old = strdup(c->ifexp);
+                       snprintf(c->ifexp, sizeof c->ifexp, "(%s) & __tea_in", old); free(old); }
+                ts_marker = 1;
             }
             int keys[2], nk = 0;
             if(c->f->ts_panel >= 0) keys[nk++] = c->f->ts_panel;
@@ -7734,6 +7772,7 @@ int run_command(Cmd *c){
                     tea_err("%s: type mismatch: the if condition is a string\n", c->cmd);
                     tsop_cmd_end(&tsave);
                     if(ts_memo) frame_sort_restore(c->f, ts_memo);
+                    if(ts_marker) drop_var_named(c->f, "__tea_in");
                     return 109;
                 }
             }
@@ -7742,6 +7781,7 @@ int run_command(Cmd *c){
         int rc = d->fn(c);
         tsop_cmd_end(&tsave);
         if(ts_memo) frame_sort_restore(c->f, ts_memo);   /* the rows as the user had them */
+        if(ts_marker) drop_var_named(c->f, "__tea_in");
         /* an expression of the command held a type mismatch: Stata's code
          * for that is 109, whatever the command made of the parse error */
         { extern int g_expr_type_mismatch;

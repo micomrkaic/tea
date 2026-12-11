@@ -38,9 +38,9 @@ corr(u_i, Xb) = -0.1517                         p-value (F)       =     0.0000
 Test that the panel effects are jointly zero:  F(9, 188) = 49.18,  p = 0.0000
 (longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
 16
-0.9955
+.9955
 1.8292
-0.4555
+.4555
 -3482.26
 (airline: 144 obs loaded — Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima))
 

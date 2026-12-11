@@ -32,7 +32,9 @@ int varlist_expand(Frame *f,const char *spec,int **out){
     int *a=NULL,n=0,cap=0; char buf[2048]; snprintf(buf,sizeof buf,"%s",spec);
     char *save=NULL;
     for(char *tok=strtok_r(buf," \t",&save);tok;tok=strtok_r(NULL," \t",&save)){
-        if(!strcmp(tok,"_all")){ for(int i=0;i<f->nvar;i++)push(&a,&n,&cap,i); continue; }
+        /* __tea_in is the row marker a panel command works with (commands.c):
+         * not a variable of the user's, so not in _all or a wildcard */
+        if(!strcmp(tok,"_all")){ for(int i=0;i<f->nvar;i++) if(strcmp(f->vars[i].name,"__tea_in")) push(&a,&n,&cap,i); continue; }
         char *dash=strchr(tok,'-');
         if(dash && dash!=tok && dash[1]){            /* range a-b by position */
             *dash=0; int lo=var_find_abbrev(f,tok), hi=var_find_abbrev(f,dash+1);
@@ -44,7 +46,7 @@ int varlist_expand(Frame *f,const char *spec,int **out){
         if(strpbrk(tok,"*?")){
             int matched=0;
             for(int i=0;i<f->nvar;i++)
-                if(fnmatch(tok, f->vars[i].name, 0)==0){ push(&a,&n,&cap,i); matched=1; }
+                if(fnmatch(tok, f->vars[i].name, 0)==0 && strcmp(f->vars[i].name,"__tea_in")){ push(&a,&n,&cap,i); matched=1; }
             if(!matched){ /* Stata: no match is OK (silently empty), not an error */ }
             continue;
         }

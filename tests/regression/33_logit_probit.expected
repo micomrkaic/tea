@@ -15,8 +15,8 @@ number of observations set to 200
 (200 values changed)
 (200 values changed)
 (20 values changed)
-logit beta_x  = 0.3780294756
-probit beta_x = 0.2047250187
+logit beta_x  = .37802948
+probit beta_x = .20472502
 ratio (should be ~1.81 by classical scaling) = 1.81
 
 === Logit with vce(robust) ===

@@ -103,17 +103,61 @@ const char *mac_get(MacroKV *tbl,const char *name){
 }
 void mac_clear(MacroKV **tbl){ free_tbl(*tbl); *tbl=NULL; }
 
-/* A number as it goes into a macro: 16 significant digits and no zero
- * before the decimal point, as Stata writes it (`local x = 1/3' is
+/* A number under Stata's %w.0g, without padding: as many digits as w
+ * characters have room for.  The rule, from what Stata printed in run 12
+ * of the comparison (block o2 under %10.0g, the format of display with
+ * none given; block o1 under %18.0g, the format of a number written into
+ * a macro):
+ *   - w - 1 characters at most, the minus sign apart;
+ *   - plain notation when the decimal exponent X is from -4 to w - 3,
+ *     with w - 2 significant digits, fewer when zeros after the point
+ *     take the room (.00033333), no zero before the point, and no zeros
+ *     at the end;
+ *   - otherwise d.ddde+XX with as many digits as fit: 4 under %10.0g
+ *     (3.333e-06, 1.235e+08), 12 under %18.0g;
+ *   - a whole number that fits in w - 1 characters is written out.
+ * (C's %g, used until v1.6.81, agrees on where the two notations meet
+ * but keeps w - 2 digits everywhere and writes 0.5.) */
+static void stata_g0(double x, int w, char *out, size_t n){
+    if(w < 4) w = 4;
+    if(w > 19) w = 19;
+    int avail = w - 1;
+    double a = fabs(x);
+    const char *sg = x < 0 ? "-" : "";
+    if(a == 0){ snprintf(out, n, "0"); return; }
+    if(a == floor(a) && a < 1e18){
+        char t[40]; snprintf(t, sizeof t, "%.0f", a);
+        if((int)strlen(t) <= avail){ snprintf(out, n, "%s%s", sg, t); return; }
+    }
+    int X = (int)floor(log10(a));
+    for(int pass = 0; pass < 2; pass++){
+        int fixed = X >= -4 && X <= w - 3;
+        int sig = fixed ? (X < 0 ? avail + X : w - 2) : avail - 1 - ((X <= -100 || X >= 100) ? 5 : 4);
+        if(sig < 1) sig = 1;
+        if(sig > 17) sig = 17;
+        char e[48]; snprintf(e, sizeof e, "%.*e", sig - 1, a);      /* rounded to sig digits */
+        int X2 = atoi(strchr(e, 'e') + 1);
+        if(X2 != X && pass == 0){ X = X2; continue; }               /* 9.9999999 became 10 */
+        if(!fixed){ snprintf(out, n, "%s%s", sg, e); return; }
+        int dec = sig - 1 - X; if(dec < 0) dec = 0;
+        char f[64]; snprintf(f, sizeof f, "%.*f", dec, a);
+        if(strchr(f, '.')){
+            char *t = f + strlen(f) - 1;
+            while(*t == '0') *t-- = 0;
+            if(*t == '.') *t = 0;
+        }
+        const char *body = (f[0] == '0' && f[1] == '.') ? f + 1 : f;
+        snprintf(out, n, "%s%s", sg, body);
+        return;
+    }
+}
+
+/* A number as it goes into a macro: Stata's %18.0g (`local x = 1/3' is
  * .3333333333333333).  It was 10 digits until v1.6.80. */
 static void macro_num_text(double x, char *out, size_t n){
     if(sv_is_miss(x)){ int c = sv_miss_code(x);
         if(c <= 0) snprintf(out, n, "."); else snprintf(out, n, ".%c", 'a' + c - 1); return; }
-    if(fabs(x) < 1e15 && x == (double)(long long)x){ snprintf(out, n, "%lld", (long long)x); return; }
-    char b[48]; snprintf(b, sizeof b, "%.16g", x);
-    char *z = b; if(*z == '-') z++;
-    if(z[0] == '0' && z[1] == '.') memmove(z, z + 1, strlen(z));
-    snprintf(out, n, "%s", b);
+    stata_g0(x, 18, out, n);
 }
 
 /* evaluate a constant/scalar expression (may reference r() via pre-expand). */
@@ -177,8 +221,7 @@ static void value_text(const EVal *v, char *out, size_t n){
     if(v->is_str) snprintf(out, n, "%s", v->str ? v->str : "");
     else if(sv_is_miss(v->num)){ int c = sv_miss_code(v->num);
         if(c <= 0) snprintf(out, n, "."); else snprintf(out, n, ".%c", 'a' + c - 1); }
-    else if(v->num == (long long)v->num && fabs(v->num) < 1e15) snprintf(out, n, "%lld", (long long)v->num);
-    else snprintf(out, n, "%.10g", v->num);
+    else stata_g0(v->num, 10, out, n);     /* %10.0g, as display in Stata */
 }
 
 /* ---- display ---------------------------------------------------------------
@@ -262,12 +305,14 @@ static int display_format(const char *fmt, const EVal *v, char *out, size_t n,
         return 120;
     }
     /* %w.0g: as many significant digits as the width has room for */
+    int g0 = (lt == 'g' && prec <= 0);
     if(lt == 'g' && prec <= 0) prec = width > 2 ? (width - 2 > 17 ? 17 : width - 2) : 7;
     if(prec < 0) prec = lt == 'g' ? 7 : 6;
     char pf[24], body[320];
     snprintf(pf, sizeof pf, "%%%s.%d%c", strchr(flags,'+') ? "+" : "", prec, lt);
     snprintf(body, sizeof body, pf, v->num);
-    if(lt == 'g'){
+    if(g0 && width > 0 && !strchr(flags,'+')) stata_g0(v->num, width, body, sizeof body);
+    else if(lt == 'g'){
         /* under %g Stata writes .5 and -.5, not 0.5 and -0.5 */
         char *z = body; if(*z == '-' || *z == '+') z++;
         if(z[0] == '0' && z[1] == '.') memmove(z, z + 1, strlen(z));
