@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1290 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1325 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -65,6 +65,11 @@ From an empty working folder (the commands write a few files there):
 | l1-l3 | a missing value as a condition; strings where numbers are needed; long macros and literals |
 | m1-m10 | `ipolate`; `duplicates tag`, long strings in `isid` and `duplicates`; `label define` options; extended macro functions and stored results inside a line; `xtset` through `sort`, `drop`, `rename`; `xtreg` without `fe`/`re`; `e(sample)` after `sort` and `drop`; `xtsum`; `pwcorr`; the `xtset` of a file Stata saved |
 
+| n1-n3 | a comment line with the continuation mark on it; `xtreg` with a regressor that does not vary within panels (fe and re); numbers below one under `%g` |
+
+`pins.py` warns when either log lacks the last pin, `z.done`: that run
+stopped part way, and every pin after the stop is missing from it.
+
 Block m10 needs both programs: Stata saves `m10_from_stata.dta` in the
 working folder and tea, run afterwards, reads it.  tea prints that pin
 only when the file is there, so the first run in an empty folder lists it
@@ -87,12 +92,10 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1189 of the
-1290 or so that `compare.do` prints, from ten runs in StataNow 19.5 on
-2026-12-09 and 2026-12-10.  Block m (v1.6.79, 92 pins in tea) has not been run
-in Stata yet.  `make compare-test` runs `compare.do` in tea
-and checks each of them; it is part of `make gate` and of CI, so tea cannot drift from a
-confirmed result unnoticed.
+`stata19.pins` holds the results confirmed in Stata so far: 1284 of the
+1325 or so that `compare.do` prints, from eleven runs in StataNow 19.5
+on 2026-12-09 and 2026-12-10.  Blocks m9, m10 and n have not been run in
+Stata yet (run 11 stopped in m9: see the head of `stata19.pins`).
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

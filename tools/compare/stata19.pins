@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Ten runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Eleven runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -24,6 +24,16 @@
 #     (how import types its columns) and l (missing as a condition, type
 #     mismatches, long text) were new: l 51 of 51, k 42 of 43, the one
 #     miss being a lone period, which Stata reads as a missing number.
+#   Run 11, against tea 1.6.79: stopped in block m9.  A comment line of
+#     compare.do had the continuation mark in it, and Stata, which lets
+#     such a comment run on, took the `foreach' line after it and then
+#     stopped at the closing brace.  Of the 1283 results it reached,
+#     1265 agreed.  Block m (the fertility replication): m1 to m7 77 of
+#     77; m8 all but the between standard deviation of xtsum on a panel
+#     with holes (Stata: the standard deviation of the panel means),
+#     which tea 1.6.80 reproduces.  Block k4: Stata prints a string
+#     under a numeric format and a number under a string format; tea
+#     1.6.80 does the same.  m9, m10 and block n are not confirmed.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1234,3 +1244,98 @@ PIN l3.words 900
 PIN l3.len 4391
 PIN l3.pos 4388
 PIN l3.global 4391
+PIN k4.numfmt.string.rc 0
+PIN k4.strfmt.number.rc 0
+PIN k4.numfmt.string [abc]
+PIN k4.strfmt.number [5]
+PIN m1.yi.1 .
+PIN m1.ye.1 -1.66666666666667
+PIN m1.yall.1 .
+PIN m1.yi.2 10
+PIN m1.ye.2 10
+PIN m1.yall.2 10
+PIN m1.yi.3 21.6666666666667
+PIN m1.ye.3 21.6666666666667
+PIN m1.yall.3 7
+PIN m1.yi.4 33.3333333333333
+PIN m1.ye.4 33.3333333333333
+PIN m1.yall.4 26
+PIN m1.yi.5 45
+PIN m1.ye.5 45
+PIN m1.yall.5 45
+PIN m1.yi.6 45
+PIN m1.ye.6 45
+PIN m1.yall.6 45
+PIN m1.yi.7 .
+PIN m1.ye.7 56.6666666666667
+PIN m1.yall.7 9.5
+PIN m1.yi.8 .
+PIN m1.ye.8 5.33333333333333
+PIN m1.yall.8 .
+PIN m1.yi.9 .
+PIN m1.ye.9 6.16666666666667
+PIN m1.yall.9 10
+PIN m1.yi.10 7
+PIN m1.ye.10 7
+PIN m1.yall.10 7
+PIN m1.yi.11 7.83333333333333
+PIN m1.ye.11 7.83333333333333
+PIN m1.yall.11 26
+PIN m1.yi.12 8.66666666666667
+PIN m1.ye.12 8.66666666666667
+PIN m1.yall.12 45
+PIN m1.yi.13 8.66666666666667
+PIN m1.ye.13 8.66666666666667
+PIN m1.yall.13 45
+PIN m1.yi.14 9.5
+PIN m1.ye.14 9.5
+PIN m1.yall.14 9.5
+PIN m1.exists.rc 110
+PIN m2.tag 110222
+PIN m2.isid.long.rc 0
+PIN m2.dupdrop.noforce.rc 198
+PIN m2.dupdrop.long.N 6
+PIN m3.exists.rc 110
+PIN m3.modify YES maybe 7
+PIN m3.replace five 1
+PIN m4.varlabel Gross investment
+PIN m4.variable.label Gross investment
+PIN m4.value.label bg
+PIN m4.label.var large
+PIN m4.sortedby big firm year
+PIN m4.word.count 4
+PIN m4.word.of c d
+PIN m4.length 11
+PIN m4.display [  3.14]
+PIN m4.global b
+PIN m5.rN 200
+PIN m5.unset []
+PIN m5.ecmd regress invest 200 198
+PIN m6.r.panelvar firm year
+PIN m6.ref .1101238041
+PIN m6.sorted.rc 0
+PIN m6.sorted.b .1101238041
+PIN m6.sorted.Ng 10
+PIN m6.dropvar.rc 0
+PIN m6.rename.rc 0
+PIN m6.rename.b .1101238041
+PIN m6.default.rc 0
+PIN m6.default.b .1097811522
+PIN m6.default.cons -57.83441491
+PIN m7.sort 0
+PIN m7.drop 126
+PIN m7.drop.out 0
+PIN m8.xtsum.N 171 10
+PIN m8.xtsum.Tbar 17.1
+PIN m8.xtsum.mean 157.074210526316
+PIN m8.xtsum.sd 231.867352763302
+PIN m8.xtsum.sd_b 199.610959946193
+PIN m8.xtsum.sd_w 113.653255406737
+PIN m8.xtsum.min_b 3.0845
+PIN m8.xtsum.max_b 608.02
+PIN m8.xtsum.min_w -193.245789473684
+PIN m8.xtsum.max_w 1035.75421052632
+PIN m8.pwcorr.two.rho .931021530849239
+PIN m8.pwcorr.two.N 117
+PIN m8.pwcorr.three.rho .931021530849239
+PIN m8.pwcorr.three.N 117

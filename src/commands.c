@@ -2013,7 +2013,9 @@ static const TabstatStat g_tabstat_stats[] = {
 /* Compute a single statistic over an already-collected, sorted value buffer.
  * Returns SV_MISS if the stat is undefined for the data. */
 static double tabstat_compute(const char *stat, const double *xs, size_t nx, double mean, double sd){
-    if(nx == 0) return SV_MISS;
+    /* no observations: the count and the sum are 0, the rest missing
+     * (the count was shown as missing until v1.6.79) */
+    if(nx == 0) return (!strcmp(stat,"count") || !strcmp(stat,"n") || !strcmp(stat,"sum")) ? 0.0 : SV_MISS;
     if(!strcmp(stat,"mean"))   return mean;
     if(!strcmp(stat,"sd"))     return sd;
     if(!strcmp(stat,"var"))    return sv_is_miss(sd) ? SV_MISS : sd*sd;
@@ -2533,10 +2535,13 @@ static int do_tsset(Cmd *c,int xt){
  * deviations from the panel mean, with the overall mean added back
  * (within).  The standard deviations are
  *     overall  sqrt( sum (x - xbar)^2      / (N - 1) )
- *     between  sqrt( sum (xbar_i - xbar)^2 / (n - 1) )   one term a panel
+ *     between  the standard deviation of the n panel means: deviations
+ *              from the mean of the panel means, over n - 1
  *     within   sqrt( sum (x - xbar_i)^2    / (N - 1) )
- * with xbar the mean of all N observations.  r() holds the last
- * variable's numbers. */
+ * with xbar the mean of all N observations.  On a panel with holes the
+ * mean of the panel means is not xbar; Stata's between figure is the
+ * one above (run 11 of the comparison; v1.6.79 took deviations from
+ * xbar).  r() holds the last variable's numbers. */
 static void xtsum_num(char *b, size_t n, double x){
     if(sv_is_miss(x) || isnan(x)){ snprintf(b, n, "."); return; }
     snprintf(b, n, "%.7g", x);
@@ -2581,7 +2586,7 @@ static int do_xtsum(Cmd *c){
         for(size_t i = 0; i < n; i++) if(use[i] && !sv_is_miss(X[i])){
             N++; sum += X[i]; if(X[i] < mn) mn = X[i]; if(X[i] > mx) mx = X[i]; }
         double mean = N > 0 ? sum / N : SV_MISS;
-        double sso = 0, ssb = 0, ssw = 0, np = 0;
+        double sso = 0, ssb = 0, ssw = 0, np = 0, gmsum = 0;
         double bmn = INFINITY, bmx = -INFINITY, wmn = INFINITY, wmx = -INFINITY;
         for(size_t i = 0; i < n && N > 0; ){
             size_t k = i;       /* rows i..k-1: one panel (the rows are in panel order) */
@@ -2591,7 +2596,7 @@ static int do_xtsum(Cmd *c){
             for(size_t r = i; r < k; r++) if(use[r] && !sv_is_miss(X[r])){ gs += X[r]; gn++; }
             if(gn > 0){
                 double gm = gs / gn; np++;
-                ssb += (gm - mean) * (gm - mean);
+                gmsum += gm;
                 if(gm < bmn) bmn = gm; if(gm > bmx) bmx = gm;
                 for(size_t r = i; r < k; r++) if(use[r] && !sv_is_miss(X[r])){
                     double d = X[r] - gm, w = d + mean;
@@ -2600,6 +2605,18 @@ static int do_xtsum(Cmd *c){
                 }
             }
             i = k;
+        }
+        if(np > 1){             /* second pass: the panel means about their own mean */
+            double gmbar = gmsum / np;
+            for(size_t i = 0; i < n; ){
+                size_t k = i;
+                while(k < n && (pv->type == VT_NUM ? pv->num[k] == pv->num[i]
+                                                   : !strcmp(pv->str[k], pv->str[i]))) k++;
+                double gs = 0, gn = 0;
+                for(size_t r = i; r < k; r++) if(use[r] && !sv_is_miss(X[r])){ gs += X[r]; gn++; }
+                if(gn > 0){ double gm = gs / gn; ssb += (gm - gmbar) * (gm - gmbar); }
+                i = k;
+            }
         }
         double sd  = N > 1 ? sqrt(sso / (N - 1)) : SV_MISS;
         double sdb = np > 1 ? sqrt(ssb / (np - 1)) : SV_MISS;

@@ -1770,3 +1770,120 @@ the leading blanks of `` `: display %6.2f x' ``; whether `collapse` and
    characteristics if tea wrote that part of the file itself, after
    ReadStat.  I have no Stata file to check the bytes against; with one
    it is a day's work.
+
+## Eleventh comparison, and the paper's own output (v1.6.80)
+
+Two checks: the eleventh run of `tools/compare/compare.do` in Stata,
+against tea 1.6.79, and the paper's scripts rerun on the data Stata
+itself had used (the Haver extract and the merged file Stata saved),
+with tea's output set beside the files Stata wrote.
+
+### Against the paper's files
+
+- **Import.**  tea's merged file from the first import script has the
+  same 8,536 rows as Stata's and the same values in all 55 variables
+  they share.  The World Bank part (an Excel sheet of 403,256 rows,
+  `reshape long`, `reshape wide`, `merge`) gives Stata's values in all
+  223 columns, 705,873 numbers, one year late: the workbook in the
+  archive has no
+  `Included` column, so the script's `foreach v of varlist F-BQ`
+  starts at 1961 and calls it 1960.  That is the script and the
+  workbook, in either program.  (The reshape was run with two of the
+  four string columns dropped first: as written it needs more memory
+  than the test machine has.)
+- **The regression table** (`tfr_models`, 8 models, 460 cells).  tea
+  1.6.79: 445 cells the same.  The 15 others were in the four
+  random-effects models with `ae` and `emde`, which do not vary within
+  a country.  tea 1.6.80: 460 of 460.
+- **Summary statistics** (17 variables by three country groups: mean,
+  standard deviation, N; 153 cells): 153 the same.
+- **The two headline coefficients** of the post-2019 dummy, -0.036 for
+  all countries and -0.052 for advanced economies: the same.
+
+### What was wrong
+
+- **`xtreg`: a regressor the within regression omits took a degree of
+  freedom.**  The residual degrees of freedom were N - n - (regressors
+  listed), not N - n - (regressors estimated).  Under `fe`, adding a
+  variable that is constant within panels changed sigma_e, every
+  standard error and F.  Under `re`, where such variables are what the
+  model is for, sigma_e was too large, theta with it, and every
+  coefficient moved in the third or fourth digit.  Now the omitted
+  regressors are not counted.  The comparison kit had no such model;
+  block n2 has.
+- **`xtreg` with no residual degrees of freedom left** now stops with
+  code 2001 after the omitted regressors are known (it counted the
+  listed ones, and stopped models that had enough).
+
+### Run 11
+
+1265 of the 1283 results Stata reached agreed.  Stata did not reach the
+end: a comment line of `compare.do` had the continuation mark in it,
+Stata took the `foreach` line after it as part of the comment, and
+stopped at the closing brace.  `pins.py` now says so when a log lacks
+the last pin.
+
+Confirmed (blocks m1 to m7, 77 results, and m8 but for one number):
+`ipolate`, with `by:`, with
+`epolate`, and with several rows at one `x` (their mean); `duplicates
+tag`; `duplicates drop varlist` without `force` is an error; long
+strings in `isid` and `duplicates`; `label define` (110 when the set
+exists; `add`, `modify`, `replace`); the extended macro functions
+inside a line, the leading blanks of `: display` among them;
+`` `r(N)' `` and `` `e(cmd)' ``; `xtset` through a sort, a dropped
+variable and a rename; `xtreg` with no estimator named is random
+effects; `e(sample)` after `sort` and `drop`; `xtsum` but for one
+number; `pwcorr` with `if`, and its `r(rho)` with three variables (the
+first two).
+
+Different, and changed in tea:
+
+- **`xtsum`, between standard deviation, panel with holes.**  Stata's
+  is the standard deviation of the panel means (about their own mean).
+  tea took deviations from the overall mean.
+- **`display` with a format of the wrong kind** (block k4).  Stata sets
+  the format aside: `display %9.2f "abc"` prints `abc`, `display %9s 5`
+  prints `5`.  tea stopped with code 120; it now does as Stata does.
+- **A comment line with the continuation mark.**  `* text ///` runs on:
+  the next line is comment too.  tea ended the comment at the end of
+  its line.  It now reads it as Stata does.  (Whether `// text ///`
+  runs on as well is pin n1.slash.cont; tea says no.)
+- **`.5` under `%g`.**  `display %21.15g .93` is `.93` in Stata and was
+  `0.93` in tea.  Seen because one pin printed two values and was
+  compared as text.
+
+Found on the way:
+
+- A continued line that begins with `*` (`gen y = a ///` then `* b`)
+  was dropped as a comment.  It is a product.
+- `tabstat`: the count of a variable with no observations was shown as
+  missing.  It is 0, and so is the sum.
+- `outreg2`: in an interaction whose factor appears at every level
+  (`ae#c.x`), Stata marks the lowest level as the base, `0b.ae#c.x`.
+  The table does too; `keep()` takes either spelling.
+
+Still different: the 11 ARIMA results within their tolerance, and the
+one known difference in which of three collinear regressors is omitted.
+
+### State of the comparison
+
+`stata19.pins`: 1284 of the 1325 results `compare.do` prints.  Not
+there: blocks m9, m10 and n (39), and the known difference (2).
+
+### Not tested yet
+
+The file Stata saved (`WEO_and_WB.dta`) carries no `xtset`: it has no
+characteristics at all.  The reading of Stata's own `xtset` from a
+`.dta` file is therefore still tested only on files built here from the
+published layout.  Block m10 will test it once a run reaches it.
+
+### Decisions that are yours
+
+1. `display` with a format of the wrong kind follows Stata, as I said I
+   would do once k4 had shown what Stata prints.  Say so if you want
+   the error back; it would then be the third entry of "Stricter than
+   Stata, on purpose".
+2. A comment that ends in the continuation mark takes the next line.
+   It is what Stata does and it is a trap (it cost run 11 its last two
+   blocks).  tea could warn when the line taken looks like a command.
+   I left it silent, as in Stata.

@@ -1,0 +1,78 @@
+=== 1. comments ===
+star comment, mark at the end: 0
+star comment, mark in the middle: 0
+double-slash comment: 1
+block x
+block y
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+6
+=== 2. a regressor that does not vary within panels ===
+(200 values changed)
+  0.01185669  52.76796595 188  309.01418
+  0.01185669  52.76796595 188  309.01418
+
+Panel regression, random effects (GLS)          Observations      =        152
+Panel variable: firm                            Number of panels  =         10
+
+R-squared:                                      Obs per panel:
+     Within  = 0.8037                           min               =          1
+     Between = 0.8268                           avg               =       15.2
+     Overall = 0.8574                           max               =         20
+
+                                                Wald chi2(3)      =     610.01
+corr(u_i, X)   = 0 (assumed)                    p-value (chi2)    =     0.0000
+
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      z p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |    .110733    .0127687    8.67 0.000     .0857068     .135759
+     capital |    .341633    .0198628   17.20 0.000      .302703     .380563
+         big |   -10.7138     73.8778   -0.15 0.885     -155.512     134.084
+       _cons |   -62.4773      37.716   -1.66 0.098     -136.399     11.4447
+-------------+----------------------------------------------------------------
+     sigma_u |    96.6023   
+     sigma_e |    55.4414   
+         rho |    .752232   (share of variance from the panel effects u_i)
+       theta | min=0.5022  avg=0.8135  max=0.8727
+------------------------------------------------------------------------------
+  0.11073304 -10.71378367  96.60234827  55.44135976
+=== 3. display formats ===
+[abc]
+[5]
+[5.25]
+[       .5] [      -.5] [     0.50]
+[     .931021530849239]
+=== 4. tabstat with no observations ===
+(152 values changed)
+
+Statistics: n, mean, sum
+  variables:  invest empty
+
+       stats |     invest      empty
+-------------+----------------------
+           N |        152          0
+        mean |   171.6078          .
+         sum |   26084.38          0
+=== 5. outreg2: the base level of an interaction ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(outreg2: column 1 written to /tmp/t97or.txt)
+(outreg2: column 2 written to /tmp/t97or.txt)
+	(1)	(2)
+VARIABLES	invest	invest
+		
+value	0.109***	0.109***
+	(0.012)	(0.012)
+0b.post#c.capital	0.378***	0.378***
+	(0.052)	(0.052)
+1.post#c.capital	0.321***	
+	(0.019)	
+Constant	-65.028***	-65.028***
+	(13.222)	(13.222)
+		
+Observations	200	200
+R-squared	0.769	0.769
+Number of firm	10	10
+Standard errors in parentheses		
+*** p<0.01, ** p<0.05, * p<0.1		

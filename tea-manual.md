@@ -253,6 +253,10 @@ Four comment forms are supported:
     generate x = 1 ///
            + 2     // line continuation: combine the next line with this one
 
+The continuation mark works on a `*` comment line as on any other: a
+comment line with `///` on it takes the next line into the comment, as
+in Stata.  Keep the mark out of comment lines unless that is meant.
+
 ## Macros
 
 Local macros are referenced as “`` `name' ``” (back-tick … tick); global
