@@ -17,40 +17,36 @@ digits in the macro: 1
 === 2. return list, ereturn list ===
 
 scalars:
-                r(Var) =  1727830.6
+                r(Var) =  33.41708542713569
               r(sum_w) =  200
                   r(N) =  200
-               r(mean) =  1081.6811
-                 r(sd) =  1314.4697
-                r(min) =  58.12
-                r(max) =  6241.7
-                r(sum) =  216336.22
+               r(mean) =  10.5
+                 r(sd) =  5.780751285701166
+                r(min) =  1
+                r(max) =  20
+                r(sum) =  2100
 
 scalars:
-                  e(N) =  200
-                e(N_g) =  10
-               e(r2_w) =  .76675758
-               e(r2_b) =  .81943018
-               e(r2_o) =  .80597821
-            e(sigma_u) =  85.732502
-            e(sigma_e) =  52.767966
-                e(rho) =  .72525011
-              e(g_min) =  20
-              e(g_avg) =  20
-              e(g_max) =  20
-               e(df_m) =  11
-               e(rank) =  3
-                  e(F) =  309.01418
-                  e(p) =  3.749e-60
-               e(df_r) =  188
-               e(df_a) =  9
-               e(corr) =  -.15172469
-                e(F_f) =  49.176625
-                e(rss) =  523478.15
+                r(Var) =  .1111111111111112
+              r(sum_w) =  3
+                  r(N) =  3
+               r(mean) =  .6666666666666666
+                 r(sd) =  .3333333333333334
+                r(min) =  .3333333333333333
+                r(max) =  1
+                r(sum) =  2
+[123456789] [1.235e+08]
 
-macros:
-                e(cmd) : "xtreg"
-             e(depvar) : "invest"
+scalars:
+                r(Var) =  .
+              r(sum_w) =  1
+                  r(N) =  1
+               r(mean) =  123456789
+                 r(sd) =  .
+                r(min) =  123456789
+                r(max) =  123456789
+                r(sum) =  123456789
+ereturn list rc 0
 === 3. the rows stay where they were ===
 in order     0.1410629691 10
 (option u_i assumed; 140 observations)

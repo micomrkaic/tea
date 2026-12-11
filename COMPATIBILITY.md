@@ -2132,3 +2132,48 @@ not reached it; with this release a count of nine digits is listed as
 
 `display` with no format stays as Stata has it.  The nine-digit whole
 number follows Stata.
+
+## Fourteenth comparison (v1.6.84)
+
+Run 14, against tea 1.6.83: 1388 results, 1371 agreed.  Nothing new
+differed.
+
+### Confirmed
+
+- The rewritten pin of block o3: no row moves when a panel command is
+  given `in` or `_n` on rows out of panel order.
+- The last four edges of the general format: a whole number of sixteen
+  digits in a macro is written out, 1/300000 under `%18.0g` is
+  `3.33333333333e-06`, `display -123456789` is `-1.235e+08`,
+  `display -12345678` is `-12345678`.
+- The two pins of block k1 rewritten after run 10.
+
+So the rule for `%w.0g` in the v1.6.83 section has no open edge left.
+
+### Changed in tea
+
+- **`return list` and `ereturn list` show sixteen digits** (`%18.0g`,
+  the format of a number written into a macro), by ruling.  They showed
+  ten characters, as `display` does, so that from v1.6.83 a count of
+  nine digits was listed as `1.235e+08`.
+
+### What sixteen digits show
+
+A sum in tea can differ from the exact one in the last digit or two:
+the 200 values of `invest` in the Grunfeld data add up to 29191.65 to
+the cent, and tea lists `r(sum) =  29191.64999999998`.  Block o6 (nine
+pins, compared as text) asks Stata what it prints for that and for the
+mean, the variance, the standard deviation, R-squared and the root
+MSE.  Until it has run, tea's summation is left as it is.
+
+### Still different
+
+The 11 ARIMA results within their tolerance; which of three collinear
+regressors is omitted (2); `display` with a format of the wrong kind,
+on purpose (2).
+
+### State of the comparison
+
+`stata19.pins`: 1381 of the 1394 results `compare.do` prints.  Not
+there: which regressor is omitted (2), the `display` format (2), and
+block o6 (9).

@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirteen runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
+# Fourteen runs in StataNow 19.5 SE on 2026-12-09 and -10, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -57,6 +57,11 @@
 #     m10 is confirmed but not listed below: tea prints that pin only
 #     when the file Stata saved is in the folder, and `make compare-test'
 #     runs without it.
+#   Run 14, against tea 1.6.83: 1388 results, 1371 agreed; nothing
+#     new differed.  Confirmed: the two pins of k1 rewritten after run
+#     10, the rewritten pin of o3, and the last four edges of the
+#     general format.  Left out of this file: f11.dvc (2, a known
+#     difference) and k4 (2, different on purpose).
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1456,3 +1461,10 @@ PIN o5.macro.exp5 [.0000333333333333]
 PIN o5.macro.e17 [3.33333333333e+16]
 PIN o5.macro.int17 [1.23456789012e+16]
 PIN o5.macro.exp100 [-3.3333333333e-101]
+PIN k1.infc.cat 14
+PIN k1.nanc.cat 14
+PIN o3.in.moved 0
+PIN o5.int16 [  1234567890123456]
+PIN o5.exp6.macro [ 3.33333333333e-06]
+PIN o5.negint9 [-1.235e+08]
+PIN o5.int8.neg [-12345678]

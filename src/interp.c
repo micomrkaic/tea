@@ -1380,9 +1380,10 @@ int run_line(Interp *ip,const char *raw){
     if((!strncmp(t,"return list",11) && (t[11]==0||t[11]==' ')) ||
        (!strncmp(t,"ereturn list",12) && (t[12]==0||t[12]==' '))){
         /* return list / ereturn list: the stored results, numbers first.
-         * A number is kept with all its digits and shown as display
-         * shows one.  (Stata's listing shows more digits; not compared
-         * yet, see COMPATIBILITY.md, v1.6.83.) */
+         * A number is kept with all its digits and shown under %18.0g,
+         * sixteen digits, as a number written into a macro is (ruling
+         * of 2026-12-10).  Until v1.6.83 it was shown as display shows
+         * one, ten characters. */
         char pre = t[0];   /* 'r' or 'e' */
         int cnt = 0; for(MacroKV *m = ip->rret; m; m = m->next) cnt++;
         MacroKV **all = malloc((size_t)(cnt ? cnt : 1) * sizeof *all);
@@ -1399,7 +1400,9 @@ int run_line(Interp *ip,const char *raw){
                 if(isnum){
                     EVal ev; ev.is_str = false; ev.num = strtod(v, NULL); ev.str = NULL;
                     if(!strcmp(v, ".")) ev.num = SV_MISS;
-                    char b[64]; value_text(&ev, b, sizeof b);
+                    char b[64];
+                    if(sv_is_miss(ev.num)) value_text(&ev, b, sizeof b);
+                    else stata_g0(ev.num, 18, b, sizeof b);
                     printf("%22s =  %s\n", nm, b);
                 } else {
                     size_t L = strlen(v);
