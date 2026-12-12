@@ -2418,3 +2418,52 @@ without `noconstant` (1); the local linear trend (2).
 ### State of the comparison
 
 `stata19.pins`: 1469 of the 1498 results `compare.do` prints.
+
+## Seventeenth comparison (v1.6.90)
+
+Run 17, against tea 1.6.89: 1499 results, 1479 agreed.
+
+### The ARIMA differences are explained
+
+Block d7 reran the three ARIMA models with Stata's convergence
+tolerances tightened (`tolerance(1e-12) ltolerance(1e-14)
+nrtolerance(1e-13)`).  All 18 results then agree with tea's to the
+tolerance of the comparison: the coefficients, their standard errors,
+sigma and the log likelihood.
+
+So the eleven differences of block d4, which have stood since the
+first run at 1e-5 to 2e-4, are where Stata's default rule stops, on a
+likelihood that is flat at its top.  tea, which takes Newton steps to
+the end, is at the maximum.  The eleven stay in the list of every run,
+because they are what Stata prints by default; the reference file
+carries them with a tolerance.
+
+### `exit` with one loop inside another
+
+Stata ends both loops, and the line after the outer one runs.  tea
+1.6.89 ended the inner loop only and went on with the outer one; it
+now does as Stata does.  The other three cases asked in this run were
+as tea had them: a `while` loop, `exit 9` in a loop (the loop ends
+with return code 9), and a `quietly` block in no loop (the do-file
+ends).  One case is left, pinned for the next run: a loop that runs a
+do-file whose own loop has the exit (tea: the inner do-file's loop
+ends, the loop that ran it goes on).
+
+### What still differs, and why
+
+Twenty in run 17; nineteen expected from now on.
+
+| pins | what | why |
+|---|---|---|
+| 11 | ARIMA, block d4 | Stata's default stopping point (block d7) |
+| 1 | AR coefficient of the `sspace` model | the same, with the same log likelihood |
+| 2 | local linear trend of `ucm` | Stata stops below the likelihood it gives a special case of the model |
+| 2 | which of three collinear regressors is omitted | a different, equally valid choice |
+| 2 | `display` with a format of the wrong kind | tea refuses, on purpose |
+| 1 | `xtabond` without `noconstant` | tea refuses, on purpose |
+
+No difference is left that is unexplained or a fault in tea.
+
+### State of the comparison
+
+`stata19.pins`: 1491 of the 1499 results `compare.do` prints.

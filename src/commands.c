@@ -7144,7 +7144,13 @@ static int do_dofile(Cmd *c){
     extern int g_current_line;
     int saved = g_current_line; g_current_line = 0;
     bool had_preserve = (c->ws->preserve_path != NULL);
+    /* a do-file counts its own loops: an exit in one of its loops ends
+     * that nest, not a loop of the do-file that ran it */
+    extern int g_loop_depth;
+    int saved_depth = g_loop_depth;
+    g_loop_depth = 0;
     int rc = run_stream(c->ip, fp, false);
+    g_loop_depth = saved_depth;
     g_current_line = saved;
     fclose(fp);
     /* `exit' in a do-file ends that do-file, and whoever ran it goes on:

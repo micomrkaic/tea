@@ -1560,12 +1560,19 @@ static int exec_range(Interp *ip,Lines *L,int from,int to);
  * exit in the body, or in an `if' block in the body, the pass is not
  * finished, no further pass is begun, and the do-file goes on).  In an
  * `if' block that is in no loop, exit ends the do-file, there as here.
- * The request is taken up by the innermost loop.  `exit #' with a code
- * other than 0 ends the loop with that return code, which is an error
- * to whatever runs the loop.  `exit, STATA' is not taken up: it leaves
- * tea.  (Until v1.6.88 an exit in a loop ended the do-file.) */
+ * When loops are nested, exit ends them all, the outermost included,
+ * and the line after the outermost runs (run 17; tea 1.6.89 had ended
+ * the innermost only).  So the request is taken up by the outermost
+ * loop: g_loop_depth counts the loops the current do-file is inside,
+ * and a do-file run from within a loop starts its own count.
+ * `exit #' with a code other than 0 ends the loops with that return
+ * code, which is an error to whatever runs them.  `exit, STATA' is not
+ * taken up: it leaves tea.  (Until v1.6.88 an exit in a loop ended the
+ * do-file.) */
+int g_loop_depth = 0;
 static int loop_exit(int brc){
-    if(g_exit_requested && !g_exit_all){
+    if(g_loop_depth > 0) g_loop_depth--;
+    if(g_loop_depth == 0 && g_exit_requested && !g_exit_all){
         int code = g_exit_code;
         g_exit_requested = 0; g_exit_code = 0;
         if(!brc && code) brc = code;
@@ -1735,6 +1742,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         free(xl);
         int open=*i; int close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
         int brc=0;
+        g_loop_depth++;
         for(int it=0;it<ni && brc==0 && !g_exit_requested;it++){
             mac_set(&ip->locals,var,items[it]);
             brc=exec_range(ip,L,open+1,close-1);
@@ -1766,6 +1774,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         free(xr);
         int open=*i,close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
         int brc=0;
+        g_loop_depth++;
         for(double x=a;((step>0)?x<=b+1e-9:x>=b-1e-9) && brc==0 && !g_exit_requested;x+=step){
             char vb[32]; if(x==(long long)x)snprintf(vb,sizeof vb,"%lld",(long long)x);else snprintf(vb,sizeof vb,"%g",x);
             mac_set(&ip->locals,var,vb);
@@ -1786,6 +1795,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         char cond[1024]; snprintf(cond,sizeof cond,"%.*s",(int)(brace-(s+6)),s+6);
         int open=*i,close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
         int brc=0;
+        g_loop_depth++;
         while(brc==0 && !g_exit_requested){
             /* Break (the GUI's button, Ctrl-C): a loop whose body is
              * empty or never errs would otherwise have no way out */
@@ -2135,6 +2145,9 @@ static int line_has_cont(const char *raw){
 }
 
 int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
+    /* a line that begins outside any block is outside any loop of this
+     * do-file: start the count again, in case an abort left it raised */
+    if(!s->in_block && !s->pending) g_loop_depth = 0;
     /* ---- block comments (slash-star ... star-slash; nesting) --------------
      * Text inside is removed; a comment spanning lines JOINS the code
      * before the opener with the code after the closer (Stata's old-style

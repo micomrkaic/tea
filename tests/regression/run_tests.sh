@@ -57,7 +57,7 @@ tier_skip() {
     missing=0
     while read -r cmd; do
         case "$cmd" in
-            assert|shell|display|di|local|global|foreach|forvalues|while|if|else|set|end|program) continue ;;
+            assert|shell|display|di|local|global|scalar|foreach|forvalues|while|if|else|set|end|program) continue ;;
             \}*|\{*|\!*|\#*) continue ;;
         esac
         if ! printf '%s\n' "$TIER_AVAIL" | grep -qx "$cmd"; then

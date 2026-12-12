@@ -2488,10 +2488,11 @@ scalar p1lb = 0
 scalar p1lc = 0
 do p1_loop.do
 display "PIN p1.ifblock " p1la " " p1lb " " p1lc
-* Not asked yet: which loop takes the exit when one is inside another
-* (tea: the innermost), a while loop, exit with a code in a loop (tea:
-* the loop ends with that return code), and a quietly block in no loop
-* (tea: the do-file ends).
+* Run 17: with one loop inside another, exit ends both and the line
+* after the outer one runs (tea 1.6.89 ended the inner one only); a
+* while loop, exit with a code in a loop (the loop ends with that return
+* code) and a quietly block in no loop (the do-file ends) were as tea
+* had them.
 *   outer passes, inner passes, the line after
 file open `p1h' using p1_loop.do, write replace text
 file write `p1h' "forvalues i = 1/3 {" _n "scalar p1la = p1la + 1" _n "forvalues j = 1/3 {" _n
@@ -2524,6 +2525,20 @@ scalar p1lb = 0
 scalar p1lc = 0
 do p1_loop.do
 display "PIN p1.quietly " p1la " " p1lb " " p1lc
+* Not asked yet: a loop that runs a do-file whose own loop has the
+* exit.  tea: the exit ends the inner do-file's loop; the loop that ran
+* the do-file goes on (3 3 3).
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "forvalues j = 1/3 {" _n "scalar p1lb = p1lb + 1" _n "exit" _n "}" _n "scalar p1lc = p1lc + 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lb = 0
+scalar p1lc = 0
+forvalues p1i = 1/3 {
+    scalar p1la = p1la + 1
+    do p1_loop.do
+}
+display "PIN p1.loop.dofile " p1la " " p1lb " " p1lc
 * with a return code
 file open `p1h' using p1_code.do, write replace text
 file write `p1h' "scalar p1c = 1" _n "exit 7" _n "scalar p1c = 2" _n
