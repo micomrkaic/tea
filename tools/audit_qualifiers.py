@@ -42,7 +42,7 @@ REPORT = [
     (PANEL, "xtreg invest value capital, re"),
     (PANEL, "xtreg invest value capital, be"),
     (PANEL, "xtivreg invest (value = capital), fe"),
-    (PANEL, "xtabond invest value"),
+    (PANEL, "xtabond invest value, noconstant"),
     (PANEL, "correlate invest value capital"),
     (PANEL, "pwcorr invest value capital"),
     (PANEL, "summarize invest value"),

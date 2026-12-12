@@ -366,6 +366,10 @@ int do_ucm(Cmd *c){
         else if(kind[rw]==1){ val = 1.0/(1.0+exp(-th[i0])); dder = val*(1.0-val); }
         else { val = M_PI/(1.0+exp(-th[i0])); dder = val*(1.0-val/M_PI); }
         double se = fabs(dder)*sqrt(H[(size_t)i0*u.ntheta+i0]);
+        /* a variance on the boundary can leave a negative diagonal
+         * there: no standard error, shown as the other boundary rows
+         * are (it printed -nan until v1.6.87) */
+        if(!isfinite(se)) se = 0;
         double z = se>0 ? val/se : 0;
         if(!c->quiet)
             printf("%12.12s | %10.6g  %10.6g %7.2f %6.3f    %10.6g  %10.6g\n",

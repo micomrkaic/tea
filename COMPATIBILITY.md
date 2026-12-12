@@ -136,6 +136,11 @@ is the whole list; a difference from Stata that is not here is a bug.
   the mistake.  (Error: v1.6.77 to v1.6.79 and from v1.6.81; v1.6.80
   did as Stata does.)
 - **`merge m:m` is refused.**
+- **`xtabond` without `noconstant` is refused** (code 198).  tea's
+  model has no constant; Stata's default reports one, with the other
+  coefficients unchanged (run 15 of the comparison).  Rather than print
+  a table that lacks a row Stata's has, tea asks for the option that
+  makes the two tables the same.  (v1.6.88.)
 
 ## Reporting compatibility breaks
 
@@ -2287,3 +2292,78 @@ three series with one factor for `dfactor`.
 `stata19.pins`: 1381 of the 1467 results `compare.do` prints.  Not
 there: the four standing differences, and blocks o6 (9), p1 (8) and q
 (65), which wait for the next run.
+
+## Fifteenth comparison (v1.6.88)
+
+Run 15, against tea 1.6.87: 1467 results, 1435 agreed.  It was the
+first run of blocks o6, p1 and q: 82 pins Stata had not seen.
+
+### Agreed at once
+
+`tsfilter hp` and `bk`; the log likelihoods of `ucm` (local level,
+random walk, random walk with drift and a seasonal), `sspace` and
+`dfactor`; the coefficients of `xtabond` (one-step and two-step) and of
+`xtivreg, fe`, and the latter's standard errors; `encode`, `decode`,
+`destring`, `tostring`, `gsort`; `exit` in a do-file, with a code, and
+nested; a brace inside a string; `_b[]` of a name that is not there
+(111 in Stata too).
+
+### Wrong in tea, corrected
+
+- **`xtabond`, one-step standard errors: too large by the square root
+  of 2.**  The variance carried the 2 of var(du) = 2 s2 twice: once in
+  the weight matrix, once more by hand.  Every one-step table since
+  v1.6.42 had it.  The referee that release was checked against had
+  been written from the same formula.
+- **`xtabond`, two-step standard errors: about half a percent off.**
+  tea used a sandwich at the two-step residuals where the conventional
+  estimator is the inverse of X'Z S1^-1 Z'X.
+- **`xtivreg, fe` reported no constant.**  It does now, as Stata does:
+  -206.3422038 on the comparison's model in both.
+- **`summarize`: the sum, the mean and the variance** were off in the
+  sixteenth digit (29191.64999999998 for 29191.65).  Stata's are the
+  exactly rounded figures, and tea's are now: sums are carried in two
+  doubles and the mean is taken out before squaring.  The old formula,
+  (sum of squares - square of the sum / n)/(n - 1), also lost digits
+  to cancellation for a variable with a large mean and a small spread.
+  Checked against exact rational arithmetic on 618 results: 617
+  identical, one a unit in the last place off.
+- **A result that does not exist was stored as the text `nan`**: the
+  standard deviation of one observation, the mean of none.  `display
+  r(sd)` then stopped with "variable nan not found".  It is `.` now.
+- `ucm` printed `-nan` as the standard error of a variance on the
+  boundary.
+
+### Rulings of 2026-12-12
+
+1. No silent failures, as a general rule.  (`_b[]` of an unknown name,
+   v1.6.87, stands.)
+2. **`xtabond` is refused without `noconstant`.**  Run 15 showed what
+   Stata's default does: it reports a constant, and the other
+   coefficients are those of `noconstant` to every digit compared.  The
+   refusal is the fourth entry of "Stricter than Stata, on purpose".
+3. **`while` is implemented.**
+
+### Different, and not changed
+
+- **The local linear trend of `ucm`:** log likelihood 112.141247 in
+  tea, 111.220233 in Stata, on the log of the airline series.  The
+  model contains the random walk with drift, whose log likelihood in
+  tea is 112.141247, so the maximum cannot be lower than that.  Four
+  new pins show the variances each program stopped at and the drift
+  model on its own.  Until then this is taken to be Stata stopping
+  short, as with ARIMA, and not a fault in tea.
+- **`exit` inside a loop.**  With the exit in an `if` block in a
+  `forvalues` loop, Stata went on to the line after the loop; tea ends
+  the do-file.  What Stata's exit ends there (the pass, the loop, or
+  the block) one pin could not say; three new ones can.  tea is left
+  as it is until they have run.
+- The AR coefficient of the `sspace` model, 5e-6 apart with the same
+  log likelihood: the optimizer's stopping point, as with ARIMA.  It
+  carries a tolerance in the reference file.
+- R-squared and the root MSE in the sixteenth digit: the linear
+  algebra library's digit.  The two pins are gone.
+
+### State of the comparison
+
+`stata19.pins`: 1455 of the 1476 results `compare.do` prints.

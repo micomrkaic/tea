@@ -94,6 +94,14 @@ static void res_drop_family(MacroKV **tbl,int fam){
 }
 
 void mac_set(MacroKV **tbl,const char *name,const char *val){
+    /* A stored result that is not a number is missing: `.', which is
+     * what an expression can read.  A hundred places write a result
+     * with printf, and printf writes a missing value as `nan': the sd
+     * of one observation, the mean of none.  `display r(sd)' then
+     * stopped with "variable nan not found" (until v1.6.87). */
+    if(res_family(name) && val &&
+       (!strcmp(val,"nan") || !strcmp(val,"-nan") || !strcmp(val,"inf") || !strcmp(val,"-inf")))
+        val = ".";
     { int fam=res_family(name);
       if(fam==1 && g_r_cleared!=g_tea_result_gen){ g_r_cleared=g_tea_result_gen; res_drop_family(tbl,1); }
       if(fam==2 && g_e_cleared!=g_tea_result_gen){ g_e_cleared=g_tea_result_gen; res_drop_family(tbl,2); } }
@@ -1422,7 +1430,7 @@ int run_line(Interp *ip,const char *raw){
                 const char *nm = all[k]->name, *v = all[k]->val;
                 if(nm[0] != pre || nm[1] != '(') continue;
                 char *endp = NULL; (void)strtod(v, &endp);
-                int isnum = v[0] && endp && *endp == 0;
+                int isnum = (v[0] && endp && *endp == 0) || !strcmp(v, ".");
                 if(isnum != (pass == 0)) continue;
                 if(!shown++) printf("\n%s:\n", pass == 0 ? "scalars" : "macros");
                 if(isnum){
@@ -1577,6 +1585,7 @@ static int match_brace(Lines *L,int open){
 
 /* evaluate an if/else-if condition (macro-expanded, variable-free scratch
  * frame).  Returns 1/0; on parse error prints and sets *err_rc. */
+static const char *g_cond_kw = "if";     /* "while" when a loop asks */
 static int eval_if_cond(Interp *ip, const char *cond, int *err_rc){
     /* BUG FIX: this used to evaluate against an empty scratch frame with
      * ec.N hardwired to 1 — so `if _N > 0 {` was ALWAYS true and
@@ -1590,13 +1599,13 @@ static int eval_if_cond(Interp *ip, const char *cond, int *err_rc){
     if(ip && ip->ws && ip->ws->cur){ f = ip->ws->cur; }
     else { memset(&scratch,0,sizeof scratch); scratch.ts_panel=scratch.ts_time=-1; f = &scratch; }
     const char *pe; Node *a = expr_parse(xc, f, &pe); free(xc);
-    if(!a){ ierr("if: %s\n", pe);
+    if(!a){ ierr("%s: %s\n", g_cond_kw, pe);
         *err_rc = !strncmp(pe, "type mismatch", 13) ? 109 : 111; return 0; }
     EvalCtx ec={0}; ec.f=f; ec.n=1; ec.N=(long)f->nobs;
     EVal v = expr_eval(a,&ec);
     if(v.is_str){
         /* `if "abc" {': a string is not a condition (it counted as false) */
-        ierr("if: type mismatch: the condition is a string\n");
+        ierr("%s: type mismatch: the condition is a string\n", g_cond_kw);
         eval_free(&v); node_free(a); *err_rc = 109; return 0;
     }
     /* true is "not 0"; a missing value is not 0 */
@@ -1742,6 +1751,37 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         for(double x=a;((step>0)?x<=b+1e-9:x>=b-1e-9) && brc==0 && !g_exit_requested;x+=step){
             char vb[32]; if(x==(long long)x)snprintf(vb,sizeof vb,"%lld",(long long)x);else snprintf(vb,sizeof vb,"%g",x);
             mac_set(&ip->locals,var,vb);
+            brc=exec_range(ip,L,open+1,close-1);
+        }
+        *i=close; return brc;
+    }
+    /* while exp { ... }: the condition is expanded and evaluated before
+     * every pass, as an `if' block's is (v1.6.88; help had listed the
+     * statement while tea did not have it). */
+    if(!strncmp(s,"while ",6)){
+        char *brace=strchr(s,'{');
+        if(!brace){
+            fprintf(stderr,"while: the condition is followed by { on the same line:\n"
+                           "           while `i' < 10 {\n");
+            g_tea_last_rc=ip->rc=198; return 198;
+        }
+        char cond[1024]; snprintf(cond,sizeof cond,"%.*s",(int)(brace-(s+6)),s+6);
+        int open=*i,close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
+        int brc=0;
+        while(brc==0 && !g_exit_requested){
+            /* Break (the GUI's button, Ctrl-C): a loop whose body is
+             * empty or never errs would otherwise have no way out */
+            if(g_tea_interrupt){
+                g_tea_interrupt=0;
+                fprintf(stderr,"--Break--\n");
+                g_tea_last_rc=ip->rc=1; brc=1; break;
+            }
+            int erc=0;
+            g_cond_kw="while";
+            int truth=eval_if_cond(ip,cond,&erc);
+            g_cond_kw="if";
+            if(erc){ brc=erc; break; }
+            if(!truth) break;
             brc=exec_range(ip,L,open+1,close-1);
         }
         *i=close; return brc;

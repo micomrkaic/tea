@@ -23,6 +23,7 @@ number of observations set to 1600
 (1600 values changed)
 (1600 values changed)
 (1600 values changed)
+xtabond without noconstant: rc = 198
 xtabond b ok: 1
 xtabond se ok: 1
 xtabond sargan ok: 1

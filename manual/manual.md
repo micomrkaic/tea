@@ -269,7 +269,10 @@ of nine digits or more is shown as `1.235e+08`, so give a format,
 `display %12.0g x`, to see them all).  Stored
 results (`r()`, `e()`, `_b[]`, `_se[]`) keep the full double; `return
 list` and `ereturn list` show them with sixteen digits
-(`r(mean) =  10.5`, `r(sd) =  5.780751285701166`).  `_b[name]` or
+(`r(mean) =  10.5`, `r(sd) =  5.780751285701166`).  The sum, the mean
+and the variance of `summarize` are correct to the last digit of a
+double.  A result that does not exist (the standard deviation of one
+observation) is missing, `.`.  `_b[name]` or
 `_se[name]` for a name the last estimation does not have is an error
 (return code 111; 301 when nothing has been estimated).  They can be written the same way,
 `` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro
@@ -343,6 +346,12 @@ would otherwise run to the end with an empty string in its place.
     * Forvalues
     forvalues i = 1/5 {
         display "iteration `i'"
+    }
+
+    * While: the condition is evaluated before every pass
+    local i = 0
+    while `i' < 5 {
+        local ++i
     }
 
 `exit` (or `quit`) typed at the prompt leaves tea; in the desktop GUI it
@@ -1086,8 +1095,10 @@ Within transform (panel demeaning) of every variable, then 2SLS on
 the demeaned system, with `df = N - K - N_g` for the absorbed means.
 `robust` clusters on the panel variable (Stata's convention for
 `xtivreg, fe`).  Only the fe estimator is implemented; `re` is
-staged.  `e(N)` and `e(N_g)` are stored; no constant is reported, and
-an instrument must be a variable (`L.x` is not taken: generate it).
+staged.  `e(N)` and `e(N_g)` are stored.  The constant is reported as
+Stata reports it for the fe estimator (the mean of the dependent
+variable less the fitted means).  An instrument must be a variable
+(`L.x` is not taken: generate it).
 
 ## `xtabond`: Arellano-Bond dynamic panel GMM
 
@@ -1105,9 +1116,13 @@ observations and the panels used.  The coefficients are under the names
 the table shows: `_b[L.y]` for the lagged dependent variable and each
 regressor under its own name.
 
-The model has no constant, so `noconstant` is accepted and changes
-nothing.  Stata's `xtabond` has a constant unless `noconstant` is
-given: to compare the two programs, give it.
+The model has no constant, and **`noconstant` is required**: without
+it the command is refused.  Stata's `xtabond` reports a constant unless
+`noconstant` is given; its other coefficients are the same either way
+(run 15 of the comparison), so with the option the two programs print
+the same table.  The one-step and the two-step standard errors agree
+with Stata's from v1.6.88 (the one-step ones were too large by the
+square root of 2 before).
 
 Honest caveats, printed where relevant: the Windmeijer correction for
 two-step standard errors is staged (two-step conventional SEs are
@@ -2264,7 +2279,7 @@ A quick reference for Stata users adapting to `tea`.
 
 ## Stata commands that don’t exist in tea
 
-- Data management and programming: `append`, `while`.
+- Data management and programming: `append`.
 
 - GMM beyond `xtabond`: `gmm`, `xtdpd`, `xtdpdsys`.
 
