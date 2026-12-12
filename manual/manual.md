@@ -355,11 +355,14 @@ would otherwise run to the end with an empty string in its place.
     }
 
 `exit` (or `quit`) typed at the prompt leaves tea; in the desktop GUI it
-closes the window.  In a do-file it ends that do-file, wherever it
-stands (in a loop, in an `if` block), and whoever ran the do-file goes
-on: the prompt, or the do-file that called it.  `exit 7` ends it with
-return code 7; `exit, STATA` leaves tea from inside a do-file.  A brace
-inside a quoted string is text and does not open or close a block.
+closes the window.  In a do-file it ends that do-file, and whoever ran
+the do-file goes on: the prompt, or the do-file that called it.  Inside
+a loop (`foreach`, `forvalues`, `while`) it ends the loop only, and the
+line after the loop runs; that is Stata's behavior, and it makes
+`exit` the way out of a `while 1 {`.  `exit 7` ends the do-file (or the
+loop) with return code 7; `exit, STATA` leaves tea from anywhere.  A
+brace inside a quoted string is text and does not open or close a
+block.
 
 ## Capture and quietly
 
@@ -1249,6 +1252,7 @@ uses residuals computed from the *original* $X$ (this is the correct
 
     tsset year
     arima y, arima(p d q) [noconstant]
+    arima y, arima(p d q) tolerance(1e-12) iterate(300)   // read, see below
     arima y x1 x2, arima(1 0 1)                   // ARMAX with two exog
 
 Specifies an ARIMA$(p, d, q)$ model: AR order $p$, difference order $d$,
@@ -1271,6 +1275,16 @@ differ from Stata (see COMPATIBILITY.md):
   points on a flat maximum.
 
 - Standard errors for constants/exog in ARMAX are asymptotic.
+
+**Convergence options.** Stata's `tolerance()`, `ltolerance()`,
+`nrtolerance()` and `iterate()` are read, so a do-file that gives them
+runs.  They change nothing: after its quasi-Newton search tea takes
+Newton steps until the gradient is at rounding level, which is tighter
+than a tolerance one would write.  An `iterate()` below 100 is refused,
+because tea would not stop there.  With its default tolerances Stata
+stops a little before the maximum, so its coefficients differ from
+tea's in the fifth digit while the log likelihood agrees to ten
+(`COMPATIBILITY.md`, block d4 of the comparison).
 
 ## Seasonal models: `sarima()`
 

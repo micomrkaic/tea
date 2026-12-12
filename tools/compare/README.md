@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1475 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1500 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -54,6 +54,7 @@ From an empty working folder (the commands write a few files there):
 | b4 | `xtreg` fe, re, be; `hausman` |
 | c1-c3 | `logit`, `probit`, `poisson`, with robust |
 | d1-d6 | `newey`, `dfuller`, `pperron`, `arima`, time-series operators |
+| d7 | the three `arima` models again with Stata's convergence tolerances tightened, to see whether its coefficients then land on tea's |
 | e8-e9 | stored degrees of freedom of `xtreg`; inference under clustered standard errors |
 | e1-e7 | panels with holes: `xtreg` fe, re, be, robust and cluster; `hausman`; `areg`; lags across gaps; `test` and `lincom` after re |
 | f1-f8 | factor variables: levels and base, `ib#.` `ib(last)` `ibn.`, interactions with and without main effects, the sample's levels, which collinear variable is dropped, `test` and `testparm`, `margins` |
@@ -97,15 +98,16 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1455 of the
-1476 that `compare.do` prints, from fifteen runs in StataNow 19.5
+`stata19.pins` holds the results confirmed in Stata so far: 1469 of the
+1498 that `compare.do` prints, from sixteen runs in StataNow 19.5
 between 2026-12-09 and 2026-12-12.  Not there: three differences that
 stand (which collinear regressor is omitted, 2; `display` with a format
 of the wrong kind, 2, and `xtabond` without `noconstant`, 1, both on
-purpose), one that is open (the local linear trend of `ucm`, 1), and
-15 pins written after run 15.  Block m10 is confirmed but not listed:
-tea prints it only when the file Stata saved is in the folder, so run
-the two programs twice in a new folder to see it.
+purpose), the local linear trend of `ucm`, where Stata stops short of
+the maximum (2), and 22 pins written after run 16.  Block m10 is
+confirmed but not listed: tea prints it only when the file Stata saved
+is in the folder, so run the two programs twice in a new folder to see
+it.
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

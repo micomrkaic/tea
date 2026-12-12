@@ -1555,6 +1555,24 @@ typedef struct { char **v; int n; } Lines;
 
 static int exec_range(Interp *ip,Lines *L,int from,int to);
 
+/* `exit' inside a loop ends the loop, and the line after the loop is
+ * the next to run: what Stata does (run 16 of the comparison: with the
+ * exit in the body, or in an `if' block in the body, the pass is not
+ * finished, no further pass is begun, and the do-file goes on).  In an
+ * `if' block that is in no loop, exit ends the do-file, there as here.
+ * The request is taken up by the innermost loop.  `exit #' with a code
+ * other than 0 ends the loop with that return code, which is an error
+ * to whatever runs the loop.  `exit, STATA' is not taken up: it leaves
+ * tea.  (Until v1.6.88 an exit in a loop ended the do-file.) */
+static int loop_exit(int brc){
+    if(g_exit_requested && !g_exit_all){
+        int code = g_exit_code;
+        g_exit_requested = 0; g_exit_code = 0;
+        if(!brc && code) brc = code;
+    }
+    return brc;
+}
+
 /* Opening braces minus closing ones in a line, those inside "..." not
  * counted: they are text.  (Until v1.6.85 they were counted, so that
  *   display "{"
@@ -1722,7 +1740,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
             brc=exec_range(ip,L,open+1,close-1);
         }
         for(int k=0;k<ni;k++)free(items[k]); free(items);
-        *i=close; return brc;
+        *i=close; return loop_exit(brc);
     }
     /* forvalues i = a/b  or  a(step)b { } */
     if(!strncmp(s,"forvalues ",10)||!strncmp(s,"forv ",5)){
@@ -1753,7 +1771,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
             mac_set(&ip->locals,var,vb);
             brc=exec_range(ip,L,open+1,close-1);
         }
-        *i=close; return brc;
+        *i=close; return loop_exit(brc);
     }
     /* while exp { ... }: the condition is expanded and evaluated before
      * every pass, as an `if' block's is (v1.6.88; help had listed the
@@ -1784,7 +1802,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
             if(!truth) break;
             brc=exec_range(ip,L,open+1,close-1);
         }
-        *i=close; return brc;
+        *i=close; return loop_exit(brc);
     }
     /* if (cond) { } [else if (cond) { }]* [else { }] — also single-line */
     /* quietly { ... } / capture { ... } / noisily { ... } block forms.

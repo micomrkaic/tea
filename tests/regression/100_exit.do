@@ -3,9 +3,13 @@
 * Until v1.6.85 an exit at any depth ended the whole session, an exit
 * inside a block was not seen until the block and the line after it had
 * run, and a loop went on to its end.
+* v1.6.89, after run 16 of the comparison: exit inside a loop ends the
+* loop, and the line after the loop runs, as in Stata.  In an if block
+* that is in no loop it ends the do-file.
 *  (1) exit in a do-file run with `do`: the lines after it do not run,
 *      the caller's next line does
-*  (2) exit inside an if block and inside a loop
+*  (2) exit inside a loop: the pass is not finished, no pass follows,
+*      the do-file goes on; nested loops; with a code
 *  (3) exit # : the do-file ends with that return code
 *  (4) a do-file that runs a do-file that exits goes on
 *  (5) a brace inside a string is text, not the start or end of a block
@@ -27,6 +31,25 @@ file write `h' "if k == 2 {" _n "display 21" _n "exit" _n "display 22" _n "}" _n
 file close `h'
 do /tmp/tea_reg100_loop.do
 display "k = " k
+* the innermost loop takes the exit; the outer one goes on
+file open `h' using /tmp/tea_reg100_nest.do, write replace text
+file write `h' "scalar na = 0" _n "scalar nb = 0" _n "forvalues i = 1/3 {" _n "scalar na = na + 1" _n
+file write `h' "foreach v in a b c {" _n "scalar nb = nb + 1" _n "exit" _n "}" _n "}" _n
+file close `h'
+do /tmp/tea_reg100_nest.do
+display "outer passes " na ", inner passes " nb
+* a while loop
+file open `h' using /tmp/tea_reg100_while.do, write replace text
+file write `h' "scalar w = 0" _n "while 1 {" _n "scalar w = w + 1" _n "if w == 3 exit" _n "}" _n "scalar w = w + 100" _n
+file close `h'
+do /tmp/tea_reg100_while.do
+display "w = " w
+* exit with a code in a loop: the loop ends with that return code
+file open `h' using /tmp/tea_reg100_lcode.do, write replace text
+file write `h' "scalar c = 0" _n "forvalues i = 1/3 {" _n "scalar c = c + 1" _n "exit 9" _n "}" _n "scalar c = 50" _n
+file close `h'
+capture do /tmp/tea_reg100_lcode.do
+display "rc = " _rc ", c = " c
 file open `h' using /tmp/tea_reg100_each.do, write replace text
 file write `h' "foreach v in a b c {" _n "scalar k = k + 10" _n "if k > 20 exit" _n "}" _n "scalar k = -1" _n
 file close `h'
@@ -59,6 +82,9 @@ display "rc = " _rc
 
 capture erase /tmp/tea_reg100_inner.do
 capture erase /tmp/tea_reg100_loop.do
+capture erase /tmp/tea_reg100_nest.do
+capture erase /tmp/tea_reg100_while.do
+capture erase /tmp/tea_reg100_lcode.do
 capture erase /tmp/tea_reg100_each.do
 capture erase /tmp/tea_reg100_quiet.do
 capture erase /tmp/tea_reg100_code.do
@@ -80,14 +106,20 @@ else {
     display "not shown"
 }
 
-display "=== 6. exit in a block of this file ==="
+display "=== 6. exit in a loop of this file, then in an if block ==="
 forvalues i = 1/3 {
     display "pass `i'"
     if `i' == 2 {
-        display "leaving"
+        display "leaving the loop"
         exit
         display "not shown: after exit in the block"
     }
     display "end of pass `i'"
 }
-display "not shown: after the loop"
+display "after the loop: the do-file goes on"
+if 1 {
+    display "in an if block, in no loop"
+    exit
+    display "not shown: after exit"
+}
+display "not shown: after the if block"

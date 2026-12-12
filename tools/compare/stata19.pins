@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Fifteen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Sixteen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -77,6 +77,17 @@
 #     a model it contains), and exit inside a loop, which Stata does
 #     not treat as tea did and which is pinned again in more detail.
 #     q5.ss.b.ar carries a tolerance, as the ARIMA coefficients do.
+#   Run 16, against tea 1.6.88: 1477 results, 1456 agreed; every
+#     correction of 1.6.88 confirmed (xtabond standard errors, the
+#     constant of xtivreg and its standard error, the sums of
+#     summarize, while).  Two things settled by Stata's own figures:
+#     (1) exit inside a loop ends the loop and the do-file goes on; in
+#     an if block that is in no loop it ends the do-file.  tea 1.6.89
+#     does the same.  (2) ucm, local linear trend: Stata's log
+#     likelihood, 111.220233, is below the 112.141247 that Stata itself
+#     gives the random walk with drift, a model the trend contains.  So
+#     it stopped short of the maximum; q4.lltrend.ll and the level
+#     variance it stopped at stay out of this file.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1557,3 +1568,17 @@ PIN p1.code.stopped 1
 PIN p1.nested.went.on 5
 PIN p1.brace.len 1
 PIN p1.brace.pos 2
+PIN o6.one 1 . .
+PIN o6.none 0 . 0
+PIN q2.iv.se.cons      63.9237924798405
+PIN q4.lltrend.var.slope  4.15236139416822e-24
+PIN q4.lltrend.var.obs  2.54974682478599e-12
+PIN q4.rwdrift.rc 0
+PIN q4.rwdrift.ll      112.141246981812
+PIN r1.while.count 5 15
+PIN r1.while.scalar 7
+PIN r1.while.never 0
+PIN r1.while.nested 6
+PIN p1.loop.plain 1 0 1
+PIN p1.loop.inif 2 1 1
+PIN p1.ifblock 1 0 0
