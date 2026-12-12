@@ -205,8 +205,8 @@ make uninstall
 make install PREFIX=/usr/local    # system-wide instead
 ```
 
-`make install` places `tea` (plus `tea-decaf` and `tea-qt` when built)
-in `$PREFIX/bin`, the manual page in `$PREFIX/share/man/man1` (`man
+`make install` builds `tea-qt` too when Qt6 is installed, and places
+`tea` (plus `tea-qt`, and `tea-decaf` when built) in `$PREFIX/bin`, the manual page in `$PREFIX/share/man/man1` (`man
 tea` works immediately when `~/.local/bin` is on your `PATH` — man-db
 derives its search path from `PATH`), and the PDF manual plus the
 compatibility/tier docs in `$PREFIX/share/doc/tea`.

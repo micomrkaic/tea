@@ -261,8 +261,18 @@ qt-check:
 	    echo "  macOS:         brew install qt6"; \
 	    exit 1; }
 
-gui/tea_qt.moc: gui/tea_qt.cpp | qt-check
+# The moc file is generated, belongs to one version of Qt, and is not in
+# git (it was from v1.6.53 to v1.6.84: a clone then failed to build the
+# GUI on any machine whose Qt was not 6.4.2).  It depends on the moc
+# program too, so that it is made again when Qt is upgraded.
+gui/tea_qt.moc: gui/tea_qt.cpp $(wildcard $(MOC)) | qt-check
 	$(MOC) $< -o $@
+
+# generated files that must not be in git (CI runs this)
+check-tracked:
+	@t=$$(git ls-files gui/tea_qt.moc gui/tea_qt.o tea tea-qt tea-decaf tea-debug 2>/dev/null); \
+	if [ -n "$$t" ]; then echo "generated files are tracked in git:"; echo "$$t"; exit 1; \
+	else echo "no generated file is tracked"; fi
 
 gui/tea_qt.o: gui/tea_qt.cpp gui/tea_qt.moc src/tea_embed.h | src/tea_version.h
 	$(QT_CXX) $(QT_CXXFLAGS) -c gui/tea_qt.cpp -o gui/tea_qt.o
@@ -315,6 +325,12 @@ install: tea man/tea.1
 	install -m 0755 tea "$(BINDIR)/tea"
 	@if [ -x tea-decaf ]; then install -m 0755 tea-decaf "$(BINDIR)/tea-decaf"; \
 	    echo "installed tea-decaf (data-management tier)"; fi
+	@# the desktop GUI is built here when Qt6 is installed; a failure
+	@# there does not stop the command-line program from being installed
+	@if pkg-config --exists $(QT_PKGS) 2>/dev/null; then \
+	    $(MAKE) --no-print-directory tea-qt || { rm -f tea-qt; \
+	    echo "note: tea-qt (desktop GUI) did not build; 'make gui' shows why.  Installing the rest."; }; \
+	else echo "note: Qt6 not found, tea-qt (desktop GUI) not built.  To have it: sudo apt install qt6-base-dev qt6-svg-dev"; fi
 	@if [ -x tea-qt ]; then install -m 0755 tea-qt "$(BINDIR)/tea-qt"; \
 	    echo "installed tea-qt (desktop GUI)"; fi
 	install -m 0644 man/tea.1 "$(MAN1DIR)/tea.1"
@@ -399,7 +415,7 @@ showpaths:
 	@echo "CFLAGS           = $(CFLAGS)"
 	@echo "LDFLAGS          = $(LDFLAGS)"
 
-.PHONY: install uninstall qual-test compare-test more-test qt-check embed-test clean test smoke check-deps showpaths debug release manual docs-pdf quickstart sync-web-version dist gui gui-test gui-clean both gate decaf decaf-test wasm-decaf wasm-decaf-test wasm-decaf-clean qt qt-test qt-clean
+.PHONY: check-tracked install uninstall qual-test compare-test more-test qt-check embed-test clean test smoke check-deps showpaths debug release manual docs-pdf quickstart sync-web-version dist gui gui-test gui-clean both gate decaf decaf-test wasm-decaf wasm-decaf-test wasm-decaf-clean qt qt-test qt-clean
 
 # ---- WebAssembly build (browser demo) -------------------------------------
 # Requires emcc and the prebuilt WASM static libs (reference CLAPACK stack,
