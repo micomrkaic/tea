@@ -343,6 +343,13 @@ would otherwise run to the end with an empty string in its place.
         display "iteration `i'"
     }
 
+`exit` (or `quit`) typed at the prompt leaves tea; in the desktop GUI it
+closes the window.  In a do-file it ends that do-file, wherever it
+stands (in a loop, in an `if` block), and whoever ran the do-file goes
+on: the prompt, or the do-file that called it.  `exit 7` ends it with
+return code 7; `exit, STATA` leaves tea from inside a do-file.  A brace
+inside a quoted string is text and does not open or close a block.
+
 ## Capture and quietly
 
 `quietly` suppresses output; `capture` additionally suppresses errors

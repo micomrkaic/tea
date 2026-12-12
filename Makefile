@@ -297,6 +297,7 @@ gui-test: tea-qt
 	@rm -rf /tmp/tea_gui_smoke_cwd && mkdir -p /tmp/tea_gui_smoke_cwd
 	@printf '<svg xmlns="http://www.w3.org/2000/svg"/>' > /tmp/tea_gui_smoke_cwd/tea_graph.svg
 	cd /tmp/tea_gui_smoke_cwd && QT_QPA_PLATFORM=offscreen $(CURDIR)/tea-qt --smoke /tmp/tea_gui_smoke.do
+	cd /tmp/tea_gui_smoke_cwd && QT_QPA_PLATFORM=offscreen $(CURDIR)/tea-qt --quit-test
 qt-test: gui-test
 
 gui-clean:

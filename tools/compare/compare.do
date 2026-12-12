@@ -2140,4 +2140,46 @@ quietly regress invest value capital
 display "PIN o6.r2 [" %18.0g e(r2) "]"
 display "PIN o6.rmse [" %18.0g e(rmse) "]"
 
+* P1. exit in a do-file ends that do-file, and the one that ran it goes
+* on (tea until v1.6.85 ended everything).  The inner do-files are
+* written here; no macro is used inside them.
+tempname p1h
+file open `p1h' using p1_inner.do, write replace text
+file write `p1h' "scalar p1a = 1" _n "exit" _n "scalar p1a = 2" _n
+file close `p1h'
+scalar p1a = 0
+do p1_inner.do
+display "PIN p1.exit.stopped " p1a
+display "PIN p1.exit.returned 1"
+* inside a loop, inside an if block
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "scalar p1b = 0" _n "forvalues i = 1/5 {" _n "scalar p1b = p1b + 1" _n
+file write `p1h' "if p1b == 2 {" _n "exit" _n "}" _n "}" _n "scalar p1b = 99" _n
+file close `p1h'
+do p1_loop.do
+display "PIN p1.loop.stopped " p1b
+* with a return code
+file open `p1h' using p1_code.do, write replace text
+file write `p1h' "scalar p1c = 1" _n "exit 7" _n "scalar p1c = 2" _n
+file close `p1h'
+capture do p1_code.do
+display "PIN p1.code.rc " _rc
+display "PIN p1.code.stopped " p1c
+* a do-file that runs a do-file that exits
+file open `p1h' using p1_outer.do, write replace text
+file write `p1h' "do p1_inner.do" _n "scalar p1d = 5" _n
+file close `p1h'
+scalar p1d = 0
+do p1_outer.do
+display "PIN p1.nested.went.on " p1d
+capture erase p1_inner.do
+capture erase p1_loop.do
+capture erase p1_code.do
+capture erase p1_outer.do
+* a brace inside a string is text (tea until v1.6.85 opened a block)
+local p1e "{"
+display "PIN p1.brace.len " strlen("`p1e'")
+local p1f = strpos("a}b", "}")
+display "PIN p1.brace.pos `p1f'"
+
 display "PIN z.done 1"

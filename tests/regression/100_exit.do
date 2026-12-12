@@ -1,0 +1,93 @@
+* 100_exit
+* exit in a do-file ends that do-file; whoever ran it goes on (v1.6.86).
+* Until v1.6.85 an exit at any depth ended the whole session, an exit
+* inside a block was not seen until the block and the line after it had
+* run, and a loop went on to its end.
+*  (1) exit in a do-file run with `do`: the lines after it do not run,
+*      the caller's next line does
+*  (2) exit inside an if block and inside a loop
+*  (3) exit # : the do-file ends with that return code
+*  (4) a do-file that runs a do-file that exits goes on
+*  (5) a brace inside a string is text, not the start or end of a block
+*      (it was counted: display "{" took the rest of the file into a
+*      block that was never run)
+*  (6) exit in a block of this file: nothing after it runs
+tempname h
+file open `h' using /tmp/tea_reg100_inner.do, write replace text
+file write `h' "display 11" _n "exit" _n "display 12" _n
+file close `h'
+display "=== 1. exit ends the do-file ==="
+do /tmp/tea_reg100_inner.do
+display "the caller goes on"
+
+display "=== 2. in a block, in a loop ==="
+file open `h' using /tmp/tea_reg100_loop.do, write replace text
+file write `h' "scalar k = 0" _n "forvalues i = 1/5 {" _n "scalar k = k + 1" _n "display k" _n
+file write `h' "if k == 2 {" _n "display 21" _n "exit" _n "display 22" _n "}" _n "display 23" _n "}" _n "display 24" _n
+file close `h'
+do /tmp/tea_reg100_loop.do
+display "k = " k
+file open `h' using /tmp/tea_reg100_each.do, write replace text
+file write `h' "foreach v in a b c {" _n "scalar k = k + 10" _n "if k > 20 exit" _n "}" _n "scalar k = -1" _n
+file close `h'
+do /tmp/tea_reg100_each.do
+display "k = " k
+file open `h' using /tmp/tea_reg100_quiet.do, write replace text
+file write `h' "quietly {" _n "scalar k = 7" _n "exit" _n "scalar k = 8" _n "}" _n "scalar k = 9" _n
+file close `h'
+do /tmp/tea_reg100_quiet.do
+display "k = " k
+
+display "=== 3. exit with a code ==="
+file open `h' using /tmp/tea_reg100_code.do, write replace text
+file write `h' "scalar k = 31" _n "exit 7" _n "scalar k = 32" _n
+file close `h'
+capture do /tmp/tea_reg100_code.do
+display "rc = " _rc ", k = " k
+file open `h' using /tmp/tea_reg100_zero.do, write replace text
+file write `h' "exit 0" _n
+file close `h'
+capture do /tmp/tea_reg100_zero.do
+display "rc = " _rc
+
+display "=== 4. nested ==="
+file open `h' using /tmp/tea_reg100_outer.do, write replace text
+file write `h' "do /tmp/tea_reg100_inner.do" _n "display 41" _n "do /tmp/tea_reg100_code.do" _n "display 42" _n
+file close `h'
+capture noisily do /tmp/tea_reg100_outer.do
+display "rc = " _rc
+
+capture erase /tmp/tea_reg100_inner.do
+capture erase /tmp/tea_reg100_loop.do
+capture erase /tmp/tea_reg100_each.do
+capture erase /tmp/tea_reg100_quiet.do
+capture erase /tmp/tea_reg100_code.do
+capture erase /tmp/tea_reg100_zero.do
+capture erase /tmp/tea_reg100_outer.do
+
+display "=== 5. braces in strings ==="
+local b "{"
+display "[`b'] " strlen("`b'") " " strpos("a}b", "}")
+display "{"
+display "the line after it runs"
+forvalues i = 1/2 {
+    display "in a loop: } `i' {"
+}
+if 1 {
+    display "an if block with a { inside"
+}
+else {
+    display "not shown"
+}
+
+display "=== 6. exit in a block of this file ==="
+forvalues i = 1/3 {
+    display "pass `i'"
+    if `i' == 2 {
+        display "leaving"
+        exit
+        display "not shown: after exit in the block"
+    }
+    display "end of pass `i'"
+}
+display "not shown: after the loop"

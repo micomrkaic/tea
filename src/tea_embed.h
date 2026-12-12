@@ -44,6 +44,10 @@ int         tea_embed_complete(const char *line, int point,
 void        tea_embed_interrupt(void);
 /* Stata rc of the last executed command (_rc) */
 int         tea_embed_last_rc(void);
+/* 1 once `exit' or `quit' has been given at the top level (typed, or
+ * `exit, STATA' in a do-file): the frontend should close.  `exit' in a
+ * do-file run with `do' only ends that do-file and is not reported. */
+int         tea_embed_exit_requested(void);
 
 /* ---- frame accessors for GUI models ------------------------------ */
 /* Valid between commands only.  Column index j in [0, nvar). */

@@ -6796,7 +6796,7 @@ static int do_help(Cmd *c){
             }
         }
         printf("\n%sNative statements:%s assert shell ! #delimit display local global\n",B,E);
-        printf("                   foreach forvalues while if capture quietly\n");
+        printf("                   foreach forvalues if capture quietly\n");
         printf("%sQualifiers usable on most commands:%s\n",B,E);
         printf("  [by[sort] g (s):]  if exp   in range   [weight=exp]   , options\n");
         return 0;
@@ -7064,6 +7064,9 @@ static int do_restore(Cmd *c){
     return preserve_reload(c->ws, c->f, opt_present(c->options,"preserve"));
 }
 
+extern int g_exit_requested;        /* defined in interp.c */
+extern int g_exit_code;
+extern int g_exit_all;
 static int do_dofile(Cmd *c){
     char fn[1024]=""; const char *s=c->varlist; scan_filename(&s, fn, sizeof fn);
     if(!fn[0]){ tea_err("do: filename required\n"); return 198; }
@@ -7075,6 +7078,17 @@ static int do_dofile(Cmd *c){
     int rc = run_stream(c->ip, fp, false);
     g_current_line = saved;
     fclose(fp);
+    /* `exit' in a do-file ends that do-file, and whoever ran it goes on:
+     * the prompt, the GUI, or the do-file that called it.  `exit #' with
+     * a code other than 0 ends it with that return code.  `exit, STATA'
+     * is the one that leaves tea.  (Until v1.6.85 any exit, at any
+     * depth, ended the whole session; in the GUI and the browser, which
+     * do not end, it left every later `do' running nothing.) */
+    if(g_exit_requested && !g_exit_all){
+        g_exit_requested = 0;
+        if(g_exit_code && !rc) rc = g_exit_code;
+        g_exit_code = 0;
+    }
     /* Stata: a preserve issued inside this do-file that is still pending
      * when it concludes — normally or via abort — is restored now. */
     if(!had_preserve && c->ws->preserve_path) tea_preserve_autorestore(c->ws);
@@ -7104,11 +7118,10 @@ static int do_log(Cmd *c){
 /* exit: signal main() to leave the loop.  We do this via a flag on the
  * workspace pointer hack — set ws->cur=NULL?  cleaner: use a static flag
  * checked by run_stream after each command. */
-extern int g_exit_requested;        /* defined in interp.c */
-extern int g_exit_code;
 static int do_exit(Cmd *c){
     if(opt_present(c->options,"clear")) frame_clear(c->f);
     g_exit_requested = 1;
+    g_exit_all = opt_present(c->options,"STATA") || opt_present(c->options,"stata");
     char code[16]=""; sscanf(c->args,"%15s",code);
     g_exit_code = code[0]&&isdigit((unsigned char)code[0])? atoi(code) : 0;
     return 0;
@@ -7499,7 +7512,7 @@ Disp TABLE[]={
     {"version",do_version,0,"version                                      tea version & build info"},
     {"about",do_version,0,NULL},
     {"log",do_log,0,"log using FILE [, replace append] | log close   tee output to a file"},
-    {"exit",do_exit,0,"exit [, clear]                               leave tea (clear drops data first)"},
+    {"exit",do_exit,0,"exit [#] [, clear STATA]                      leave tea; in a do-file, end that do-file (STATA: leave tea)"},
     {"quit",do_exit,0,NULL},
     {NULL,NULL,0,NULL}
 };

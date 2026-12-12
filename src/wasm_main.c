@@ -34,6 +34,8 @@
 #include "dataset.h"
 #include "dta.h"
 
+extern int g_exit_requested, g_exit_code, g_exit_all;   /* interp.c */
+
 static Workspace  *g_web_ws = NULL;
 static Interp     *g_web_ip = NULL;
 static TeaSession *g_web_s  = NULL;
@@ -107,6 +109,12 @@ int tea_web_exec(const char *line){
     if (!g_web_s) return -1;
     bool need_more = false;
     tea_session_feed(g_web_s, line ? line : "", &need_more);
+    /* a page cannot be left from inside: say so and carry on.  (The
+     * request used to stay set, and every later `do' ran nothing.) */
+    if(g_exit_requested){
+        g_exit_requested = 0; g_exit_code = 0; g_exit_all = 0;
+        printf("(exit: tea runs in this page; close the tab to leave it)\n");
+    }
     fflush(stdout); fflush(stderr);
     return need_more ? 1 : 0;
 }
@@ -137,8 +145,11 @@ int tea_web_run_dofile(const char *path, int tea_extensions){
     if(tea_extensions) ip->strict_stata = false;
     FILE *f = fopen(path, "r");
     if(!f){ fprintf(stderr, "cannot open do-file %s\n", path); interp_free(ip); ws_free(ws); return 1; }
+    g_exit_requested = 0; g_exit_code = 0; g_exit_all = 0;
     int rc = run_stream(ip, f, false);
     fclose(f);
+    if(g_exit_requested) rc = g_exit_code;      /* as the native program does */
+    g_exit_requested = 0; g_exit_code = 0; g_exit_all = 0;
     fflush(stdout); fflush(stderr);
     interp_free(ip);
     ws_free(ws);
