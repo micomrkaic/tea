@@ -269,7 +269,9 @@ of nine digits or more is shown as `1.235e+08`, so give a format,
 `display %12.0g x`, to see them all).  Stored
 results (`r()`, `e()`, `_b[]`, `_se[]`) keep the full double; `return
 list` and `ereturn list` show them with sixteen digits
-(`r(mean) =  10.5`, `r(sd) =  5.780751285701166`).  They can be written the same way,
+(`r(mean) =  10.5`, `r(sd) =  5.780751285701166`).  `_b[name]` or
+`_se[name]` for a name the last estimation does not have is an error
+(return code 111; 301 when nothing has been estimated).  They can be written the same way,
 `` `r(mean)' `` and `` `e(cmd)' ``, and so can the extended macro
 functions that read something: `` `: variable label x' ``, `` `: value
 label x' ``, `` `: label lbl 2' ``, `` `: type x' ``, `` `: format x' ``,
@@ -1084,11 +1086,12 @@ Within transform (panel demeaning) of every variable, then 2SLS on
 the demeaned system, with `df = N - K - N_g` for the absorbed means.
 `robust` clusters on the panel variable (Stata's convention for
 `xtivreg, fe`).  Only the fe estimator is implemented; `re` is
-staged.
+staged.  `e(N)` and `e(N_g)` are stored; no constant is reported, and
+an instrument must be a variable (`L.x` is not taken: generate it).
 
 ## `xtabond`: Arellano-Bond dynamic panel GMM
 
-    xtabond y [x...], lags(1) [maxldep(#) twostep robust]
+    xtabond y [x...], lags(1) [noconstant maxldep(#) twostep robust]
 
 Difference GMM for dynamic panels: the model in first differences,
 with GMM-style (non-collapsed) instruments — at time $t$, the levels
@@ -1097,7 +1100,14 @@ strictly exogenous regressors instrumented by their own differences.
 One-step estimation uses the Arellano-Bond $H$ weight (tridiagonal
 $2,-1$); `twostep` re-weights with the one-step residual moments.
 `robust` gives the panel-clustered sandwich.  The Sargan statistic is
-reported and posted as `e(sargan)`.
+reported and posted as `e(sargan)`; `e(N)` and `e(N_g)` are the
+observations and the panels used.  The coefficients are under the names
+the table shows: `_b[L.y]` for the lagged dependent variable and each
+regressor under its own name.
+
+The model has no constant, so `noconstant` is accepted and changes
+nothing.  Stata's `xtabond` has a constant unless `noconstant` is
+given: to compare the two programs, give it.
 
 Honest caveats, printed where relevant: the Windmeijer correction for
 two-step standard errors is staged (two-step conventional SEs are

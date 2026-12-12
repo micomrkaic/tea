@@ -787,14 +787,16 @@ static int g_expand_depth = 0;
  * place.  tea stops instead (Mico's decision, 2026-12-10: an error even
  * though Stata gives none). */
 static char g_expand_err[200];
+static int  g_expand_rc = 0;         /* its return code; 198 when 0 */
 extern int g_tea_last_rc;
 static int expand_error(Interp *ip){
     if(!g_expand_err[0]) return 0;
+    int rc = g_expand_rc ? g_expand_rc : 198;
     if(g_current_line) fprintf(stderr, "line %d: ", g_current_line);
     fprintf(stderr, "%s\n", g_expand_err);
-    g_expand_err[0] = 0;
-    g_tea_last_rc = ip->rc = 198;
-    return 198;
+    g_expand_err[0] = 0; g_expand_rc = 0;
+    g_tea_last_rc = ip->rc = rc;
+    return rc;
 }
 
 /* r(name), e(name) or s(name), nothing else */
@@ -986,7 +988,30 @@ char *macro_expand(Interp *ip,const char *line){
                     }
                 }
                 if(v){ PUT(v); p = rb + 1; }
-                else  { PUT("."); p = rb + 1; }   /* missing if absent */
+                else {
+                    /* a name the last estimation does not have is an
+                     * error (111), as in Stata, and 301 when nothing
+                     * has been estimated.  (Until v1.6.86 it was a
+                     * missing value, without a word: a misspelt
+                     * coefficient made every figure computed from it
+                     * missing.) */
+                    PUT("."); p = rb + 1;
+                    if(!g_expand_err[0]){
+                        int any = 0;
+                        for(MacroKV *m = ip->rret; m; m = m->next)
+                            if(!strncmp(m->name, "_b[", 3)){ any = 1; break; }
+                        if(any){
+                            snprintf(g_expand_err, sizeof g_expand_err,
+                                     "%.*s not found among the coefficients of the last estimation",
+                                     (int)(strlen(key) > 120 ? 120 : strlen(key)), key);
+                            g_expand_rc = 111;
+                        } else {
+                            snprintf(g_expand_err, sizeof g_expand_err,
+                                     "%.60s: no estimation results", key);
+                            g_expand_rc = 301;
+                        }
+                    }
+                }
             } else { char c2[2]={*p,0}; PUT(c2); p++; }
         } else { char c2[2]={*p,0}; PUT(c2); p++; }
     }

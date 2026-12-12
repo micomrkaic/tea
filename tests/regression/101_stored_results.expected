@@ -1,0 +1,47 @@
+=== 1. a coefficient that is not there ===
+before any estimation: rc = 301
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+_b: rc = 111
+_se: rc = 111
+in an expression: rc = 111
+line 22: _b[capitl] not found among the coefficients of the last estimation
+the ones that are there:   0.14139  -6.97628
+=== 2. xtabond ===
+number of observations set to 800
+(800 values changed)
+(800 values changed)
+(800 values changed)
+(800 values changed)
+(800 values changed)
+(800 values changed)
+Arellano-Bond dynamic panel GMM                Observations    =      600
+Panel variable: id                             Number of panels=      100
+Number of instruments = 22                     One-step GMM
+------------------------------------------------------------------------------
+           y |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+         L.y |   0.490007   0.0890816    5.50  0.000       0.31541    0.664604
+           x |    0.96019   0.0760528   12.63  0.000      0.811129     1.10925
+------------------------------------------------------------------------------
+Sargan overidentification test: chi2(20) = 22.4232,  p = 0.3180
+b:   0.49001   0.96019
+se:   0.08908   0.07605
+N = 600, N_g = 100, sargan =    22.423
+the old name D.x: rc = 111
+the old name Ly: rc = 111
+=== 3. xtivreg ===
+(200 values changed)
+b:   0.25737   0.25305
+N = 190, N_g = 10
+=== 4. ucm, sspace ===
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+ucm: N = 100, ll =  -633.4646
+(airline: 144 obs loaded — Box-Jenkins airline passengers, monthly 1949-1960 (tsset, arima))
+(144 values changed)
+(144 values changed)
+(144 values changed)
+sspace: N = 143, ll =   120.6929
+arima, the same model: ll =   120.6929
+=== 5. tsfilter bk, smaorder() ===
+smaorder(12) and k(12) differ in 0 rows
+rows filtered: 120

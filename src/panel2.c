@@ -93,20 +93,17 @@ static void p2_table(const char *dep, char (*names)[33], const double *b,
 
 static void p2_post(Cmd *c, const char *cmd, const char *dep,
                     char (*names)[33], const double *b, const double *V,
-                    int K, long N, int dfr, const char *used, size_t Nfull){
+                    int K, long N, int dfr, const char *used, size_t Nfull,
+                    long Ng){
     Estimates *ee = est_new();
     snprintf(ee->cmd, 16, "%s", cmd);
     snprintf(ee->depvar, 33, "%s", dep);
     ee->K = K;
     ee->xnames = calloc(K, 33);
-    for(int k=0;k<K;k++){
-        /* posted names are dot-free so _b[] can address them
-         * (table labels keep the Stata L./D. dress) */
-        int o = 0;
-        for(const char *p = names[k]; *p && o < 32; p++)
-            if(*p != '.') ee->xnames[k][o++] = *p;
-        ee->xnames[k][o] = 0;
-    }
+    /* the names as the table shows them: _b[L.invest], _b[value].
+     * (Until v1.6.86 the dots were taken out, so the lagged dependent
+     * variable of xtabond was _b[Linvest] and nothing else.) */
+    for(int k=0;k<K;k++) snprintf(ee->xnames[k], 33, "%s", names[k]);
     ee->omitted = calloc(K, sizeof(int));
     ee->b = malloc((size_t)K*sizeof(double));
     memcpy(ee->b, b, (size_t)K*sizeof(double));
@@ -122,6 +119,14 @@ static void p2_post(Cmd *c, const char *cmd, const char *dep,
     est_free(c->ws->last_est);
     c->ws->last_est = ee;
     store_coef_macros(ee, &c->ip->rret);
+    {   /* e(N), and e(N_g) for the panel estimators (v1.6.87) */
+        char bb[32];
+        snprintf(bb, sizeof bb, "%ld", N); mac_set(&c->ip->rret, "e(N)", bb);
+        if(Ng > 0){
+            ee->n_groups = Ng;
+            snprintf(bb, sizeof bb, "%ld", Ng); mac_set(&c->ip->rret, "e(N_g)", bb);
+        }
+    }
 }
 
 /* ================= areg ================= */
@@ -330,7 +335,7 @@ int do_areg(Cmd *c)
                 fV[(size_t)col[a2]*Kfull + col[b3]] = V[(size_t)a2*K + b3];
         }
         p2_post(c, "areg", c->f->vars[yi].name, fn, fb, fV, Kfull, n,
-                n_clust > 1 ? n_clust - 1 : (int)dfr, used, Nfull);
+                n_clust > 1 ? n_clust - 1 : (int)dfr, used, Nfull, 0);
         for(int k = 0; k < Kfull; k++) c->ws->last_est->omitted[k] = om[k];
         free(fn); free(fb); free(fV);
     }
@@ -527,7 +532,7 @@ int do_xtivreg(Cmd *c)
         printf("Endogenous: %s...   Instruments: within-demeaned exogenous regressors plus the excluded ones\n",
                c->f->vars[endo[0]].name);
     }
-    p2_post(c, "xtivreg", c->f->vars[yi].name, names, b, V, K, n, (int)dfr, used, Nfull);
+    p2_post(c, "xtivreg", c->f->vars[yi].name, names, b, V, K, n, (int)dfr, used, Nfull, Ng);
     free(names); free(y); free(X); free(Z); free(pv); free(g); free(bz);
     free(Xhat); free(b); free(A); free(Ainv); free(ipiv); free(u); free(V);
     free(XhX); free(used);
@@ -552,6 +557,9 @@ int do_xtabond(Cmd *c)
     int maxldep = opt_value(c->options, "maxldep", mb, sizeof mb) ? atoi(mb) : 99;
     bool twostep = opt_present(c->options, "twostep");
     bool robust = opt_present(c->options, "robust");
+    /* tea's model has no constant, so noconstant asks for what it does
+     * (Stata's default has one: see COMPATIBILITY.md, v1.6.87) */
+    (void)opt_present(c->options, "noconstant");
     int pi = c->f->ts_panel;
     /* collect panel layout: assume xtset-sorted (panel, time) */
     size_t Nf = c->f->nobs;
@@ -814,8 +822,11 @@ int do_xtabond(Cmd *c)
     int jdf = L - K;
     char (*names)[33] = calloc(K, 33);
     snprintf(names[0], 33, "L.%s", c->f->vars[yi].name);
+    /* the regressors under their own names, as Stata shows them: the
+     * equation is in first differences, the coefficients are those of
+     * the model in levels.  (D.value until v1.6.86.) */
     for(int k = 0; k < Kx; k++)
-        snprintf(names[1+k], 33, "D.%s", c->f->vars[vv[k+1]].name);
+        snprintf(names[1+k], 33, "%s", c->f->vars[vv[k+1]].name);
     if(!c->quiet){
         printf("Arellano-Bond dynamic panel GMM                Observations    = %8ld\n", nrow);
         printf("Panel variable: %s                             Number of panels= %8d\n",
@@ -829,7 +840,7 @@ int do_xtabond(Cmd *c)
                jdf, sargan, jdf > 0 ? 1.0 - gsl_cdf_chisq_P(sargan, jdf) : 1.0);
     }
     p2_post(c, "xtabond", c->f->vars[yi].name, names, b, V, K, nrow,
-            (int)(nrow-K), NULL, Nf);
+            (int)(nrow-K), NULL, Nf, npan_used);
     {
         char bb[32];
         snprintf(bb, sizeof bb, "%.17g", sargan);

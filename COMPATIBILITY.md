@@ -2232,3 +2232,58 @@ anywhere.  No estimate changes.
 Block p1 of `tools/compare/compare.do` (eight pins) puts the do-file
 cases and the brace to Stata.  `make gui-test` now also types `quit`
 and expects the window to close.
+
+## Comparison block q: estimators not compared before (v1.6.87)
+
+Thirty-odd commands of tea had never been run against Stata.  Block q
+of `tools/compare/compare.do` (65 pins) takes the first of them:
+`xtabond`, `xtivreg, fe`, `tsfilter hp` and `bk`, `ucm`, `sspace`,
+`dfactor`, and `encode`, `decode`, `destring`, `tostring`, `gsort`.
+It has not run in Stata yet.  Writing it showed what follows in tea.
+
+### Changed
+
+- **`_b[name]` and `_se[name]` of a name the model does not have are an
+  error** (111; 301 when nothing has been estimated), as in Stata.
+  They were a missing value, without a word, so a misspelt coefficient
+  made everything computed from it missing.
+- **`xtabond`: the coefficients are under the names the table shows.**
+  They were stored as `Ly` and `Dx` (the dots taken out), and no other
+  name worked, `_b[L.y]` included.  The regressors now carry their own
+  names (`value`, not `D.value`), as in Stata: the coefficients are
+  those of the model in levels.  `e(N)` and `e(N_g)` are stored.
+  `noconstant` is accepted.
+- **`xtivreg`: `e(N)` and `e(N_g)` are stored.**
+- **`ucm`, `sspace`, `dfactor`: `e(N)` is stored.**
+- **`tsfilter bk` takes `smaorder()`**, Stata's name for the order of
+  the moving average (`k()` still works).
+
+### Known before Stata has spoken
+
+- **`xtabond` has no constant in tea; Stata's default has one.**  With
+  `noconstant` the two should agree, and the block pins both forms.
+- `xtivreg` reports no constant; Stata's does.  An instrument written
+  as `L.x` is refused: generate the lag first.
+- `vargranger`, `vecrank`, `irf` and `lpirf` store no results, so
+  there is nothing to pin yet.  `tsfilter hamilton` is tea's own.
+- The names of the variance parameters differ (`var_level` in tea), so
+  the pins read them under each name in turn.
+- In tea `sspace` and `arima` give the same log likelihood for the
+  same AR(1), to ten digits: a check of one against the other.
+
+### How the block is written
+
+Every estimation is under `capture`, and its return code is a pin, so
+a command the other program does not take in that form shows as a
+difference in the code and the do-file goes on.  Two of the data sets
+are made in the do-file from residues of squares, which both programs
+compute exactly: a panel of 100 by 8 for `xtabond` (Grunfeld's ten
+firms give 173 instruments, and the sixth digit then depends on the
+linear algebra library: tea's own two builds differed there), and
+three series with one factor for `dfactor`.
+
+### State of the comparison
+
+`stata19.pins`: 1381 of the 1467 results `compare.do` prints.  Not
+there: the four standing differences, and blocks o6 (9), p1 (8) and q
+(65), which wait for the next run.

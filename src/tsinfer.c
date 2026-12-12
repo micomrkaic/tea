@@ -521,7 +521,10 @@ int do_tsfilter(Cmd *c){
         int scale = ts_freq_scale(c->f);
         double pl = opt_value(c->options,"minperiod",b1,sizeof b1)?atof(b1):1.5*scale;
         double pu = opt_value(c->options,"maxperiod",b2,sizeof b2)?atof(b2):8.0*scale;
-        int Kk = opt_value(c->options,"k",b3,sizeof b3)?atoi(b3):3*scale;
+        /* smaorder() is Stata's name for the order of the moving
+         * average; k() is tea's older one */
+        int Kk = opt_value(c->options,"smaorder",b3,sizeof b3)?atoi(b3)
+               : opt_value(c->options,"k",b3,sizeof b3)?atoi(b3):3*scale;
         double wl = 2.0*M_PI/pu, wu = 2.0*M_PI/pl;
         double *w = malloc((size_t)(Kk+1)*sizeof(double));
         w[0] = (wu-wl)/M_PI;

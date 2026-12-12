@@ -137,7 +137,8 @@ unbalanced be: rmse =  88.6999  F =  20.348  df_r = 7
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 var: N = 18  ll =  -333.4819  aic =  39.3869  sbic =  40.4256  neqs = 3
 var: b[invest:L.invest] =  0.88886  se =  0.45890  chi2_1 =  198.374
-lags(1 3): N = 17  mlag = 3  b[invest:L3.invest] =  0.12367  b[invest:L2.invest] = .
+lags(1 3): N = 17  mlag = 3  b[invest:L3.invest] =  0.12367  b[invest:L2.invest]: not there
+asking for it: rc = 111
 dfk: se =  0.50379
 ml:  se =  0.42814
 var: lags() takes lags between 1 and 8, as in lags(1/2) or lags(1 3)
