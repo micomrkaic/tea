@@ -1,0 +1,74 @@
+=== 1. summarize, to the last digit ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+[          29191.65] [         145.95825] [ 47034.89411501257] [ 216.8752962303742]
+[         216336.22] [         1081.6811]
+(200 values changed)
+year: [ 33.41708542713568]
+big:  [ 33.41708542713568] [      1000001944.5]
+number of observations set to 3
+(3 values changed)
+[                 2] [ .6666666666666666] [ .1111111111111111]
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+aweight: [          55203.43]   301.928653    386.40113
+(200 values changed)
+fweight: N = 401    148.187556    224.41875
+one: [             317.6] sd = . Var = .
+none: N = 0 mean = .
+
+    Variable |          N        Mean    Std. dev.         Min         Max
+-------------+--------------------------------------------------------------
+
+invest
+-------------------------------------------------------------
+        Quantiles        Lowest
+ 1%          1.27         0.93
+ 5%         2.215         1.18
+10%          9.73         1.36       N          200
+25%        33.405         1.81       Sum weights 200
+
+50%        57.485                       Mean           145.958
+                          Highest    Std. dev.      216.875
+75%        140.36        755.9
+90%        460.25        891.2       Variance       47034.9
+95%        565.05       1304.4       Skewness       2.89551
+99%        1097.8       1486.7       Kurtosis        13.905
+
+value
+-------------------------------------------------------------
+        Quantiles        Lowest
+ 1%         60.27        58.12
+ 5%        69.295        58.72
+10%         93.02        61.82       N          200
+25%        199.85        62.16       Sum weights 200
+
+50%        517.95                       Mean           1081.68
+                          Highest    Std. dev.      1314.47
+75%        1682.3       4924.9
+90%       2797.75       5387.1       Variance    1.72783e+06
+95%       4465.25       5593.6       Skewness       1.80132
+99%       5490.35       6241.7       Kurtosis       5.72796
+=== 2. xtabond wants noconstant ===
+xtabond: tea estimates this model without a constant, and Stata's default
+         reports one.  Add the option noconstant:
+             xtabond y x, lags(1) noconstant
+         (the other coefficients are the same either way)
+rc = 198
+=== 3. xtivreg, fe: the constant ===
+(200 values changed)
+b:   0.25737   0.25305  -206.3422
+se:   0.06536    63.9238
+=== 4. while ===
+i = 5, s = 15
+k = 7
+a = 1, b = 1
+a = 1, b = 2
+a = 2, b = 1
+a = 2, b = 2
+line 81: while: the condition is followed by { on the same line, and the loop
+       takes no prefix:
+           while `i' < 10 {
+no brace: rc = 198
+line 92: _b[nosuch] not found among the coefficients of the last estimation
+an error in the body ends the loop: rc = 111, n = 3
+line 98: while: variable nosuchvar not found
+an error in the condition: rc = 111

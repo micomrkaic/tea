@@ -50,11 +50,16 @@ quietly replace y = a + x1*0.6 + rnormal(0,1) if t==1
 forvalues tt = 2/8 {
     quietly replace y = 0.5*y[_n-1] + 0.6*x1 + a + rnormal(0,1) if t==`tt'
 }
-quietly xtabond y x1, lags(1)
+* v1.6.88: noconstant is required (tea's model has none), and the
+* one-step standard error is .061213/sqrt(2): the variance carried a
+* factor of 2 too many until then (Stata, run 15 of the comparison)
+capture xtabond y x1, lags(1)
+display "xtabond without noconstant: rc = " _rc
+quietly xtabond y x1, lags(1) noconstant
 display "xtabond b ok: "      (abs(_b[L.y] - .449738) < .0005) * (abs(_b[x1] - .58292) < .0005)
-display "xtabond se ok: "     (abs(_se[L.y] - .061213) < .0005)
+display "xtabond se ok: "     (abs(_se[L.y] - .043284) < .0005)
 display "xtabond sargan ok: " (abs(e(sargan) - 16.8021) < .01)
-quietly xtabond y x1, lags(1) robust
+quietly xtabond y x1, lags(1) robust noconstant
 display "xtabond robust se ok: " (abs(_se[L.y] - .036321) < .0005)
-quietly xtabond y x1, lags(1) twostep
+quietly xtabond y x1, lags(1) twostep noconstant
 display "xtabond twostep b ok: " (abs(_b[L.y] - .446) < .001)

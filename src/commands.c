@@ -946,6 +946,24 @@ static int cmp_double_asc(const void *p, const void *q){
     return (a > b) - (a < b);
 }
 
+/* A sum carried in two doubles, h + l: l collects what each addition
+ * to h rounded away, so the total is good to about twice the digits of
+ * a double before it is rounded once at the end. */
+typedef struct { double h, l; } DD;
+static inline void dd_add(DD *a, double b){
+    double s = a->h + b;
+    double bb = s - a->h;
+    a->l += (a->h - (s - bb)) + (b - bb);
+    a->h = s;
+}
+/* add the product x*y, its rounding error included (fma gives it) */
+static inline void dd_addprod(DD *a, double x, double y){
+    double p = x*y;
+    double e = fma(x, y, -p);
+    dd_add(a, p);
+    a->l += e;
+}
+
 /* ---- summarize --------------------------------------------------------- *
  *
  * Stata: `summarize [varlist] [if] [in] [weight] [, detail]`
@@ -1023,12 +1041,11 @@ static int do_summarize(Cmd *c){
         for(int j=0;j<nv;j++){
             Variable *v=&c->f->vars[vs[j]]; if(v->type!=VT_NUM)continue;
 
-            /* If detail requested, collect the values (filtered) for percentile
-             * + higher-moment computation.  Otherwise stream-aggregate as
-             * before to avoid an O(N) allocation per variable. */
+            /* The values in the sample are kept: the sums go over them
+             * twice (below), and detail needs them for the percentiles. */
             double *xs = NULL, *ws = NULL; size_t nx = 0, xcap = 0;
 
-            double sw=0,swx=0,swxx=0,mn=INFINITY,mx=-INFINITY; long n=0;
+            double sw=0,swx=0,mn=INFINITY,mx=-INFINITY; long n=0;
             for(size_t i=r_a;i<=r_b;i++){
                 if(c->in_lo>0&&(long)i+1<c->in_lo)continue;
                 if(c->in_hi>0&&(long)i+1>c->in_hi)continue;
@@ -1037,19 +1054,72 @@ static int do_summarize(Cmd *c){
                 double w=1.0;
                 if(wn){ ec.i=i;ec.n=(long)i+1;ec.N=(long)c->f->nobs; EVal wv=expr_eval(wn,&ec);
                     w=wv.is_str?SV_MISS:wv.num; eval_free(&wv); if(sv_is_miss(w)||w<=0)continue; }
-                sw+=w; swx+=w*x; swxx+=w*x*x; n++; if(x<mn)mn=x; if(x>mx)mx=x;
-                if(detail){
-                    if(nx==xcap){ xcap = xcap? xcap*2 : 256; xs = realloc(xs, xcap*sizeof(double));
-                                  if(wn) ws = realloc(ws, xcap*sizeof(double)); }
-                    if(wn) ws[nx] = w;
-                    xs[nx++] = x;
-                }
+                n++; if(x<mn)mn=x; if(x>mx)mx=x;
+                if(nx==xcap){ xcap = xcap? xcap*2 : 256; xs = realloc(xs, xcap*sizeof(double));
+                              if(wn) ws = realloc(ws, xcap*sizeof(double)); }
+                if(wn) ws[nx] = w;
+                xs[nx++] = x;
             }
-            double mean = sw>0? swx/sw : SV_MISS, sd=SV_MISS, dispObs;
-            if(c->wtype==1){ dispObs=sw; if(sw>1) sd=sqrt((swxx - swx*swx/sw)/(sw-1)); }
-            else if(c->wtype>=2){ dispObs=n; if(n>1 && sw>0){ double f=n/sw;
-                double nx2=swx*f, nxx=swxx*f; sd=sqrt((nxx - nx2*nx2/n)/(n-1)); } }
-            else { dispObs=n; if(n>1) sd=sqrt((swxx - swx*swx/n)/(n-1)); }
+            /* The sum, the mean and the variance, each correct to the
+             * last digit of a double (v1.6.88).  The values are kept and
+             * gone over twice: sums are carried in two doubles, the mean
+             * is taken out before squaring.  Until v1.6.87 one pass added
+             * x and x*x in plain doubles and took the variance as
+             * (sum x*x - (sum x)^2/n)/(n-1): a sum could be off in its
+             * last digit or two (29191.64999999998 for 29191.65; run 15
+             * of the comparison, block o6), and a variable with a large
+             * mean and a small spread, such as a year, lost digits of
+             * its variance to cancellation. */
+            DD a_w = {0,0}, a_wx = {0,0};
+            for(size_t i=0;i<nx;i++){
+                double wi = ws ? ws[i] : 1.0;
+                dd_add(&a_w, wi);
+                if(ws) dd_addprod(&a_wx, wi, xs[i]); else dd_add(&a_wx, xs[i]);
+            }
+            sw = a_w.h + a_w.l; swx = a_wx.h + a_wx.l;
+            double mean = SV_MISS, mean_lo = 0;
+            DD a_dd = {0,0};                 /* sum of w (x - mean)^2 */
+            if(sw > 0){
+                /* the mean in two doubles, mean + mean_lo */
+                double m1 = swx/sw;
+                double lo = (fma(-m1, sw, a_wx.h) + a_wx.l)/sw;
+                mean = m1 + lo;
+                mean_lo = lo - (mean - m1);
+                DD a_d = {0,0};
+                for(size_t i=0;i<nx;i++){
+                    double wi = ws ? ws[i] : 1.0;
+                    /* x - mean, exactly, as s + e; then the rest of the mean */
+                    double x = xs[i];
+                    double s = x - mean, bb = s - x;
+                    double e = (x - (s - bb)) + (-mean - bb);
+                    double dl = e - mean_lo;
+                    if(ws){
+                        double pw = wi*s, pwe = fma(wi, s, -pw);
+                        dd_addprod(&a_dd, pw, s);
+                        a_dd.l += pwe*s + wi*(2.0*s*dl + dl*dl);
+                        dd_addprod(&a_d, wi, s); a_d.l += wi*dl;
+                    } else {
+                        dd_addprod(&a_dd, s, s);
+                        a_dd.l += 2.0*s*dl + dl*dl;
+                        dd_add(&a_d, s); a_d.l += dl;
+                    }
+                }
+                double sd1 = a_d.h + a_d.l;
+                a_dd.l -= sd1*sd1/sw;
+            }
+            /* the variance: the sum over its divisor, the division done
+             * on both doubles and rounded once */
+            double sd=SV_MISS, var=SV_MISS, dispObs, div = 0, mul = 1;
+            if(c->wtype==1){ dispObs=sw; if(sw>1) div = sw-1; }
+            else if(c->wtype>=2){ dispObs=n; if(n>1 && sw>0){ div = (double)(n-1); mul = n/sw; } }
+            else { dispObs=n; if(n>1) div = (double)(n-1); }
+            if(div > 0){
+                double q1 = a_dd.h/div;
+                var = q1 + (fma(-q1, div, a_dd.h) + a_dd.l)/div;
+                if(var < 0) var = 0;
+                var *= mul;
+                sd = sqrt(var);
+            }
 
             if(detail){
                 /* sort the collected values (weights travel with them) */
@@ -1063,9 +1133,8 @@ static int do_summarize(Cmd *c){
                  * Note m2 divides by the total weight, not by n-1: it is
                  * not the variance printed above.  (Before v1.6.65 the
                  * sample variance was used here, which shrank both.) */
-                double skew = SV_MISS, kurt = SV_MISS, var = SV_MISS;
+                double skew = SV_MISS, kurt = SV_MISS;
                 if(n > 1 && !sv_is_miss(sd)){
-                    var = sd*sd;
                     double m2=0, m3=0, m4=0, wt=0;
                     for(size_t i=0;i<nx;i++){
                         double d = xs[i] - mean, wi = ws ? ws[i] : 1.0;
@@ -1120,7 +1189,7 @@ static int do_summarize(Cmd *c){
              * single variable, so `summarize x y` left the r() of whatever
              * ran before. */
             { char b[32];
-                snprintf(b,sizeof b,"%.17g",sv_is_miss(sd)?SV_MISS:sd*sd); mac_set(&c->ip->rret,"r(Var)",b);
+                snprintf(b,sizeof b,"%.17g",var); mac_set(&c->ip->rret,"r(Var)",b);
                 snprintf(b,sizeof b,"%.17g",sw); mac_set(&c->ip->rret,"r(sum_w)",b);
                 snprintf(b,sizeof b,"%.0f",dispObs); mac_set(&c->ip->rret,"r(N)",b);
                 snprintf(b,sizeof b,"%.17g",mean); mac_set(&c->ip->rret,"r(mean)",b);
@@ -6796,7 +6865,7 @@ static int do_help(Cmd *c){
             }
         }
         printf("\n%sNative statements:%s assert shell ! #delimit display local global\n",B,E);
-        printf("                   foreach forvalues if capture quietly\n");
+        printf("                   foreach forvalues while if capture quietly\n");
         printf("%sQualifiers usable on most commands:%s\n",B,E);
         printf("  [by[sort] g (s):]  if exp   in range   [weight=exp]   , options\n");
         return 0;
@@ -7864,6 +7933,14 @@ int run_command(Cmd *c){
     for(int i=0; EGGS[i].word; i++) if(!strcmp(c->cmd, EGGS[i].word)){
         tea_err("%s\n", EGGS[i].reply);
         return EGGS[i].rc;
+    }
+    /* a while that reached here has no block: its { is not on the line,
+     * or it stands behind a prefix (capture while ...) */
+    if(!strcmp(c->cmd, "while")){
+        tea_err("while: the condition is followed by { on the same line, and the loop\n"
+                "       takes no prefix:\n"
+                "           while `i' < 10 {\n");
+        return 198;
     }
     /* tea_err adds the "line N:" prefix itself when a do-file is running */
     tea_err("unrecognized command: %s\n",c->cmd);

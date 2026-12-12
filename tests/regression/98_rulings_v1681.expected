@@ -17,7 +17,7 @@ digits in the macro: 1
 === 2. return list, ereturn list ===
 
 scalars:
-                r(Var) =  33.41708542713569
+                r(Var) =  33.41708542713568
               r(sum_w) =  200
                   r(N) =  200
                r(mean) =  10.5
@@ -27,7 +27,7 @@ scalars:
                 r(sum) =  2100
 
 scalars:
-                r(Var) =  .1111111111111112
+                r(Var) =  .1111111111111111
               r(sum_w) =  3
                   r(N) =  3
                r(mean) =  .6666666666666666

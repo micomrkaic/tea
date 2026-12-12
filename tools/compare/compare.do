@@ -2122,9 +2122,12 @@ capture egen double o4m = mean(invest)
 display "PIN o4.egen.double.rc " _rc
 
 * O6. stored results at sixteen digits, the way return list shows them
-* from v1.6.84.  In brackets, so the comparison is of the text: a pin
-* that differs here differs in the sixteenth digit, and says whose sum
-* is the more exact (29191.65 is the sum of invest to the cent).
+* from v1.6.84.  In brackets, so the comparison is of the text.  Run 15:
+* Stata's sum, mean and variance are the exactly rounded ones
+* (29191.65 where tea had 29191.64999999998); tea's are too from
+* v1.6.88.  R-squared and the root MSE were pinned here as well and
+* differed in the sixteenth digit; that digit is the linear algebra
+* library's, and the two pins are gone (b1 compares them to 1e-7).
 use grunfeld, clear
 quietly summarize invest
 display "PIN o6.sum [" %18.0g r(sum) "]"
@@ -2136,9 +2139,11 @@ display "PIN o6.macro.mean [`o6m']"
 quietly summarize value
 display "PIN o6.value.sum [" %18.0g r(sum) "]"
 display "PIN o6.value.mean [" %18.0g r(mean) "]"
-quietly regress invest value capital
-display "PIN o6.r2 [" %18.0g e(r2) "]"
-display "PIN o6.rmse [" %18.0g e(rmse) "]"
+* one observation, and none (tea stored `nan' and display stopped on it)
+quietly summarize invest in 1/1
+display "PIN o6.one " r(N) " " r(sd) " " r(Var)
+quietly summarize invest if invest < 0
+display "PIN o6.none " r(N) " " r(mean) " " r(sum)
 
 * Q. Commands compared for the first time (v1.6.87): xtabond, xtivreg,
 * tsfilter, ucm, sspace, dfactor, and encode, decode, destring,
@@ -2207,18 +2212,11 @@ scalar zzpin = .
 capture scalar zzpin = _se[x]
 display "PIN q1.ab2.se.x " %21.15g zzpin
 display "PIN q1.ab2.sargan " %21.15g e(sargan)
-* the default: Stata has a constant here, tea has not
+* The default.  Run 15: Stata reports a constant here and the other
+* coefficients are those of noconstant.  tea, whose model has no
+* constant, refuses the command without the option (198, on purpose).
 capture noisily quietly xtabond y x, lags(1)
 display "PIN q1.abc.rc " _rc
-scalar zzpin = .
-capture scalar zzpin = _b[L.y]
-display "PIN q1.abc.b.Ly " %21.15g zzpin
-scalar zzpin = .
-capture scalar zzpin = _b[x]
-display "PIN q1.abc.b.x " %21.15g zzpin
-scalar zzpin = .
-capture scalar zzpin = _b[_cons]
-display "PIN q1.abc.b.cons " %21.15g zzpin
 
 * Q2. xtivreg, fe, with a lag made by hand as the instrument
 use grunfeld, clear
@@ -2241,6 +2239,9 @@ display "PIN q2.iv.se.capital " %21.15g zzpin
 scalar zzpin = .
 capture scalar zzpin = _b[_cons]
 display "PIN q2.iv.b.cons " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[_cons]
+display "PIN q2.iv.se.cons " %21.15g zzpin
 display "PIN q2.iv.N " e(N) " " e(N_g)
 
 * Q3. tsfilter
@@ -2288,6 +2289,28 @@ display "PIN q4.rwalk.ll " %21.15g e(ll)
 capture noisily quietly ucm lp, model(lltrend)
 display "PIN q4.lltrend.rc " _rc
 display "PIN q4.lltrend.ll " %21.15g e(ll)
+* Run 15: 112.141247 in tea, 111.220233 in Stata.  The model contains
+* the random walk with drift (slope variance 0, no noise), so its
+* likelihood cannot be below that model's: the next four pins show the
+* variances each program stopped at, and the drift model on its own.
+scalar zzpin = .
+capture scalar zzpin = _b[var_level]
+capture scalar zzpin = _b[var(level):_cons]
+capture scalar zzpin = _b[/var(level)]
+display "PIN q4.lltrend.var.level " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[var_slope]
+capture scalar zzpin = _b[var(slope):_cons]
+capture scalar zzpin = _b[/var(slope)]
+display "PIN q4.lltrend.var.slope " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[var_e]
+capture scalar zzpin = _b[var(lp):_cons]
+capture scalar zzpin = _b[/var(lp)]
+display "PIN q4.lltrend.var.obs " %21.15g zzpin
+capture noisily quietly ucm lp, model(rwdrift)
+display "PIN q4.rwdrift.rc " _rc
+display "PIN q4.rwdrift.ll " %21.15g e(ll)
 capture noisily quietly ucm lp, model(rwdrift) seasonal(12)
 display "PIN q4.seas.rc " _rc
 display "PIN q4.seas.ll " %21.15g e(ll)
@@ -2360,6 +2383,36 @@ gsort firm -year
 display "PIN q7.gsort.two " firm[1] " " year[1] " " firm[200] " " year[200]
 sort firm year
 
+* R1. while (tea has it from v1.6.88)
+local r1i = 0
+local r1s = 0
+while `r1i' < 5 {
+    local ++r1i
+    local r1s = `r1s' + `r1i'
+}
+display "PIN r1.while.count `r1i' `r1s'"
+scalar r1k = 10
+while r1k > 7 {
+    scalar r1k = r1k - 1
+}
+display "PIN r1.while.scalar " r1k
+local r1n = 0
+while 0 {
+    local ++r1n
+}
+display "PIN r1.while.never `r1n'"
+local r1a = 0
+local r1c = 0
+while `r1a' < 3 {
+    local ++r1a
+    local r1b = 0
+    while `r1b' < 2 {
+        local ++r1b
+        local ++r1c
+    }
+}
+display "PIN r1.while.nested `r1c'"
+
 * P1. exit in a do-file ends that do-file, and the one that ran it goes
 * on (tea until v1.6.85 ended everything).  The inner do-files are
 * written here; no macro is used inside them.
@@ -2371,13 +2424,38 @@ scalar p1a = 0
 do p1_inner.do
 display "PIN p1.exit.stopped " p1a
 display "PIN p1.exit.returned 1"
-* inside a loop, inside an if block
+* exit inside a loop.  Run 15: with the exit in an if block in a
+* forvalues loop, Stata went on to the line after the loop (tea ended
+* the do-file).  Three do-files to see what exit ends there: the pass,
+* the loop, or the block it stands in.
+*   a: passes begun   b: passes finished   c: the line after the loop
 file open `p1h' using p1_loop.do, write replace text
-file write `p1h' "scalar p1b = 0" _n "forvalues i = 1/5 {" _n "scalar p1b = p1b + 1" _n
-file write `p1h' "if p1b == 2 {" _n "exit" _n "}" _n "}" _n "scalar p1b = 99" _n
+file write `p1h' "forvalues i = 1/5 {" _n "scalar p1la = p1la + 1" _n "exit" _n
+file write `p1h' "scalar p1lb = p1lb + 1" _n "}" _n "scalar p1lc = 1" _n
 file close `p1h'
+scalar p1la = 0
+scalar p1lb = 0
+scalar p1lc = 0
 do p1_loop.do
-display "PIN p1.loop.stopped " p1b
+display "PIN p1.loop.plain " p1la " " p1lb " " p1lc
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "forvalues i = 1/5 {" _n "scalar p1la = p1la + 1" _n "if p1la == 2 {" _n "exit" _n "}" _n
+file write `p1h' "scalar p1lb = p1lb + 1" _n "}" _n "scalar p1lc = 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lb = 0
+scalar p1lc = 0
+do p1_loop.do
+display "PIN p1.loop.inif " p1la " " p1lb " " p1lc
+* and in an if block that is in no loop
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "if 1 {" _n "scalar p1la = 1" _n "exit" _n "scalar p1lb = 1" _n "}" _n "scalar p1lc = 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lb = 0
+scalar p1lc = 0
+do p1_loop.do
+display "PIN p1.ifblock " p1la " " p1lb " " p1lc
 * with a return code
 file open `p1h' using p1_code.do, write replace text
 file write `p1h' "scalar p1c = 1" _n "exit 7" _n "scalar p1c = 2" _n

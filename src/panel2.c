@@ -457,82 +457,109 @@ int do_xtivreg(Cmd *c)
         r++;
     }
     int Ng = p2_groups(pv, n, g);
+    /* the means over the whole sample, for the constant (below) */
+    double ybar = 0, *xbar = calloc((size_t)K, sizeof(double));
+    for(long i2 = 0; i2 < n; i2++) ybar += y[i2];
+    ybar /= (double)n;
+    for(int k = 0; k < K; k++){
+        for(long i2 = 0; i2 < n; i2++) xbar[k] += X[(size_t)k*n + i2];
+        xbar[k] /= (double)n;
+    }
     p2_demean(y, n, g, Ng);
     for(int k = 0; k < K; k++) p2_demean(X + (size_t)k*n, n, g, Ng);
     for(int k = 0; k < L; k++) p2_demean(Z + (size_t)k*n, n, g, Ng);
     /* 2SLS: Xhat = Z (Z'Z)^-1 Z'X ; b = (Xhat'X)^-1 Xhat'y */
     double *bz = malloc((size_t)L*sizeof(double));
-    double *Xhat = malloc((size_t)n*K*sizeof(double));
+    double *Xhat = malloc((size_t)n*(K+1)*sizeof(double));
     for(int k = 0; k < K; k++){
         if(p2_ols(Z, X + (size_t)k*n, n, L, bz, NULL)){
             tea_err("xtivreg: Z'Z singular\n"); return 2000; }
         cblas_dgemv(CblasColMajor, CblasNoTrans, (int)n, L, 1.0, Z, (int)n,
                     bz, 1, 0.0, Xhat + (size_t)k*n, 1);
     }
-    double *b = malloc((size_t)K*sizeof(double));
-    double *A = malloc((size_t)K*K*sizeof(double));
-    cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K, K, (int)n,
-                1.0, Xhat, (int)n, X, (int)n, 0.0, A, K);
-    cblas_dgemv(CblasColMajor, CblasTrans, (int)n, K, 1.0, Xhat, (int)n,
+    /* The constant, as Stata reports it for the fe estimator: each
+     * variable has its panel mean taken out and the mean over the whole
+     * sample put back, and a column of ones joins the regressors and the
+     * instruments.  The slopes are those of the within regression; the
+     * constant is ybar - xbar'b.  (No constant was reported until
+     * v1.6.87; run 15 of the comparison.) */
+    int K1 = K + 1;
+    X = realloc(X, (size_t)n*K1*sizeof(double));
+    for(long i2 = 0; i2 < n; i2++){
+        y[i2] += ybar;
+        for(int k = 0; k < K; k++){
+            X[(size_t)k*n + i2]    += xbar[k];
+            Xhat[(size_t)k*n + i2] += xbar[k];
+        }
+        X[(size_t)K*n + i2] = 1.0;
+        Xhat[(size_t)K*n + i2] = 1.0;
+    }
+    free(xbar);
+    double *b = malloc((size_t)K1*sizeof(double));
+    double *A = malloc((size_t)K1*K1*sizeof(double));
+    cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K1, K1, (int)n,
+                1.0, Xhat, (int)n, X, (int)n, 0.0, A, K1);
+    cblas_dgemv(CblasColMajor, CblasTrans, (int)n, K1, 1.0, Xhat, (int)n,
                 y, 1, 0.0, b, 1);
-    int *ipiv = malloc((size_t)K*sizeof(int));
-    double *Ainv = malloc((size_t)K*K*sizeof(double));
-    memcpy(Ainv, A, (size_t)K*K*sizeof(double));
-    LAPACKE_dgesv(LAPACK_COL_MAJOR, K, 1, A, K, ipiv, b, K);
-    LAPACKE_dgetrf(LAPACK_COL_MAJOR, K, K, Ainv, K, ipiv);
-    LAPACKE_dgetri(LAPACK_COL_MAJOR, K, Ainv, K, ipiv);
+    int *ipiv = malloc((size_t)K1*sizeof(int));
+    double *Ainv = malloc((size_t)K1*K1*sizeof(double));
+    memcpy(Ainv, A, (size_t)K1*K1*sizeof(double));
+    LAPACKE_dgesv(LAPACK_COL_MAJOR, K1, 1, A, K1, ipiv, b, K1);
+    LAPACKE_dgetrf(LAPACK_COL_MAJOR, K1, K1, Ainv, K1, ipiv);
+    LAPACKE_dgetri(LAPACK_COL_MAJOR, K1, Ainv, K1, ipiv);
     long dfr = n - K - Ng;
     double ssr = 0;
     double *u = malloc((size_t)n*sizeof(double));
     for(long i2 = 0; i2 < n; i2++){
         double f = 0;
-        for(int k = 0; k < K; k++) f += X[(size_t)k*n + i2]*b[k];
+        for(int k = 0; k < K1; k++) f += X[(size_t)k*n + i2]*b[k];
         u[i2] = y[i2] - f; ssr += u[i2]*u[i2];
     }
-    double *V = malloc((size_t)K*K*sizeof(double));
-    double *XhX = malloc((size_t)K*K*sizeof(double));
-    cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K, K, (int)n,
-                1.0, Xhat, (int)n, Xhat, (int)n, 0.0, XhX, K);
+    double *V = malloc((size_t)K1*K1*sizeof(double));
+    double *XhX = malloc((size_t)K1*K1*sizeof(double));
+    cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K1, K1, (int)n,
+                1.0, Xhat, (int)n, Xhat, (int)n, 0.0, XhX, K1);
     /* V = s2 * (Xhat'X)^-1 Xhat'Xhat (X'Xhat)^-1 = s2 * (Xhat'Xhat)^-1
      * since Xhat'X = Xhat'Xhat for 2SLS projections */
     if(opt_present(c->options, "robust")){
         /* panel-clustered sandwich (Stata's xtivreg,fe robust clusters on panel) */
-        double *sg = calloc((size_t)Ng*K, sizeof(double));
+        double *sg = calloc((size_t)Ng*K1, sizeof(double));
         for(long i2 = 0; i2 < n; i2++)
-            for(int k = 0; k < K; k++)
+            for(int k = 0; k < K1; k++)
                 sg[(size_t)k*Ng + g[i2]] += Xhat[(size_t)k*n + i2]*u[i2];
-        double *S = malloc((size_t)K*K*sizeof(double));
-        cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K, K, Ng,
-                    1.0, sg, Ng, sg, Ng, 0.0, S, K);
+        double *S = malloc((size_t)K1*K1*sizeof(double));
+        cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K1, K1, Ng,
+                    1.0, sg, Ng, sg, Ng, 0.0, S, K1);
         double adj = ((double)Ng/(Ng-1))*(((double)n-1)/dfr);
-        for(int i3 = 0; i3 < K*K; i3++) S[i3] *= adj;
-        double *T2 = malloc((size_t)K*K*sizeof(double));
-        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K, K, K,
-                    1.0, Ainv, K, S, K, 0.0, T2, K);
-        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K, K, K,
-                    1.0, T2, K, Ainv, K, 0.0, V, K);
+        for(int i3 = 0; i3 < K1*K1; i3++) S[i3] *= adj;
+        double *T2 = malloc((size_t)K1*K1*sizeof(double));
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K1, K1, K1,
+                    1.0, Ainv, K1, S, K1, 0.0, T2, K1);
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K1, K1, K1,
+                    1.0, T2, K1, Ainv, K1, 0.0, V, K1);
         free(T2); free(S); free(sg);
     } else {
         double s2 = ssr/dfr;
-        double *T2 = malloc((size_t)K*K*sizeof(double));
-        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K, K, K,
-                    1.0, Ainv, K, XhX, K, 0.0, T2, K);
-        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K, K, K,
-                    s2, T2, K, Ainv, K, 0.0, V, K);
+        double *T2 = malloc((size_t)K1*K1*sizeof(double));
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K1, K1, K1,
+                    1.0, Ainv, K1, XhX, K1, 0.0, T2, K1);
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K1, K1, K1,
+                    s2, T2, K1, Ainv, K1, 0.0, V, K1);
         free(T2);
     }
-    char (*names)[33] = calloc(K, 33);
+    char (*names)[33] = calloc(K1, 33);
+    snprintf(names[K], 33, "_cons");
     for(int k = 0; k < Kx; k++) snprintf(names[k], 33, "%s", c->f->vars[vy_exog[k+1]].name);
     for(int k = 0; k < nend; k++) snprintf(names[Kx+k], 33, "%s", c->f->vars[endo[k]].name);
     if(!c->quiet){
         printf("Panel IV regression, fixed effects (within)    Observations    = %8ld\n", n);
         printf("Panel variable: %s                             Number of panels= %8d\n",
                c->f->vars[pi].name, Ng);
-        p2_table(c->f->vars[yi].name, names, b, V, K, (int)dfr, 1);
+        p2_table(c->f->vars[yi].name, names, b, V, K1, (int)dfr, 1);
         printf("Endogenous: %s...   Instruments: within-demeaned exogenous regressors plus the excluded ones\n",
                c->f->vars[endo[0]].name);
     }
-    p2_post(c, "xtivreg", c->f->vars[yi].name, names, b, V, K, n, (int)dfr, used, Nfull, Ng);
+    p2_post(c, "xtivreg", c->f->vars[yi].name, names, b, V, K1, n, (int)dfr, used, Nfull, Ng);
     free(names); free(y); free(X); free(Z); free(pv); free(g); free(bz);
     free(Xhat); free(b); free(A); free(Ainv); free(ipiv); free(u); free(V);
     free(XhX); free(used);
@@ -543,6 +570,16 @@ int do_xtivreg(Cmd *c)
 int do_xtabond(Cmd *c);
 int do_xtabond(Cmd *c)
 {
+    /* tea's model has no constant.  Stata's default reports one, so
+     * the command is refused without noconstant (ruling of 2026-12-12)
+     * and nobody reads tea's table as the answer to Stata's default. */
+    if(!opt_present(c->options, "noconstant")){
+        fprintf(stderr, "xtabond: tea estimates this model without a constant, and Stata's default\n"
+                        "         reports one.  Add the option noconstant:\n"
+                        "             xtabond y x, lags(1) noconstant\n"
+                        "         (the other coefficients are the same either way)\n");
+        return 198;
+    }
     if(c->f->ts_panel < 0 || c->f->ts_time < 0){
         tea_err("xtabond: xtset panelvar timevar first\n"); return 459;
     }
@@ -557,9 +594,6 @@ int do_xtabond(Cmd *c)
     int maxldep = opt_value(c->options, "maxldep", mb, sizeof mb) ? atoi(mb) : 99;
     bool twostep = opt_present(c->options, "twostep");
     bool robust = opt_present(c->options, "robust");
-    /* tea's model has no constant, so noconstant asks for what it does
-     * (Stata's default has one: see COMPATIBILITY.md, v1.6.87) */
-    (void)opt_present(c->options, "noconstant");
     int pi = c->f->ts_panel;
     /* collect panel layout: assume xtset-sorted (panel, time) */
     size_t Nf = c->f->nobs;
@@ -777,7 +811,14 @@ int do_xtabond(Cmd *c)
      * conventional uses sigma2 * Minv with the H-weight (already the
      * AB one-step formula since W = (Z'HZ)^-1 up to sigma2). */
     double *V = malloc((size_t)K*K*sizeof(double));
-    if(robust || twostep){
+    if(twostep && !robust){
+        /* two-step, conventional: (X'Z S1^-1 Z'X)^-1, S1 from the
+         * one-step residuals.  That is Minv as it stands after the
+         * second step.  (Until v1.6.87 the sandwich below was used here
+         * too, with S at the two-step residuals: standard errors about
+         * half a percent off Stata's; run 15 of the comparison.) */
+        memcpy(V, Minv, (size_t)K*K*sizeof(double));
+    } else if(robust){
         double *WS = malloc((size_t)L*L*sizeof(double));
         cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, L, L, L,
                     1.0, W, L, S, L, 0.0, WS, L);
@@ -799,8 +840,14 @@ int do_xtabond(Cmd *c)
     } else {
         double ssr = 0;
         for(long i3 = 0; i3 < nrow; i3++) ssr += u[i3]*u[i3];
-        double s2 = ssr/(2.0*(nrow - K));   /* var of eps from var(du)=2 s2 */
-        for(int i3 = 0; i3 < K*K; i3++) V[i3] = 2.0*s2*Minv[i3];
+        /* V = s2 (X'Z (Z'HZ)^-1 Z'X)^-1, s2 the variance of the error
+         * in levels: H already carries the 2 of var(du) = 2 s2.  (Until
+         * v1.6.87 the 2 was applied a second time, so every one-step
+         * standard error was too large by the square root of 2.  The
+         * referee of v1.6.42 had been written from the same formula;
+         * Stata, in run 15 of the comparison, had not.) */
+        double s2 = ssr/(2.0*(nrow - K));
+        for(int i3 = 0; i3 < K*K; i3++) V[i3] = s2*Minv[i3];
     }
     /* Sargan J at the current weight */
     double sargan = 0;
