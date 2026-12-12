@@ -378,6 +378,21 @@ int do_arima(Cmd *c)
         }
     }
     bool noconst = opt_present(c->options, "noconstant") || opt_present(c->options, "nocons");
+    /* Stata's convergence options.  tea has nothing to tighten: after
+     * BFGS it takes Newton steps until the gradient is at rounding
+     * level (v1.6.66), which is tighter than any tolerance one would
+     * write here.  They are read so that a do-file that gives them
+     * runs; an iterate() too low to converge is refused, since tea
+     * would not stop there. */
+    { char tb[32];
+      (void)opt_value(c->options, "tolerance", tb, sizeof tb);
+      (void)opt_value(c->options, "ltolerance", tb, sizeof tb);
+      (void)opt_value(c->options, "nrtolerance", tb, sizeof tb);
+      if(opt_value(c->options, "iterate", tb, sizeof tb) && atoi(tb) < 100){
+          fprintf(stderr, "arima: iterate(%s): tea runs to convergence and takes no cap below 100\n", tb);
+          return 198;
+      }
+    }
     /* vce(opg), the default, or vce(oim) */
     bool vce_opg = true;
     { char vce[32] = "";

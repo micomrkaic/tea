@@ -2367,3 +2367,54 @@ nested; a brace inside a string; `_b[]` of a name that is not there
 ### State of the comparison
 
 `stata19.pins`: 1455 of the 1476 results `compare.do` prints.
+
+## Sixteenth comparison (v1.6.89)
+
+Run 16, against tea 1.6.88: 1477 results, 1456 agreed.  Every
+correction of v1.6.88 was confirmed: the standard errors of `xtabond`,
+the constant of `xtivreg` and its standard error, the sums of
+`summarize`, `while`.
+
+### Settled by Stata's own figures
+
+- **`exit` inside a loop ends the loop, and the do-file goes on.**
+  With the exit in the body of a `forvalues` loop, or in an `if` block
+  in the body, Stata does not finish the pass, begins no other, and
+  runs the line after the loop.  In an `if` block that is in no loop,
+  exit ends the do-file.  tea did the second and, in a loop, ended the
+  do-file as well; it now does as Stata does.  Not asked yet, and
+  pinned for the next run: which loop takes the exit when one is inside
+  another (tea: the innermost), a `while` loop, `exit` with a code in a
+  loop (tea: the loop ends with that return code), and a `quietly`
+  block in no loop (tea: the do-file ends).
+- **The local linear trend of `ucm`: Stata stops short of the
+  maximum.**  Its log likelihood for the trend is 111.220233; for the
+  random walk with drift, which the trend contains as a special case,
+  Stata itself gives 112.141247, the figure tea gives for both.  A
+  model cannot fit worse than its own special case.  Stata stopped at a
+  level variance of 0.0097; the maximum is at 0.0114 with the other two
+  variances at zero.  The two pins stay out of the reference file.
+
+### Rulings of 2026-12-12 (second set)
+
+1. **The ARIMA pins are added** (block d7, 18 pins): the three models
+   of block d4 again, with Stata's convergence tolerances tightened.
+   If its coefficients then land on tea's, the eleven differences of
+   block d4 are shown, by Stata's output, to be where its default rule
+   stops.  `arima` in tea reads `tolerance()`, `ltolerance()`,
+   `nrtolerance()` and `iterate()`; it has nothing to tighten, and
+   refuses an `iterate()` below 100, at which it would not stop.
+2. **`xtabond, twostep robust` stays as it is**, with its note: the
+   standard errors are the uncorrected sandwich, and Stata's are
+   Windmeijer-corrected.
+
+### Still different
+
+The 11 ARIMA results and the AR coefficient of the `sspace` model
+(stopping point); which of three collinear regressors is omitted (2);
+on purpose: `display` with a format of the wrong kind (2) and `xtabond`
+without `noconstant` (1); the local linear trend (2).
+
+### State of the comparison
+
+`stata19.pins`: 1469 of the 1498 results `compare.do` prints.

@@ -6,8 +6,12 @@ the caller goes on
 23
 2
 21
+24
 k = 2
-k = 22
+outer passes 3, inner passes 3
+w = 103
+rc = 9, c = 1
+k = -1
 k = 7
 === 3. exit with a code ===
 rc = 7, k = 31
@@ -24,8 +28,10 @@ the line after it runs
 in a loop: } 1 {
 in a loop: } 2 {
 an if block with a { inside
-=== 6. exit in a block of this file ===
+=== 6. exit in a loop of this file, then in an if block ===
 pass 1
 end of pass 1
 pass 2
-leaving
+leaving the loop
+after the loop: the do-file goes on
+in an if block, in no loop

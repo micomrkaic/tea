@@ -525,6 +525,38 @@ capture noisily display "PIN d4.ari.ll " %21.15g e(ll)
 capture noisily display "PIN d4.ari.b.ar1 " %21.15g _b[ARMA:L.ar]
 capture noisily display "PIN d4.ari.b.ar2 " %21.15g _b[ARMA:L2.ar]
 capture noisily display "PIN d4.ari.se.ar2 " %21.15g _se[ARMA:L2.ar]
+
+* D7. The same three models with Stata's convergence tolerances
+* tightened.  In sixteen runs the coefficients above have differed
+* from tea's by 1e-5 to 2e-4 with the same log likelihood to ten
+* digits.  tea's reading: the likelihood is flat at its top, Stata's
+* default rule stops a little short of the maximum, and tea, which
+* takes Newton steps to the end, is on it (checked for the first model
+* against a 40-digit computation).  If Stata's coefficients land on
+* tea's here, that is shown with Stata's own output.  tea reads the
+* options and has nothing to tighten.  iterate() is a cap, in case
+* Stata cannot meet the tolerances.
+capture noisily quietly arima lp, arima(0,1,1) tolerance(1e-12) ltolerance(1e-14) nrtolerance(1e-13) iterate(300)
+display "PIN d7.ima.rc " _rc
+capture noisily display "PIN d7.ima.ll " %21.15g e(ll)
+capture noisily display "PIN d7.ima.sigma " %21.15g e(sigma)
+capture noisily display "PIN d7.ima.b.ma " %21.15g _b[ARMA:L.ma]
+capture noisily display "PIN d7.ima.se.ma " %21.15g _se[ARMA:L.ma]
+capture noisily display "PIN d7.ima.b.cons " %21.15g _b[lp:_cons]
+capture noisily quietly arima lp, arima(0,1,1) sarima(0,1,1,12) tolerance(1e-12) ltolerance(1e-14) nrtolerance(1e-13) iterate(300)
+display "PIN d7.airline.rc " _rc
+capture noisily display "PIN d7.airline.ll " %21.15g e(ll)
+capture noisily display "PIN d7.airline.sigma " %21.15g e(sigma)
+capture noisily display "PIN d7.airline.b.ma " %21.15g _b[ARMA:L.ma]
+capture noisily display "PIN d7.airline.se.ma " %21.15g _se[ARMA:L.ma]
+capture noisily display "PIN d7.airline.b.sma " %21.15g _b[ARMA12:L.ma]
+capture noisily display "PIN d7.airline.se.sma " %21.15g _se[ARMA12:L.ma]
+capture noisily quietly arima lp, arima(2,1,0) tolerance(1e-12) ltolerance(1e-14) nrtolerance(1e-13) iterate(300)
+display "PIN d7.ari.rc " _rc
+capture noisily display "PIN d7.ari.ll " %21.15g e(ll)
+capture noisily display "PIN d7.ari.b.ar1 " %21.15g _b[ARMA:L.ar]
+capture noisily display "PIN d7.ari.b.ar2 " %21.15g _b[ARMA:L2.ar]
+capture noisily display "PIN d7.ari.se.ar2 " %21.15g _se[ARMA:L2.ar]
 capture noisily quietly regress lp L.lp t
 foreach v in t _cons {
     capture noisily display "PIN d5.lag.b.`v' " %21.15g _b[`v']
@@ -2424,10 +2456,10 @@ scalar p1a = 0
 do p1_inner.do
 display "PIN p1.exit.stopped " p1a
 display "PIN p1.exit.returned 1"
-* exit inside a loop.  Run 15: with the exit in an if block in a
-* forvalues loop, Stata went on to the line after the loop (tea ended
-* the do-file).  Three do-files to see what exit ends there: the pass,
-* the loop, or the block it stands in.
+* exit inside a loop.  Run 16: in Stata it ends the loop (the pass is
+* not finished, no pass follows) and the line after the loop runs; in
+* an if block that is in no loop it ends the do-file.  tea does the
+* same from v1.6.89; it used to end the do-file in a loop too.
 *   a: passes begun   b: passes finished   c: the line after the loop
 file open `p1h' using p1_loop.do, write replace text
 file write `p1h' "forvalues i = 1/5 {" _n "scalar p1la = p1la + 1" _n "exit" _n
@@ -2456,6 +2488,42 @@ scalar p1lb = 0
 scalar p1lc = 0
 do p1_loop.do
 display "PIN p1.ifblock " p1la " " p1lb " " p1lc
+* Not asked yet: which loop takes the exit when one is inside another
+* (tea: the innermost), a while loop, exit with a code in a loop (tea:
+* the loop ends with that return code), and a quietly block in no loop
+* (tea: the do-file ends).
+*   outer passes, inner passes, the line after
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "forvalues i = 1/3 {" _n "scalar p1la = p1la + 1" _n "forvalues j = 1/3 {" _n
+file write `p1h' "scalar p1lb = p1lb + 1" _n "exit" _n "}" _n "}" _n "scalar p1lc = 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lb = 0
+scalar p1lc = 0
+do p1_loop.do
+display "PIN p1.loop.nested " p1la " " p1lb " " p1lc
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "while 1 {" _n "scalar p1la = p1la + 1" _n "if p1la == 3 {" _n "exit" _n "}" _n "}" _n "scalar p1lc = 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lc = 0
+do p1_loop.do
+display "PIN p1.loop.while " p1la " " p1lc
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "forvalues i = 1/3 {" _n "scalar p1la = p1la + 1" _n "exit 9" _n "}" _n "scalar p1lc = 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lc = 0
+capture do p1_loop.do
+display "PIN p1.loop.code " _rc " " p1la " " p1lc
+file open `p1h' using p1_loop.do, write replace text
+file write `p1h' "quietly {" _n "scalar p1la = 1" _n "exit" _n "scalar p1lb = 1" _n "}" _n "scalar p1lc = 1" _n
+file close `p1h'
+scalar p1la = 0
+scalar p1lb = 0
+scalar p1lc = 0
+do p1_loop.do
+display "PIN p1.quietly " p1la " " p1lb " " p1lc
 * with a return code
 file open `p1h' using p1_code.do, write replace text
 file write `p1h' "scalar p1c = 1" _n "exit 7" _n "scalar p1c = 2" _n
