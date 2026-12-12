@@ -2202,3 +2202,33 @@ On a checkout from before this release: `rm gui/tea_qt.moc` once, or
 `make gui-clean`.
 
 The GUI has been built against Qt 6.4.2 only.
+
+## `exit` (v1.6.86)
+
+Found in the desktop GUI: `exit` and `quit` typed in the console did
+nothing.  Following it up showed four faults in what `exit` did
+anywhere.  No estimate changes.
+
+- **The GUI closes on `exit` or `quit`.**  The request was set in the
+  core and no frontend but the terminal one looked at it.  Worse, it
+  stayed set: every `do` after it, from the console or the editor, ran
+  nothing and said nothing.  The same in the browser, where a note now
+  says that the tab is the thing to close.
+- **`exit` in a do-file ends that do-file, and the caller goes on**, as
+  in Stata: the prompt after `do file`, or the do-file that ran it.  It
+  ended the whole session at any depth.  `exit 7` ends the do-file with
+  return code 7.  `exit, STATA` leaves tea from inside a do-file (new).
+- **`exit` inside a block takes effect where it stands.**  The rest of
+  the block ran, a loop went on to its last pass, and the line after
+  the block ran too, all before the exit was seen.
+- **A brace inside a quoted string is text.**  Braces were counted
+  wherever they stood, so `display "{"` opened a block that nothing
+  closed, and the rest of the do-file was taken into it and not run,
+  without a message.  Braces that balance on one line (a regular
+  expression's `{4}`) did no harm, which is why it went unseen.
+- `help` listed `while` among the statements; tea has none (the manual
+  says so).
+
+Block p1 of `tools/compare/compare.do` (eight pins) puts the do-file
+cases and the brace to Stata.  `make gui-test` now also types `quit`
+and expects the window to close.

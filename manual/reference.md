@@ -765,7 +765,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `exit`
 
 ```
-  exit [, clear]                               leave tea (clear drops data first)
+  exit [#] [, clear STATA]                      leave tea; in a do-file, end that do-file (STATA: leave tea)
 ```
 
 ## Native statements

@@ -29,6 +29,9 @@
  * the do-file through the worker and asserts output reached both the
  * capture and the console, the models see the frame, and no stale
  * plot surfaced.  Wired as `make gui-test`.
+ *
+ * --quit-test: headless gate for `quit' typed in the console: the
+ * window must close.  Also part of `make gui-test`.
  */
 #include <QtWidgets>
 #include <QtSvgWidgets/QSvgWidget>
@@ -160,15 +163,22 @@ public slots:
     void execLine(const QString &s) {
         int more = tea_embed_exec(s.toUtf8().constData());
         eol();
+        if (tea_embed_exit_requested()) emit quitRequested();
         emit lineDone(tea_embed_last_rc(), more == 1);
     }
     void runDofile(const QString &p) {
         int rc = tea_embed_run_dofile(p.toUtf8().constData());
         eol();
+        if (tea_embed_exit_requested()) emit quitRequested();
         emit lineDone(rc, false);
     }
 signals:
     void ready();
+    /* `exit' or `quit' typed in the console (or `exit, STATA' in a
+     * do-file): sent before lineDone, from the same thread, so the
+     * window knows by the time the command's output has drained.
+     * Until v1.6.85 nothing listened: the commands did nothing here. */
+    void quitRequested();
     void lineDone(int rc, bool needMore);
 };
 
@@ -922,6 +932,7 @@ public:
         connect(this, &MainWindow::reqDofile,  m_worker, &Worker::runDofile);
         connect(m_worker, &Worker::ready,    this, &MainWindow::onReady);
         connect(m_worker, &Worker::lineDone, this, &MainWindow::onLineDone);
+        connect(m_worker, &Worker::quitRequested, this, [this]{ m_quit = true; });
         m_thread.start();
         emit reqInit();
 
@@ -1038,6 +1049,10 @@ public:
         m_smoke = true;
         m_smokeFile = dofile;
     }
+    /* --quit-test: once ready, `quit' goes down the path a typed line
+     * takes; quitSeen() says whether the window closed because of it */
+    void quitTest()          { m_quitTest = true; }
+    bool quitSeen() const    { return m_quit; }
 
 signals:
     void reqInit();
@@ -1067,6 +1082,7 @@ private slots:
         if (m_smoke) { m_busy = true; emit reqDofile(m_smokeFile); return; }
         m_console->showPrompt(false);
         m_console->setFocus();
+        if (m_quitTest) onCommand(QStringLiteral("quit"));
     }
 
     void onCommand(const QString &line) {
@@ -1118,6 +1134,7 @@ private slots:
         m_eolErr -= 1;
         m_busy = false;
         m_breakAct->setEnabled(false);
+        if (m_quit && !m_smoke) { close(); return; }
         m_dataModel->refresh();
         m_varsModel->refresh();
         refreshPlot();
@@ -1295,6 +1312,8 @@ private:
     QDateTime       m_plotStamp;
     bool            m_busy = false, m_smoke = false;
     bool            m_lineDone = false, m_doneMore = false;
+    bool            m_quit = false;      /* exit/quit was typed */
+    bool            m_quitTest = false;
     int             m_doneRc = 0, m_eolOut = 0, m_eolErr = 0;
     QString         m_smokeOut, m_smokeFile;
 };
@@ -1314,9 +1333,26 @@ int main(int argc, char **argv) {
     QStringList args = app.arguments();
     int si = args.indexOf(QStringLiteral("--smoke"));
     const bool smoke = si >= 0 && si + 1 < args.size();
+    const bool quitTest = args.contains(QStringLiteral("--quit-test"));
 
-    MainWindow w(!smoke);
+    MainWindow w(!smoke && !quitTest);
     w.attachPump(pump);
+
+    if (quitTest) {
+        w.quitTest();
+        w.show();
+        QTimer::singleShot(15000, &app, []{
+            dprintf(g_real_err, "gui quit test: FAIL (quit did not close the window)\n");
+            QCoreApplication::exit(1);
+        });
+        int rc = app.exec();
+        if (rc == 0 && !w.quitSeen()) {
+            dprintf(g_real_err, "gui quit test: FAIL (the window closed, but not on quit)\n");
+            return 1;
+        }
+        if (rc == 0) dprintf(g_real_err, "gui quit test: PASS\n");
+        return rc;
+    }
 
     if (smoke) {
         w.smokeRun(args.at(si + 1));

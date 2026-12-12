@@ -64,6 +64,9 @@ void tea_embed_interrupt(void){ tea_interrupt_request(); }
 
 int tea_embed_last_rc(void){ return g_e_ip ? g_e_ip->rc : -1; }
 
+extern int g_exit_requested;
+int tea_embed_exit_requested(void){ return g_exit_requested ? 1 : 0; }
+
 /* ---- frame accessors --------------------------------------------- */
 
 static Frame *F(void){ return g_e_ws ? g_e_ws->cur : NULL; }

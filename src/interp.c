@@ -53,9 +53,12 @@ Interp *interp_new(Workspace *ws){
  * input is already visible on the terminal. */
 int g_tea_echo = 0;
 
-/* set by 'exit' command, polled by run_stream and main */
+/* set by 'exit' command, polled by run_stream and main.  In a do-file
+ * run by `do`, exit ends that do-file and the caller goes on (do_dofile
+ * clears the request); `exit, STATA` leaves tea from any depth. */
 int g_exit_requested = 0;
 int g_exit_code      = 0;
+int g_exit_all       = 0;
 int g_current_line   = 0;     /* do-file line number, 0 = REPL/unknown */
 
 /* defined in commands.c — echo a command to the open log, if any */
@@ -1519,11 +1522,30 @@ typedef struct { char **v; int n; } Lines;
 
 static int exec_range(Interp *ip,Lines *L,int from,int to);
 
+/* Opening braces minus closing ones in a line, those inside "..." not
+ * counted: they are text.  (Until v1.6.85 they were counted, so that
+ *   display "{"
+ * opened a block that nothing closed, and the rest of the do-file was
+ * taken into it and not run.) */
+static int brace_delta(const char *s){
+    int d=0, inq=0;
+    for(const char *p=s;*p;p++){
+        if(*p=='"'){ inq=!inq; continue; }
+        if(inq) continue;
+        if(*p=='{') d++; else if(*p=='}') d--;
+    }
+    return d;
+}
+
 /* find matching close brace for an open at line `open` (brace count). */
 static int match_brace(Lines *L,int open){
     int d=0;
     for(int i=open;i<L->n;i++){
-        for(char *p=L->v[i];*p;p++){ if(*p=='{')d++; else if(*p=='}'){ d--; if(d==0)return i; } }
+        int inq=0;       /* a brace inside "..." is text, not a block */
+        for(char *p=L->v[i];*p;p++){
+            if(*p=='"'){ inq=!inq; continue; }
+            if(inq) continue;
+            if(*p=='{')d++; else if(*p=='}'){ d--; if(d==0)return i; } }
     }
     return -1;
 }
@@ -1661,7 +1683,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         free(xl);
         int open=*i; int close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
         int brc=0;
-        for(int it=0;it<ni && brc==0;it++){
+        for(int it=0;it<ni && brc==0 && !g_exit_requested;it++){
             mac_set(&ip->locals,var,items[it]);
             brc=exec_range(ip,L,open+1,close-1);
         }
@@ -1692,7 +1714,7 @@ static int exec_one(Interp *ip,Lines *L,int *i){
         free(xr);
         int open=*i,close=match_brace(L,open); if(close<0){fprintf(stderr,"unbalanced {\n");return 199;}
         int brc=0;
-        for(double x=a;((step>0)?x<=b+1e-9:x>=b-1e-9) && brc==0;x+=step){
+        for(double x=a;((step>0)?x<=b+1e-9:x>=b-1e-9) && brc==0 && !g_exit_requested;x+=step){
             char vb[32]; if(x==(long long)x)snprintf(vb,sizeof vb,"%lld",(long long)x);else snprintf(vb,sizeof vb,"%g",x);
             mac_set(&ip->locals,var,vb);
             brc=exec_range(ip,L,open+1,close-1);
@@ -1810,6 +1832,10 @@ static int exec_range(Interp *ip,Lines *L,int from,int to){
     for(int i=from;i<=to && i<L->n;i++){
         int rc=exec_one(ip,L,&i);
         if(rc>0) return rc;   /* abort the do-file on any error */
+        /* `exit' inside a block: nothing after it runs.  (Until v1.6.85
+         * the rest of the block ran, a loop went on to its end, and the
+         * line after the block ran too.) */
+        if(g_exit_requested) return 0;
     }
     return 0;
 }
@@ -2095,7 +2121,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
         const char *cs=raw; while(*cs==' ')cs++;
         if(!strncmp(cs,"else",4) && (cs[4]==0||cs[4]==' '||cs[4]=='{')){
             s->pending=false;
-            for(const char *p=raw;*p;p++){ if(*p=='{')s->inblk++; else if(*p=='}')s->inblk--; }
+            s->inblk += brace_delta(raw);
             add_line(&s->L,raw);
             if(s->inblk>0){ s->in_block=true; if(need_more)*need_more=true; return 0; }
             s->pending=true;       /* balanced again: another else may follow */
@@ -2105,6 +2131,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
         s->pending=false; s->in_block=false;
         int hrc=session_run_block_rc(s);
         if(hrc>0 && !s->interactive) return hrc;
+        if(g_exit_requested) return 0;      /* the block said exit */
         /* fall through: process `raw` as a fresh line */
     }
 
@@ -2146,7 +2173,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
             snprintf(bl, sizeof bl, "%s", joined);
         }
         raw = bl;
-        for(const char *p=raw;*p;p++){ if(*p=='{')s->inblk++; else if(*p=='}')s->inblk--; }
+        s->inblk += brace_delta(raw);
         add_line(&s->L,raw);
         if(s->inblk>0){ if(need_more)*need_more=true; return 0; }
         s->in_block=false; s->pending=true;   /* hold for possible else */
@@ -2191,7 +2218,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
     if(s->acc[0]){ strncat(s->acc," ",sizeof s->acc-strlen(s->acc)-1);
                    strncat(s->acc,clean,sizeof s->acc-strlen(s->acc)-1); }
     else snprintf(s->acc,sizeof s->acc,"%s",clean);
-    for(char *p=s->acc;*p;p++){ if(*p=='{')s->inblk++; else if(*p=='}')s->inblk--; }
+    s->inblk += brace_delta(s->acc);
 
     /* Under '#delimit ;' a statement ends at ';', not at newline. */
     if(s->delim==';' && s->inblk<=0 && !strchr(s->acc,';')){
