@@ -2,7 +2,7 @@
 
 ## Known limitations
 
-Checked against the binary on 2026-12-10 (v1.6.84): each entry below was
+Checked against the binary on 2026-12-10 (v1.6.85): each entry below was
 tried and still holds.  The entries taken out are listed at the end of
 the section with the release that retired them.
 

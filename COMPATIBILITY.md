@@ -2177,3 +2177,28 @@ on purpose (2).
 `stata19.pins`: 1381 of the 1394 results `compare.do` prints.  Not
 there: which regressor is omitted (2), the `display` format (2), and
 block o6 (9).
+
+## Building on another machine (v1.6.85)
+
+No change to any result.  Found on a first build on a laptop with a
+newer Ubuntu and Qt 6.10.
+
+- **The GUI did not build from a clone unless Qt was 6.4.2.**
+  `gui/tea_qt.moc`, a file Qt's moc generates and which belongs to one
+  version of Qt, had been in git since v1.6.53 (v1.6.58 listed it in
+  `.gitignore`, which does nothing for a file already tracked).  A clone
+  got the 6.4.2 file with a fresh date, `make` took it as up to date,
+  and the compiler stopped on its first lines.  The file is out of git,
+  is made again when the moc program is newer than it (an upgrade of
+  Qt), and CI fails if it or a built program is tracked
+  (`make check-tracked`).
+- **`make install` builds the GUI** when Qt6 is installed.  It copied
+  `tea-qt` only if `make gui` had been run before, and said nothing
+  otherwise.  If the GUI does not build, the command-line program is
+  installed all the same, with a note; without Qt6 a note names the
+  two packages.
+
+On a checkout from before this release: `rm gui/tea_qt.moc` once, or
+`make gui-clean`.
+
+The GUI has been built against Qt 6.4.2 only.
