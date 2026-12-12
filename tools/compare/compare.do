@@ -2140,6 +2140,226 @@ quietly regress invest value capital
 display "PIN o6.r2 [" %18.0g e(r2) "]"
 display "PIN o6.rmse [" %18.0g e(rmse) "]"
 
+* Q. Commands compared for the first time (v1.6.87): xtabond, xtivreg,
+* tsfilter, ucm, sspace, dfactor, and encode, decode, destring,
+* tostring, gsort.  Each estimation is under capture and its return
+* code is a pin, so a command the other program does not take in this
+* form shows as a difference in rc and the do-file goes on.  A
+* coefficient is read into a scalar under capture, by each name it may
+* have, so that neither program stops on a name it does not use.  (The
+* scalar is called zzpin because a scalar gives way to a variable its
+* name abbreviates: `q' was read as the variable q2lv.)
+
+* Q0. a coefficient the model does not have is an error
+use grunfeld, clear
+quietly regress invest value
+capture display _b[capital]
+display "PIN q0.b.unknown.rc " _rc
+capture display _se[capital]
+display "PIN q0.se.unknown.rc " _rc
+
+* Q1. xtabond.  noconstant: tea has no constant in this model.  The
+* data are a panel of 100 by 8 made from residues of squares, the same
+* in both programs: Grunfeld's ten firms give 173 instruments, and the
+* last digits then depend on the linear algebra.
+clear
+set obs 800
+generate id = ceil(_n/8)
+generate t = _n - 8*(id - 1)
+quietly xtset id t
+generate double a = mod(id*id*7919 + id*104729, 1009)/1009 - .5
+generate double x = mod(_n*_n*7907 + _n*104723, 997)/997 - .5
+generate double e = mod(_n*_n*7901 + _n*104717, 991)/991 - .5
+generate double y = a + x + e
+forvalues s = 2/8 {
+    quietly replace y = .5*L.y + x + a + e if t == `s'
+}
+quietly summarize y
+display "PIN q1.data.y " %21.15g r(sum) " " %21.15g r(sd)
+capture noisily quietly xtabond y x, lags(1) noconstant
+display "PIN q1.p1.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _b[L.y]
+display "PIN q1.p1.b.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[L.y]
+display "PIN q1.p1.se.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[x]
+display "PIN q1.p1.b.x " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[x]
+display "PIN q1.p1.se.x " %21.15g zzpin
+display "PIN q1.p1.N " e(N) " " e(N_g)
+display "PIN q1.p1.sargan " %21.15g e(sargan)
+capture noisily quietly xtabond y x, lags(1) noconstant twostep
+display "PIN q1.ab2.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _b[L.y]
+display "PIN q1.ab2.b.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[L.y]
+display "PIN q1.ab2.se.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[x]
+display "PIN q1.ab2.b.x " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[x]
+display "PIN q1.ab2.se.x " %21.15g zzpin
+display "PIN q1.ab2.sargan " %21.15g e(sargan)
+* the default: Stata has a constant here, tea has not
+capture noisily quietly xtabond y x, lags(1)
+display "PIN q1.abc.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _b[L.y]
+display "PIN q1.abc.b.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[x]
+display "PIN q1.abc.b.x " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[_cons]
+display "PIN q1.abc.b.cons " %21.15g zzpin
+
+* Q2. xtivreg, fe, with a lag made by hand as the instrument
+use grunfeld, clear
+quietly xtset firm year
+generate double q2lv = L.value
+capture noisily quietly xtivreg invest capital (value = q2lv), fe
+display "PIN q2.iv.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _b[value]
+display "PIN q2.iv.b.value " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[value]
+display "PIN q2.iv.se.value " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[capital]
+display "PIN q2.iv.b.capital " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[capital]
+display "PIN q2.iv.se.capital " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[_cons]
+display "PIN q2.iv.b.cons " %21.15g zzpin
+display "PIN q2.iv.N " e(N) " " e(N_g)
+
+* Q3. tsfilter
+use airline, clear
+generate t = _n
+capture noisily quietly tsset t
+generate lp = ln(passengers)
+capture noisily quietly tsfilter hp q3c = lp, smooth(1600) trend(q3t)
+display "PIN q3.hp.rc " _rc
+capture noisily display "PIN q3.hp.c50 " %21.15g q3c[50]
+capture noisily display "PIN q3.hp.t50 " %21.15g q3t[50]
+capture quietly summarize q3c
+display "PIN q3.hp.sd " %21.15g r(sd)
+capture noisily quietly tsfilter bk q3b = lp, minperiod(6) maxperiod(32) smaorder(12)
+display "PIN q3.bk.rc " _rc
+capture quietly summarize q3b
+display "PIN q3.bk.N " r(N)
+display "PIN q3.bk.sd " %21.15g r(sd)
+capture noisily display "PIN q3.bk.c50 " %21.15g q3b[50]
+
+* Q4. ucm: the log likelihood and the variances
+use nile, clear
+capture noisily quietly tsset year
+capture noisily quietly ucm flow, model(llevel)
+display "PIN q4.nile.rc " _rc
+display "PIN q4.nile.ll " %21.15g e(ll)
+display "PIN q4.nile.N " e(N)
+scalar zzpin = .
+capture scalar zzpin = _b[var_level]
+capture scalar zzpin = _b[var(level):_cons]
+capture scalar zzpin = _b[/var(level)]
+display "PIN q4.nile.var.level " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[var_e]
+capture scalar zzpin = _b[var(flow):_cons]
+capture scalar zzpin = _b[/var(flow)]
+display "PIN q4.nile.var.obs " %21.15g zzpin
+use airline, clear
+generate t = _n
+capture noisily quietly tsset t
+generate lp = ln(passengers)
+capture noisily quietly ucm lp, model(rwalk)
+display "PIN q4.rwalk.rc " _rc
+display "PIN q4.rwalk.ll " %21.15g e(ll)
+capture noisily quietly ucm lp, model(lltrend)
+display "PIN q4.lltrend.rc " _rc
+display "PIN q4.lltrend.ll " %21.15g e(ll)
+capture noisily quietly ucm lp, model(rwdrift) seasonal(12)
+display "PIN q4.seas.rc " _rc
+display "PIN q4.seas.ll " %21.15g e(ll)
+
+* Q5. sspace: an AR(1) with a constant, which arima estimates too
+generate dlp = D.lp
+capture constraint drop _all
+constraint 1 [dlp]u = 1
+capture noisily quietly sspace (u L.u, state noconstant) (dlp u, noerror), constraints(1) covstate(diagonal)
+display "PIN q5.ss.rc " _rc
+display "PIN q5.ss.ll " %21.15g e(ll)
+display "PIN q5.ss.N " e(N)
+scalar zzpin = .
+capture scalar zzpin = _b[u_Lu]
+capture scalar zzpin = _b[u:L.u]
+display "PIN q5.ss.b.ar " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[dlp__cons]
+capture scalar zzpin = _b[dlp:_cons]
+display "PIN q5.ss.b.cons " %21.15g zzpin
+capture noisily quietly arima dlp, arima(1,0,0)
+display "PIN q5.arima.rc " _rc
+display "PIN q5.arima.ll " %21.15g e(ll)
+capture constraint drop _all
+
+* Q6. dfactor, on numbers both programs make the same way: residues of
+* t squared, which are exact in a double
+clear
+set obs 200
+generate t = _n
+capture noisily quietly tsset t
+generate double e0 = mod(t*t*7919 + t*104729, 1009)/1009 - .5
+generate double e1 = mod(t*t*7907 + t*104723, 997)/997 - .5
+generate double e2 = mod(t*t*7901 + t*104717, 991)/991 - .5
+generate double e3 = mod(t*t*7883 + t*104711, 983)/983 - .5
+generate double f = e0
+forvalues i = 2/200 {
+    quietly replace f = .7*f[`i'-1] + e0 in `i'
+}
+generate double y1 = f + .6*e1
+generate double y2 = .8*f + .8*e2
+generate double y3 = .5*f + .5*e3
+quietly summarize f
+display "PIN q6.data.f " %21.15g r(sum) " " %21.15g r(sd)
+quietly summarize y3
+display "PIN q6.data.y3 " %21.15g r(sum)
+capture noisily quietly dfactor (y1 y2 y3 = , noconstant) (f1 = , ar(1))
+display "PIN q6.df.rc " _rc
+display "PIN q6.df.ll " %21.15g e(ll)
+display "PIN q6.df.N " e(N)
+
+* Q7. encode, decode, destring, tostring, gsort
+use grunfeld, clear
+generate str8 q7s = "f" + string(firm)
+encode q7s, generate(q7e)
+quietly summarize q7e
+display "PIN q7.encode.sum " r(sum)
+display "PIN q7.encode.f10 " q7e[181]
+decode q7e, generate(q7d)
+quietly count if q7d == q7s
+display "PIN q7.decode.same " r(N)
+tostring year, generate(q7y)
+display "PIN q7.tostring [" q7y[1] "]"
+destring q7y, generate(q7n)
+quietly count if q7n == year
+display "PIN q7.destring.same " r(N)
+gsort -invest
+display "PIN q7.gsort.top " invest[1] " " firm[1] " " year[1]
+gsort firm -year
+display "PIN q7.gsort.two " firm[1] " " year[1] " " firm[200] " " year[200]
+sort firm year
+
 * P1. exit in a do-file ends that do-file, and the one that ran it goes
 * on (tea until v1.6.85 ended everything).  The inner do-files are
 * written here; no macro is used inside them.

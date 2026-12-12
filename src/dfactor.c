@@ -669,6 +669,13 @@ int do_dfactor(Cmd *c)
         char bb[32];
         snprintf(bb, sizeof bb, "%.17g", ll);
         mac_set(&c->ip->rret, "e(ll)", bb);
+        {   /* e(N): the periods used (v1.6.87) */
+            long nu = 0;
+            for(size_t r = 0; r < ee->nobs_at_fit; r++) if(ee->used[r]) nu++;
+            ee->N = nu;
+            snprintf(bb, sizeof bb, "%ld", nu);
+            mac_set(&c->ip->rret, "e(N)", bb);
+        }
     }
     free(V); free(mnames); free(d.tp); free(d.Nb); free(y); free(X);
     return 0;

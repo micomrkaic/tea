@@ -51,10 +51,10 @@ forvalues tt = 2/8 {
     quietly replace y = 0.5*y[_n-1] + 0.6*x1 + a + rnormal(0,1) if t==`tt'
 }
 quietly xtabond y x1, lags(1)
-display "xtabond b ok: "      (abs(_b[Ly] - .449738) < .0005) * (abs(_b[Dx1] - .58292) < .0005)
-display "xtabond se ok: "     (abs(_se[Ly] - .061213) < .0005)
+display "xtabond b ok: "      (abs(_b[L.y] - .449738) < .0005) * (abs(_b[x1] - .58292) < .0005)
+display "xtabond se ok: "     (abs(_se[L.y] - .061213) < .0005)
 display "xtabond sargan ok: " (abs(e(sargan) - 16.8021) < .01)
 quietly xtabond y x1, lags(1) robust
-display "xtabond robust se ok: " (abs(_se[Ly] - .036321) < .0005)
+display "xtabond robust se ok: " (abs(_se[L.y] - .036321) < .0005)
 quietly xtabond y x1, lags(1) twostep
-display "xtabond twostep b ok: " (abs(_b[Ly] - .446) < .001)
+display "xtabond twostep b ok: " (abs(_b[L.y] - .446) < .001)

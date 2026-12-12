@@ -7,7 +7,10 @@ sysuse grunfeld, clear
 quietly regress invest value capital
 display "_b[capital] after the first model:  " round(_b[capital], 1e-6)
 quietly regress invest value if firm == 1
-display "_b[capital] after the second model: " _b[capital] "   e(N) = " e(N)
+* the first model's coefficient is gone: asking for it is an error
+* (111, v1.6.87; it was a missing value until then)
+capture display _b[capital]
+display "_b[capital] after the second model: rc = " _rc "   e(N) = " e(N)
 quietly summarize invest, detail
 display "detail: p25=" r(p25) " p50=" r(p50) " p75=" r(p75) " skew=" round(r(skewness), 1e-6) " kurt=" round(r(kurtosis), 1e-6)
 display "        Var=" round(r(Var), 1e-4) " sum_w=" r(sum_w)

@@ -213,7 +213,9 @@ quietly var invest value capital, lags(1/2)
 display "var: N = " e(N) "  ll = " %10.4f e(ll) "  aic = " %8.4f e(aic) "  sbic = " %8.4f e(sbic) "  neqs = " e(neqs)
 display "var: b[invest:L.invest] = " %8.5f _b[invest:L.invest] "  se = " %8.5f _se[invest:L.invest] "  chi2_1 = " %8.3f e(chi2_1)
 quietly var invest value, lags(1 3)
-display "lags(1 3): N = " e(N) "  mlag = " e(mlag) "  b[invest:L3.invest] = " %8.5f _b[invest:L3.invest] "  b[invest:L2.invest] = " _b[invest:L2.invest]
+display "lags(1 3): N = " e(N) "  mlag = " e(mlag) "  b[invest:L3.invest] = " %8.5f _b[invest:L3.invest] "  b[invest:L2.invest]: not there"
+capture display _b[invest:L2.invest]
+display "asking for it: rc = " _rc
 quietly var invest value, lags(1/2) dfk
 display "dfk: se = " %8.5f _se[invest:L.invest]
 quietly var invest value, lags(1/2)
