@@ -30,7 +30,7 @@ CMDS=$(printf 'help _list\n' | "$TEA" -q - 2>/dev/null)
     echo "## \`$c\`"
     echo
     echo '```'
-    echo "$txt"
+    printf '%s\n' "$txt"
     echo '```'
     echo
   done

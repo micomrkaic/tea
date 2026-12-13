@@ -1,0 +1,85 @@
+=== 1. e(b), e(V) ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+
+b[1,3]
+                    value      capital        _cons
+          y1    0.1155622    0.2306785    -42.71437
+
+V[3,3]
+                    value      capital        _cons
+       value 3.405551e-05 -7.265559e-05  -0.01678301
+     capital -7.265559e-05 0.0006490165   -0.1005495
+       _cons  -0.01678301   -0.1005495     90.47198
+
+e(b)[1,3]
+                    value      capital        _cons
+          y1    0.1155622    0.2306785    -42.71437
+1 3 3 3
+  0.115562   0.115562     0.00064902   0.00064902
+coefficient 1:    0.11556
+coefficient 2:    0.23068
+coefficient 3:  -42.71437
+  0.461357
+(200 values changed)
+mean of the fit   145.9582
+after another regress: 3   0.115562
+2
+=== 2. a literal, a copy, dir, drop ===
+
+A[3,2]
+                       c1           c2
+          r1            1            2
+          r2            3            4
+          r3            5            .
+3 . 3 2
+5
+7 1
+                 A[1,1]
+                 C[3,2]
+                b2[1,2]
+                 V[3,3]
+                 b[1,3]
+line 43: matrix A not found
+rc = 111
+variables are subscripted as before: 410.6 58.12
+=== 3. what is refused ===
+line 52: b[1,4]: the matrix is 1 by 3
+rc = 503
+line 54: b[0,1]: the matrix is 1 by 3
+rc = 503
+line 56: b[1,x]: the subscripts of a matrix are two whole numbers
+rc = 198
+line 58: matrix: b*2 is not something tea can copy.  It has
+            matrix NAME = e(b) | e(V) | r(name) | e(name) | another matrix | (1,2\3,4)
+        and no matrix expressions
+rc = 198
+line 60: matrix: the rows of the literal differ in length
+rc = 503
+line 62: matrix: a literal holds numbers: (1, 2 \ 3, 4)
+        (tea's matrices are copies of stored results; it has no matrix expressions)
+rc = 198
+line 64: matrix nosuch not found
+rc = 111
+line 66: matrix: no stored matrix of that name (the command line now reads  D = .)
+rc = 111
+line 68: matrix nosuch not found
+rc = 111
+line 70: matrix nosuch not found
+rc = 111
+line 72: matrix: tea has  matrix NAME = e(b)|e(V)|r(name)|e(name)|OTHER|(1,2\3,4),
+        matrix list, matrix dir and matrix drop
+rc = 198
+=== 4. vargranger: r(gstats) ===
+(observations now 40)
+4 3
+   3.8655 2    0.1448
+   2.7705 2    0.2503
+line 88: matrix: no stored matrix of that name (the command line now reads  g2 = .)
+rc = 111
+the copy stays: 4
+=== 5. the backslash before a macro character ===
+expanded: abc xyz
+not expanded: `v' $gg
+local v inner
+display "in the written do-file: `v'"
+in the written do-file: inner

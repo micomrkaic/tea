@@ -1,4 +1,16 @@
 === 1. input ===
+line 12: input: row 2 (line 11): two is not a number, and z is a numeric variable
+       (give the variable a string type:  input str20 z)
+rc = 198
+z was not made: rc = 111
+line 18: input: row 1 (line 17) has more values than the 2 variables
+rc = 198
+line 22: input: row 1 (line 21) has 1 value, and there are 2 variables
+rc = 198
+line 25: input: a type with no variable after it
+rc = 198
+line 27: input: name the variables:  input x y
+rc = 198
      +          +          +          +
      | name     | age      | w        |
    1.| alice    | 30       | 1.5      |
@@ -16,29 +28,24 @@ w                double   %9.0g
 -------------------------------------------------------------
 (saved /tmp/tea_reg103_a.dta)
 (saved /tmp/tea_reg103_b.dta)
+input has ended: N = 2
      +          +          +          +          +          +
      | name     | age      | sex      | k        | code     |
    1.| dave     | 50       | m        | 1        | aa       |
    2.| erin     | 61       | f        | 2        | bb       |
+     +          +          +
+     | name     | m        |
+   1.| dave     | 9        |
+   2.| erin     | .        |
      +          +          +          +          +          +
      | name     | age      | sex      | k        | code     |
    1.| dave     | 50       | m        | 1        | aa       |
    2.| erin     | 61       | f        | 2        | bb       |
    3.| frank    | 70       | m        | 3        | cc       |
-line 33: input: variable age already defined
+line 61: input: variable age already defined
        (to add rows to the data, give input with no variable names)
-rc = 110, N = 3
-line 38: input: row 2 (line 37): two is not a number, and z is a numeric variable
-       (give the variable a string type:  input str20 z)
-rc = 198
-z was not made: rc = 111
-line 44: input: row 1 (line 43) has more values than the 2 variables
-rc = 198
-line 48: input: row 1 (line 47) has 1 value, and there are 2 variables
-rc = 198
-line 51: input: a type with no variable after it
-rc = 198
-line 56: input: the rows of data follow the command up to a line that says end,
+a variable that exists: rc = 110, N = 3
+line 66: input: the rows of data follow the command up to a line that says end,
        at the top level of a do-file or at the prompt (not inside a loop or block)
 rc = 198
 === 2. append ===
@@ -70,7 +77,7 @@ N = 3
 (3 vars, 3 obs)
 (2 observations appended from 1 file)
 sex not brought: rc = 111, N = 5
-line 80: append: variable name is numeric in memory and a string in /tmp/tea_reg103_b.dta
+line 90: append: variable name is numeric in memory and a string in /tmp/tea_reg103_b.dta
         (force appends the file and leaves its values of name missing)
 rc = 106, N = 1
 (2 observations appended from 1 file; 2 variables new to the data in memory)
@@ -79,16 +86,16 @@ rc = 106, N = 1
    1.| 7        | .        |          |
    2.| .        | 50       | m        |
    3.| .        | 61       | f        |
-line 85: append: the files follow the word using:
+line 95: append: the files follow the word using:
             append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]
 rc = 198
-line 87: append: file /tmp/tea_reg103_nosuch.dta not found
+line 97: append: file /tmp/tea_reg103_nosuch.dta not found
 rc = 601
-line 89: append: variable name already defined
+line 99: append: variable name already defined
 rc = 110
-line 91: append: keep(nosuch): no such variable in /tmp/tea_reg103_b.dta
+line 101: append: keep(nosuch): no such variable in /tmp/tea_reg103_b.dta
 rc = 111
-line 93: append: no file given after using
+line 103: append: no file given after using
 rc = 198
 === 3. levelsof ===
 (3 vars, 3 obs)
@@ -110,9 +117,9 @@ age 61
 [30 41]
 
 none: r(r) = 0 []
-line 118: levelsof: one variable
+line 128: levelsof: one variable
 rc = 103
-line 120: levelsof: one variable
+line 130: levelsof: one variable
 rc = 111
 === 4. ds ===
 name        age         w           sex         third       
@@ -122,7 +129,7 @@ name        sex
 age         w           third       
 age         w           
 [name]
-line 132: ds: has() and not() take  type numeric  or  type string
+line 142: ds: has() and not() take  type numeric  or  type string
 rc = 198
 === 5. tempvar ===
 (8 values changed)
@@ -133,5 +140,5 @@ sum = 506
 inside the do-file: name age w sex third __000000 __000001 __000002
 name        age         w           sex         third       __000000    
 __000001    
-line 145: tempvar: give the name of a macro:  tempvar touse
+line 155: tempvar: give the name of a macro:  tempvar touse
 rc = 198

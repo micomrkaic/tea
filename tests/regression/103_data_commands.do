@@ -1,37 +1,11 @@
 * 103_data_commands
 * append, levelsof, ds, tempvar, input (v1.6.91)
 display "=== 1. input ==="
+* v1.6.92, after run 19 of the comparison: the input line is checked
+* where it stands, and when new variables go beside rows that are there
+* input reads one row for each and ends by itself, with no `end'.
 clear
-input str8 name age float w
-alice 30 1.5
-"bob b" 41 .
-carol . 2.25
-end
-list
-describe
-save /tmp/tea_reg103_a, replace
-clear
-input str12 name age str3 sex
-dave 50 m
-erin, 61, f
-end
-save /tmp/tea_reg103_b, replace
-* new variables beside the rows there are
-input byte k str2 code
-1 aa
-2 bb
-end
-list
-* rows below, no variable named
-input
-frank 70 m 3 cc
-end
-list
-* errors: nothing is changed
-capture noisily input age
-1
-end
-display "rc = " _rc ", N = " _N
+* a row that does not read: nothing is made
 capture noisily input z
 1
 two
@@ -47,9 +21,45 @@ capture noisily input z1 z2
 1
 end
 display "rc = " _rc
+* a faulty input line is an error there, and no rows follow it
 capture noisily input str4
-end
 display "rc = " _rc
+capture noisily input
+display "rc = " _rc
+input str8 name age float w
+alice 30 1.5
+"bob b" 41 .
+
+carol . 2.25
+end
+list
+describe
+save /tmp/tea_reg103_a, replace
+clear
+input str12 name age str3 sex
+dave 50 m
+erin, 61, f
+end
+save /tmp/tea_reg103_b, replace
+* new variables beside the rows there are: two rows, and no end
+input byte k str2 code
+1 aa
+2 bb
+display "input has ended: N = " _N
+list
+* an end before the rows are all given leaves the rest missing
+input m
+9
+end
+list name m
+drop m
+* rows below, no variable named
+input
+frank 70 m 3 cc
+end
+list
+capture noisily input age
+display "a variable that exists: rc = " _rc ", N = " _N
 forvalues i = 1/1 {
     capture noisily input q
 }
