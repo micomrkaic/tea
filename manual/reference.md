@@ -314,6 +314,36 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
       e.g.  collapse (mean) gdp pop, by(region year)
 ```
 
+## `append`
+
+```
+  append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below
+```
+
+## `levelsof`
+
+```
+  levelsof var [if] [in] [, local(name) clean separate(text) missing]   the distinct values, in r(levels)
+```
+
+## `ds`
+
+```
+  ds [varlist] [, has(type numeric|string) not(type ...)]   variable names, in r(varlist)
+```
+
+## `tempvar`
+
+```
+  tempvar name [name ...]                       local macros holding unused variable names; dropped when the do-file ends
+```
+
+## `input`
+
+```
+  input [type] var [[type] var ...] / rows / end   type in rows of data
+```
+
 ## `merge`
 
 ```
@@ -329,6 +359,7 @@ Sort, reshape & combine
   gsort [+-]var [+-]var ...                    sort with per-key direction
   reshape long|wide stubs , i(idvars) j(jvar)  pivot wide<->long (in-place)
   merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file
+  append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below
   collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups
 'help CMD' shows a command's full syntax line(s).
 ```

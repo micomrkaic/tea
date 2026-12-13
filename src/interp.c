@@ -163,6 +163,9 @@ static void stata_g0(double x, int w, char *out, size_t n){
 
 /* A number as it goes into a macro: Stata's %18.0g (`local x = 1/3' is
  * .3333333333333333).  It was 10 digits until v1.6.80. */
+static void macro_num_text(double x, char *out, size_t n);
+/* the text a number has in a macro (%18.0g), for commands that fill one */
+void tea_macro_num_text(double x, char *out, size_t n){ macro_num_text(x, out, n); }
 static void macro_num_text(double x, char *out, size_t n){
     if(sv_is_miss(x)){ int c = sv_miss_code(x);
         if(c <= 0) snprintf(out, n, "."); else snprintf(out, n, ".%c", 'a' + c - 1); return; }
@@ -2106,6 +2109,13 @@ struct TeaSession {
     char    bcont[16384];/* inside a block: a line that ended in ///, waiting
                           * for the line that continues it */
     Lines   L;
+    /* input: the lines up to `end' are data, not commands */
+    bool    input_mode;
+    char   *input_hdr;   /* the input line, macros expanded */
+    bool    input_cap;   /* capture input ...: no message, _rc set, the do-file goes on */
+    bool    input_noisy; /* capture noisily: the message is shown */
+    Lines   input_rows;
+    int     input_line;  /* do-file line of the input command */
 };
 
 void interp_hist_add(Interp *ip, const char *line){
@@ -2148,6 +2158,27 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
     /* a line that begins outside any block is outside any loop of this
      * do-file: start the count again, in case an abort left it raised */
     if(!s->in_block && !s->pending) g_loop_depth = 0;
+    /* input: every line is a row of data until one says end */
+    if(s->input_mode){
+        const char *t=raw; while(*t==' '||*t=='\t')t++;
+        size_t tl=strlen(t); while(tl && (t[tl-1]==' '||t[tl-1]=='\t'||t[tl-1]=='\r'||t[tl-1]=='\n')) tl--;
+        if(tl==3 && !strncmp(t,"end",3)){
+            extern int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int first_line);
+            int mfd[2]; bool mute = s->input_cap && !s->input_noisy;
+            if(mute) mute_begin(mfd);
+            int rc=tea_input_finish(s->ip, s->input_hdr, s->input_rows.v, s->input_rows.n, s->input_line);
+            if(mute) mute_end(mfd);
+            for(int z=0;z<s->input_rows.n;z++) free(s->input_rows.v[z]);
+            free(s->input_rows.v); s->input_rows.v=NULL; s->input_rows.n=0;
+            free(s->input_hdr); s->input_hdr=NULL; s->input_mode=false;
+            g_tea_last_rc = s->ip->rc = rc;
+            if(need_more)*need_more=false;
+            return (rc>0 && !s->interactive && !s->input_cap) ? rc : 0;
+        }
+        add_line(&s->input_rows, raw);
+        if(need_more)*need_more=true;
+        return 0;
+    }
     /* ---- block comments (slash-star ... star-slash; nesting) --------------
      * Text inside is removed; a comment spanning lines JOINS the code
      * before the opener with the code after the closer (Stata's old-style
@@ -2353,6 +2384,32 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
         return 0;
     }
 
+    /* input [type] var ...: the rows that follow are read as data */
+    { const char *t=s->acc; while(*t==' '||*t=='\t')t++;
+      bool icap=false, inoisy=false;
+      for(;;){                         /* capture, noisily, quietly in front */
+          static const char *const pre[]={"capture","cap","noisily","noi","n","quietly","qui",NULL};
+          int hit=0;
+          for(int k=0;pre[k];k++){
+              size_t pl=strlen(pre[k]);
+              if(!strncmp(t,pre[k],pl) && (t[pl]==' '||t[pl]=='\t')){
+                  if(pre[k][0]=='c') icap=true;
+                  if(pre[k][0]=='n') inoisy=true;
+                  t+=pl; while(*t==' '||*t=='\t')t++; hit=1; break;
+              }
+          }
+          if(!hit) break;
+      }
+      if(!strncmp(t,"input",5) && (t[5]==0 || t[5]==' ' || t[5]=='\t')){
+          tea_log_command(s->acc);
+          s->input_hdr = macro_expand(s->ip, t);
+          s->input_cap = icap; s->input_noisy = inoisy;
+          s->input_mode = true;
+          s->input_line = g_current_line;
+          s->acc[0]=0;
+          if(need_more)*need_more=true;
+          return 0;
+      } }
     if(s->acc[0]){
         tea_log_command(s->acc);
         add_line(&s->L,s->acc); s->acc[0]=0;
@@ -2372,6 +2429,8 @@ void tea_session_flush(TeaSession *s){
 void tea_session_free(TeaSession *s){
     if(!s) return;
     for(int z=0;z<s->L.n;z++)free(s->L.v[z]); free(s->L.v);
+    for(int z=0;z<s->input_rows.n;z++)free(s->input_rows.v[z]); free(s->input_rows.v);
+    free(s->input_hdr);
     free(s);
 }
 

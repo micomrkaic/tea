@@ -2467,3 +2467,54 @@ No difference is left that is unexplained or a fault in tea.
 ### State of the comparison
 
 `stata19.pins`: 1491 of the 1499 results `compare.do` prints.
+
+## Five data commands (v1.6.91)
+
+Run 18, against tea 1.6.90: 1500 results, 1481 agreed.  The nineteen
+that differ are the ones in the table of the v1.6.90 section, each
+explained; nothing new.  The last open case of `exit` was confirmed: a
+loop that runs a do-file whose own loop has the exit goes on.
+
+New commands, by ruling:
+
+- **`append using FILE [FILE ...]`**, with `generate()`, `keep()` and
+  `force`.  Variables are matched by name; a string against a number is
+  an error (106) unless `force`.  Every file is read and checked before
+  the data in memory change.
+- **`input`**: rows of data typed into a do-file or at the prompt, up
+  to `end`.  New variables with no data, new variables beside the rows
+  there are, or rows below when no variable is named.
+- **`levelsof`**, with `local()`, `clean`, `separate()`, `missing`,
+  `if` and `in`; `r(levels)` and `r(r)`.
+- **`ds`**, with `has(type ...)` and `not(type ...)`; `r(varlist)`.
+- **`tempvar`**: the variable is dropped when the do-file that asked
+  for the name ends.
+
+Block s1 of `tools/compare/compare.do` (22 pins) puts them to Stata.
+It stands last in the file: `input` is the one command whose rows
+another program could take for commands.
+
+### Known differences and limits
+
+- `input`: after a faulty `input` line (a variable that exists), tea
+  still reads the rows up to `end` and discards them; Stata would take
+  them for commands.  No options (`automatic`, `label`) are taken, and
+  `input` does not work inside a loop or block.
+- `levelsof` writes a number that is not whole as a macro holds it
+  (`13.66666666666667`); whether Stata writes it the same way is one of
+  the pins.
+- `append`: `nolabel` and `nonotes` are read and change nothing.  The
+  value labels of a file are defined as `use` would define them.
+- In a string, `` \` `` does not keep a macro from being expanded, as
+  it does in Stata.  Found while writing the tests; not changed here.
+
+### Not in this release
+
+The four VAR follow-ups (`vargranger`, `vecrank`, `irf`, `lpirf`) store
+no results yet.  Stata keeps theirs in matrices (`r(gstats)`,
+`e(trace)`) and in an irf file; tea has no matrices.  How tea should
+name what it stores is a decision to take first.
+
+### State of the comparison
+
+`stata19.pins`: 1492 of the 1521 results `compare.do` prints.

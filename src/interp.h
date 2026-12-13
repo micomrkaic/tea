@@ -48,6 +48,8 @@ typedef struct Interp {
 } Interp;
 
 void interp_hist_add(Interp *ip, const char *line);
+/* the text a number has in a macro (%18.0g) */
+void tea_macro_num_text(double x, char *out, size_t n);
 
 Interp *interp_new(Workspace *ws);
 void    interp_free(Interp *ip);

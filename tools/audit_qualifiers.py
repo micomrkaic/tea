@@ -53,6 +53,7 @@ REPORT = [
     (PANEL, "ttest invest == 145"),
     (PANEL, "ttest invest, by(hi)"),
     (PANEL, "count"),
+    (PANEL, "levelsof firm"),
     (PANEL, "codebook invest"),
     (PANEL, "xtdescribe"),
     (PANEL, "describe"),

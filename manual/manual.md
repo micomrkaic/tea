@@ -354,6 +354,27 @@ would otherwise run to the end with an empty string in its place.
         local ++i
     }
 
+**The values of a variable, to loop over.**  `levelsof` lists the
+distinct values of a variable in order and leaves them in `r(levels)`
+(their number in `r(r)`), or in a local macro:
+
+    levelsof country, local(cs)
+    foreach c of local cs {
+        summarize gdp if country == "`c'"
+    }
+
+Strings come in compound quotes, so that a value with a blank in it
+stays one item; `clean` leaves the quotes off, `separate(,)` changes
+what stands between the values, and `missing` includes the missing
+value.  `if` and `in` are taken.
+
+`ds` lists variable names and leaves them in `r(varlist)`; `ds,
+has(type string)` and `ds, not(type string)` choose by type.
+
+`tempvar touse` puts a variable name that is not in use into the local
+macro `touse`; a variable generated under it is dropped when the
+do-file ends.
+
 `exit` (or `quit`) typed at the prompt leaves tea; in the desktop GUI it
 closes the window.  In a do-file it ends that do-file, and whoever ran
 the do-file goes on: the prompt, or the do-file that called it.  Inside
@@ -453,6 +474,29 @@ digit becomes the position name `v#`.  Use `case(preserve)` (or
 
 CSV import handles RFC 4180–style quoted fields, including embedded
 commas and newlines.
+
+## Typing data in: `input`
+
+    input str8 name age float w
+    alice  30 1.5
+    "bob b" 41 .
+    carol  .  2.25
+    end
+
+The rows after `input` are data, up to a line that says `end`.  A type
+(`byte int long float double`, `str` or `str#`) goes with the variable
+after it; a variable with none is a number.  Values are separated by
+blanks or commas, a string with a blank in it goes in double quotes,
+and `.` is missing.
+
+- With no data in memory the variables are made.
+- With data in memory and new variable names, the variables are added
+  beside the rows there are.
+- `input` with no names adds rows below, a value for every variable.
+
+A row with too few or too many values, or a word where a number
+belongs, is an error, and nothing is changed.  `input` stands at the
+top level of a do-file or at the prompt, not inside a loop or block.
 
 ## Saving data
 
@@ -775,6 +819,24 @@ master only, 2 = using only, 3 = matched.
 `m:m` is deliberately rejected. If you think you need `m:m`, you almost
 certainly want a different operation (`joinby`-style cross product, or
 an explicit deduplication before merging).
+
+## `append`
+
+    append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]
+
+The rows of each file go below the data in memory.  Variables are
+matched by name: one that only a file has is added, with missing values
+above; one that only the data in memory have is missing below.
+
+    use survey2024, clear
+    append using survey2025 survey2026, generate(wave)
+
+`generate(newvar)` marks where each row came from: 0 for the data in
+memory, 1 for the first file, 2 for the second.  `keep(varlist)` takes
+only those variables from the files.  A variable that is a string on
+one side and a number on the other is an error; with `force` the file
+is appended and its values of that variable are left missing.  Every
+file is read and checked before anything in memory changes.
 
 ## `collapse`
 
@@ -2296,7 +2358,8 @@ A quick reference for Stata users adapting to `tea`.
 
 ## Stata commands that don’t exist in tea
 
-- Data management and programming: `append`.
+- Data management: `expand`, `fillin`, `tsfill`, `xtile`, `split`,
+  `joinby`.  Programming: `matrix`.
 
 - GMM beyond `xtabond`: `gmm`, `xtdpd`, `xtdpdsys`.
 
