@@ -8214,14 +8214,17 @@ const char *tea_cmd_name(int i){
 Disp TABLE[]={
     {"twoway",do_twoway,1,
         "twoway (TYPE y x [if], opts) ... [, gopts]  overlay plot; TYPE: scatter line connected lowess\n"
-        "      per-series: lcolor() lpattern() msymbol(i) mlabel(var) mlabposition(#) bwidth() mean adjust\n"
-        "      global: title() xtitle() ytitle() note() legend(off) yline(#,..) yscale(range()) ylabel(a(s)b) name(N[,replace]) saving()",1},
+        "      per-series: lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust\n"
+        "      global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 \"text\" ..) label(# \"text\") position(#))\n"
+        "              yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)\n"
+        "              name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning",1},
     {"graph",do_graph,1,
         "graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots\n"
         "      graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs\n"
         "      graph dir | graph drop NAME|_all                            registry\n"
         "      graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);\n"
-        "            a PNG is made by rsvg-convert or inkscape, if one is installed; other formats (pdf) are an error",1},
+        "            a PNG is made by rsvg-convert or inkscape; with neither installed, FILE.svg is written and a warning says so;\n"
+        "            other formats (pdf) are an error",1},
     {"scatter",do_scatter,1,
         "scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]\n"
         "      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg\n"

@@ -1,6 +1,6 @@
 #!/bin/sh
 # graph export FILE.png: made by rsvg-convert or inkscape when one is
-# installed, an error that names them when neither is (v1.6.99).
+# installed (v1.6.99); with neither, FILE.svg and a warning (v1.6.100).
 # usage: tests/png_export.sh ./tea
 TEA=${1:-./tea}
 case "$TEA" in /*) ;; *) TEA="$(pwd)/$TEA" ;; esac
@@ -27,12 +27,15 @@ if command -v rsvg-convert >/dev/null 2>&1 || command -v inkscape >/dev/null 2>&
 else
     with="no converter installed"
 fi
-# with neither program in reach: an error that names them, no file, rc 198
-rm -f "$D/a.png" "$D/b.png"
-PATH=/nonexistent "$TEA" "$D/p.do" > "$D/none.txt" 2>&1
-grep -q 'rsvg-convert or by inkscape, and neither is installed' "$D/none.txt" || { echo "png export test: FAIL (no error naming the converters)"; cat "$D/none.txt"; fail=1; }
-grep -q 'rc=198' "$D/none.txt" || { echo "png export test: FAIL (the error is not rc 198)"; fail=1; }
-[ ! -e "$D/a.png" ] || { echo "png export test: FAIL (a file was written without a converter)"; fail=1; }
+# with neither program in reach: the SVG is written under the same name,
+# a warning says so, and the do-file goes on (rc 0)
+rm -f "$D/a.png" "$D/b.png" "$D/a.svg" "$D/b.svg"
+PATH=/nonexistent "$TEA" "$D/p.do" > "$D/none.txt" 2>&1; rc=$?
+[ $rc = 0 ] || { echo "png export test: FAIL (without a converter tea ended with rc $rc)"; cat "$D/none.txt"; fail=1; }
+grep -q 'rsvg-convert or by inkscape, and neither is installed' "$D/none.txt" || { echo "png export test: FAIL (no warning naming the converters)"; cat "$D/none.txt"; fail=1; }
+grep -q 'written as SVG instead: .*a\.svg' "$D/none.txt" || { echo "png export test: FAIL (the warning does not name the SVG)"; fail=1; }
+[ ! -e "$D/a.png" ] || { echo "png export test: FAIL (a .png was written without a converter)"; fail=1; }
+head -c 4 "$D/a.svg" 2>/dev/null | grep -q '<svg' || { echo "png export test: FAIL (a.svg is not there)"; fail=1; }
 ls /tmp/tea-graph-* >/dev/null 2>&1 && { echo "png export test: FAIL (a temporary file was left in /tmp)"; fail=1; }
-[ $fail = 0 ] && echo "png export test: PASS ($with; without one, the error)"
+[ $fail = 0 ] && echo "png export test: PASS ($with; without one, the SVG and a warning)"
 exit $fail

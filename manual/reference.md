@@ -8,8 +8,10 @@ any change keeps the manual and the implementation in agreement.*
 
 ```
   twoway (TYPE y x [if], opts) ... [, gopts]  overlay plot; TYPE: scatter line connected lowess
-      per-series: lcolor() lpattern() msymbol(i) mlabel(var) mlabposition(#) bwidth() mean adjust
-      global: title() xtitle() ytitle() note() legend(off) yline(#,..) yscale(range()) ylabel(a(s)b) name(N[,replace]) saving()
+      per-series: lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
+      global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 "text" ..) label(# "text") position(#))
+              yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)
+              name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning
 ```
 
 ## `graph`
@@ -19,7 +21,8 @@ any change keeps the manual and the implementation in agreement.*
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
       graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);
-            a PNG is made by rsvg-convert or inkscape, if one is installed; other formats (pdf) are an error
+            a PNG is made by rsvg-convert or inkscape; with neither installed, FILE.svg is written and a warning says so;
+            other formats (pdf) are an error
 ```
 
 ## `scatter`
