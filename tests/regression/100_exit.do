@@ -6,6 +6,7 @@
 * v1.6.89, after run 16 of the comparison: exit inside a loop ends the
 * loop, and the line after the loop runs, as in Stata.  In an if block
 * that is in no loop it ends the do-file.
+* v1.6.90, after run 17: with loops inside loops, exit ends them all.
 *  (1) exit in a do-file run with `do`: the lines after it do not run,
 *      the caller's next line does
 *  (2) exit inside a loop: the pass is not finished, no pass follows,
@@ -31,13 +32,26 @@ file write `h' "if k == 2 {" _n "display 21" _n "exit" _n "display 22" _n "}" _n
 file close `h'
 do /tmp/tea_reg100_loop.do
 display "k = " k
-* the innermost loop takes the exit; the outer one goes on
+* loops inside loops: exit ends them all (Stata: 1 and 1)
 file open `h' using /tmp/tea_reg100_nest.do, write replace text
 file write `h' "scalar na = 0" _n "scalar nb = 0" _n "forvalues i = 1/3 {" _n "scalar na = na + 1" _n
 file write `h' "foreach v in a b c {" _n "scalar nb = nb + 1" _n "exit" _n "}" _n "}" _n
 file close `h'
 do /tmp/tea_reg100_nest.do
 display "outer passes " na ", inner passes " nb
+* a loop of a do-file that is run from a loop: the exit ends the inner
+* do-file's loop, and the loop that ran the do-file goes on
+file open `h' using /tmp/tea_reg100_sub.do, write replace text
+file write `h' "forvalues j = 1/3 {" _n "scalar sb = sb + 1" _n "exit" _n "}" _n "scalar sc = sc + 1" _n
+file close `h'
+scalar sa = 0
+scalar sb = 0
+scalar sc = 0
+forvalues i = 1/3 {
+    scalar sa = sa + 1
+    do /tmp/tea_reg100_sub.do
+}
+display "outer passes " sa ", inner passes " sb ", lines after the inner loop " sc
 * a while loop
 file open `h' using /tmp/tea_reg100_while.do, write replace text
 file write `h' "scalar w = 0" _n "while 1 {" _n "scalar w = w + 1" _n "if w == 3 exit" _n "}" _n "scalar w = w + 100" _n
@@ -83,6 +97,7 @@ display "rc = " _rc
 capture erase /tmp/tea_reg100_inner.do
 capture erase /tmp/tea_reg100_loop.do
 capture erase /tmp/tea_reg100_nest.do
+capture erase /tmp/tea_reg100_sub.do
 capture erase /tmp/tea_reg100_while.do
 capture erase /tmp/tea_reg100_lcode.do
 capture erase /tmp/tea_reg100_each.do

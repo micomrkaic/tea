@@ -8,7 +8,8 @@ the caller goes on
 21
 24
 k = 2
-outer passes 3, inner passes 3
+outer passes 1, inner passes 1
+outer passes 3, inner passes 3, lines after the inner loop 3
 w = 103
 rc = 9, c = 1
 k = -1

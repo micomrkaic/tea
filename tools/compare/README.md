@@ -54,7 +54,7 @@ From an empty working folder (the commands write a few files there):
 | b4 | `xtreg` fe, re, be; `hausman` |
 | c1-c3 | `logit`, `probit`, `poisson`, with robust |
 | d1-d6 | `newey`, `dfuller`, `pperron`, `arima`, time-series operators |
-| d7 | the three `arima` models again with Stata's convergence tolerances tightened, to see whether its coefficients then land on tea's |
+| d7 | the three `arima` models again with Stata's convergence tolerances tightened: its coefficients then are tea's (run 17) |
 | e8-e9 | stored degrees of freedom of `xtreg`; inference under clustered standard errors |
 | e1-e7 | panels with holes: `xtreg` fe, re, be, robust and cluster; `hausman`; `areg`; lags across gaps; `test` and `lincom` after re |
 | f1-f8 | factor variables: levels and base, `ib#.` `ib(last)` `ibn.`, interactions with and without main effects, the sample's levels, which collinear variable is dropped, `test` and `testparm`, `margins` |
@@ -98,16 +98,17 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1469 of the
-1498 that `compare.do` prints, from sixteen runs in StataNow 19.5
+`stata19.pins` holds the results confirmed in Stata so far: 1491 of the
+1499 that `compare.do` prints, from seventeen runs in StataNow 19.5
 between 2026-12-09 and 2026-12-12.  Not there: three differences that
 stand (which collinear regressor is omitted, 2; `display` with a format
 of the wrong kind, 2, and `xtabond` without `noconstant`, 1, both on
 purpose), the local linear trend of `ucm`, where Stata stops short of
-the maximum (2), and 22 pins written after run 16.  Block m10 is
-confirmed but not listed: tea prints it only when the file Stata saved
-is in the folder, so run the two programs twice in a new folder to see
-it.
+the maximum (2), and one pin written after run 17.  The eleven ARIMA
+results of block d4 are in the file with a tolerance: block d7 showed
+that they are Stata's stopping point.  Block m10 is confirmed but not
+listed: tea prints it only when the file Stata saved is in the folder,
+so run the two programs twice in a new folder to see it.
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

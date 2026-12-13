@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Sixteen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Seventeen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -88,6 +88,15 @@
 #     gives the random walk with drift, a model the trend contains.  So
 #     it stopped short of the maximum; q4.lltrend.ll and the level
 #     variance it stopped at stay out of this file.
+#   Run 17, against tea 1.6.89: 1499 results, 1479 agreed.
+#     (1) Block d7, 18 of 18: with its convergence tolerances
+#     tightened, Stata's ARIMA coefficients are tea's.  The eleven
+#     differences of block d4, which have stood since run 1, are where
+#     Stata's default rule stops; tea is at the maximum.
+#     (2) exit with one loop inside another ends both (tea 1.6.89 ended
+#     the inner one; 1.6.90 does as Stata).  A while loop, exit with a
+#     code in a loop, and a quietly block in no loop were as tea had
+#     them.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1582,3 +1591,25 @@ PIN r1.while.nested 6
 PIN p1.loop.plain 1 0 1
 PIN p1.loop.inif 2 1 1
 PIN p1.ifblock 1 0 0
+PIN d7.ima.rc 0
+PIN d7.ima.ll      121.753657492772
+PIN d7.ima.sigma      .103246930717545
+PIN d7.ima.b.ma      .272150105205234
+PIN d7.ima.se.ma      .104611528137019
+PIN d7.ima.b.cons    .00972605979405522
+PIN d7.airline.rc 0
+PIN d7.airline.ll      244.710368101055
+PIN d7.airline.sigma     .0367104275151864
+PIN d7.airline.b.ma     -.402056567319332
+PIN d7.airline.se.ma     .0729655085265701
+PIN d7.airline.b.sma     -.557715689937608
+PIN d7.airline.se.sma     .0977771177550192
+PIN d7.ari.rc 0
+PIN d7.ari.ll      122.802317848764
+PIN d7.ari.b.ar1      .235864423397255
+PIN d7.ari.b.ar2     -.172473862758163
+PIN d7.ari.se.ar2     .0973937510452188
+PIN p1.loop.nested 1 1 1
+PIN p1.loop.while 3 1
+PIN p1.loop.code 9 1 0
+PIN p1.quietly 1 0 0
