@@ -222,7 +222,7 @@ static const char *dash_for(const char *pat){
 }
 
 /* ---- series model ------------------------------------------------------- */
-typedef enum { GS_SCATTER, GS_LINE, GS_LOWESS, GS_BAR } GSKind;
+typedef enum { GS_SCATTER, GS_LINE, GS_LOWESS, GS_BAR, GS_AREA } GSKind;
 enum { MK_CIRCLE, MK_DIAMOND, MK_TRIANGLE, MK_SQUARE, MK_X, MK_PLUS, MK_POINT };
 
 typedef struct {
@@ -242,6 +242,9 @@ typedef struct {
     char  legend_label[96];       /* the y variable's label or name   */
     double barw;                  /* GS_BAR: x is the left edge of a bar, y its height */
     double *w;                    /* scatter with weights: a weight for each point, or NULL */
+    double base;                  /* GS_BAR, GS_AREA: where the bars and the area stand (0) */
+    double bargap;                /* GS_BAR: the share of its width a bar leaves free (gap(#)/100) */
+    int    barlab;                /* GS_BAR: the height written over each bar (addlabels) */
     int   do_sort;                /* line, connected: sort by x first */
     /* lowess parameters (computed into x/y before rendering) */
     double bwidth; int lw_mean, lw_adjust;
@@ -263,6 +266,7 @@ typedef struct {
     int  xtitle_set, ytitle_set;              /* given, even as "" */
     char xdef[96], ydef[96]; int xdef_n, ydef_n;   /* the x and y variables' labels, and how many different ones */
     char xfmt_def[24];                        /* the x variable's format, when it is a date's */
+    int  has_ext; double ext_xlo, ext_xhi, ext_ylo, ext_yhi;   /* by(): the extent of all panels */
     int  legend_off;
     int  leg_norder, leg_order[32];           /* legend(order()): the series shown, 0-based */
     char leg_text[32][96]; int leg_has[32];   /* the text of a key, when the legend gives it */
@@ -509,6 +513,24 @@ static int axis_ticks(const GLab *L, double dmin, double dmax, double *t, int ma
     return nt;
 }
 
+/* the extent of the data of a graph; 0 when it has none */
+static int gspec_extent(const GSpec *g, double *x0, double *x1, double *y0, double *y1){
+    double xmin=0, xmax=0, ymin=0, ymax=0; int first=1;
+    for (int s=0; s<g->ns; s++) for (size_t i=0;i<g->s[s].n;i++){
+        double X=g->s[s].x[i], Y=g->s[s].y[i];
+        if (first){ xmin=xmax=X; ymin=ymax=Y; first=0; }
+        if (X<xmin)xmin=X; if(X>xmax)xmax=X;
+        if (Y<ymin)ymin=Y; if(Y>ymax)ymax=Y;
+        if (g->s[s].kind == GS_BAR || g->s[s].kind == GS_AREA){   /* down, or up, to the base */
+            double b = g->s[s].base;
+            if (g->s[s].kind == GS_BAR && X + g->s[s].barw > xmax) xmax = X + g->s[s].barw;
+            if (b < ymin) ymin = b;
+            if (b > ymax) ymax = b;
+        }
+    }
+    *x0 = xmin; *x1 = xmax; *y0 = ymin; *y1 = ymax;
+    return !first;
+}
 static void render_twoway(const GSpec *g, FILE *o){
     /* margins: the bottom grows if a note is present, the top if a subtitle is */
     int ML = 70, MB = g->note[0] ? 74 : 60;
@@ -517,17 +539,13 @@ static void render_twoway(const GSpec *g, FILE *o){
     double pxlo, pxhi, pylo, pyhi;
 
     /* data extent over all series */
-    double xmin=0, xmax=0, ymin=0, ymax=0; int first=1;
-    for (int s=0; s<g->ns; s++) for (size_t i=0;i<g->s[s].n;i++){
-        double X=g->s[s].x[i], Y=g->s[s].y[i];
-        if (first){ xmin=xmax=X; ymin=ymax=Y; first=0; }
-        if (X<xmin)xmin=X; if(X>xmax)xmax=X;
-        if (Y<ymin)ymin=Y; if(Y>ymax)ymax=Y;
-        if (g->s[s].kind == GS_BAR){            /* a bar reaches to its right edge, and down to 0 */
-            if (X + g->s[s].barw > xmax) xmax = X + g->s[s].barw;
-            if (0 < ymin) ymin = 0;
-            if (0 > ymax) ymax = 0;
-        }
+    double xmin=0, xmax=0, ymin=0, ymax=0;
+    int first = !gspec_extent(g, &xmin, &xmax, &ymin, &ymax);
+    if (g->has_ext && !first){                    /* by(): every panel has the axes of all (1: x, 2: y) */
+        if ((g->has_ext & 1) && g->ext_xlo < xmin) xmin = g->ext_xlo;
+        if ((g->has_ext & 1) && g->ext_xhi > xmax) xmax = g->ext_xhi;
+        if ((g->has_ext & 2) && g->ext_ylo < ymin) ymin = g->ext_ylo;
+        if ((g->has_ext & 2) && g->ext_yhi > ymax) ymax = g->ext_yhi;
     }
     if (first){ xmin=0; xmax=1; ymin=0; ymax=1; }
     for (int i=0;i<g->nyline;i++){ if(g->yline_v[i]<ymin)ymin=g->yline_v[i]; if(g->yline_v[i]>ymax)ymax=g->yline_v[i]; }
@@ -606,12 +624,28 @@ static void render_twoway(const GSpec *g, FILE *o){
         const char *mcol = S->mcol[0] ? S->mcol : col;
         if (S->kind == GS_BAR){
             for (size_t i=0;i<S->n;i++){
-                double x0 = PX(S->x[i]), x1 = PX(S->x[i] + S->barw);
-                double y0 = PY(S->y[i]), y1 = PY(0.0);
+                double gl = S->barw * S->bargap / 2;
+                double x0 = PX(S->x[i] + gl), x1 = PX(S->x[i] + S->barw - gl);
+                double y0 = PY(S->y[i]), y1 = PY(S->base);
+                double ytop = y0;
                 if (y0 > y1){ double t = y0; y0 = y1; y1 = t; }
                 fprintf(o, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" "
                            "fill=\"%s\" fill-opacity=\"0.8\" stroke=\"%s\" stroke-width=\"0.5\"/>\n",
                         x0, y0, snap2(x1 - x0), snap2(y1 - y0), col, S->mcol[0] ? S->mcol : "white");
+                if (S->barlab){
+                    char bl[32]; snprintf(bl, sizeof bl, "%.4g", S->y[i]);
+                    fprintf(o, "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"middle\" font-size=\"10\">%s</text>\n",
+                            snap2((x0 + x1)/2), snap2(ytop - 3), bl);
+                }
+            }
+        } else if (S->kind == GS_AREA){
+            if (S->n >= 2){
+                fprintf(o, "<polygon fill=\"%s\" fill-opacity=\"0.5\" stroke=\"none\" points=\"%.2f,%.2f", col, PX(S->x[0]), PY(S->base));
+                for (size_t i=0;i<S->n;i++) fprintf(o, " %.2f,%.2f", PX(S->x[i]), PY(S->y[i]));
+                fprintf(o, " %.2f,%.2f\"/>\n", PX(S->x[S->n-1]), PY(S->base));
+                fprintf(o, "<polyline fill=\"none\" stroke=\"%s\" stroke-width=\"%.4g\" points=\"", S->mcol[0] ? S->mcol : col, S->lwidth > 0 ? S->lwidth : 1.0);
+                for (size_t i=0;i<S->n;i++) fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PY(S->y[i]));
+                fprintf(o, "\"/>\n");
             }
         } else if (S->kind == GS_LINE || S->kind == GS_LOWESS){
             if (S->n >= 2){
@@ -695,8 +729,8 @@ static void render_twoway(const GSpec *g, FILE *o){
             const char *col = S->color[0] ? S->color : palette(s);
             const char *mcol = S->mcol[0] ? S->mcol : col;
             int yy = ly + 12 + k*lh;
-            if (S->kind == GS_BAR)
-                fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"18\" height=\"9\" fill=\"%s\" fill-opacity=\"0.8\"/>\n", lx+6, yy-9, col);
+            if (S->kind == GS_BAR || S->kind == GS_AREA)
+                fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"18\" height=\"9\" fill=\"%s\" fill-opacity=\"%s\"/>\n", lx+6, yy-9, col, S->kind == GS_BAR ? "0.8" : "0.5");
             else if (S->kind != GS_SCATTER){
                 const char *kd = dash_for(S->lpattern);
                 fprintf(o, "<line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"%s\" stroke-width=\"2\"%s%s%s/>\n",
@@ -812,7 +846,7 @@ static int levels_of(Workspace *ws, Frame *f, int vi, const unsigned char *mask,
         L[nl].label = NULL;
         nl++;
     }
-    qsort(L, (size_t)nl, sizeof *L, lev_cmp);
+    if (nl > 1) qsort(L, (size_t)nl, sizeof *L, lev_cmp);
     for (int i = 0; i < nl; i++){
         char buf[64];
         const char *t = NULL;
@@ -1238,7 +1272,11 @@ static int is_global_opt(const char *nm){
 static int is_series_opt(const char *nm){
     static const char *const so[] = { "lcolor","clcolor","mcolor","color","lpattern","clpattern","lwidth","clwidth",
         "msymbol","msym","msize","mlabel","mlabcolor","mlabposition","bwidth","mean","adjust","sort",
-        "mlabsize","mlabgap", NULL };
+        "mlabsize","mlabgap",
+        /* bar, area, histogram, kdensity */
+        "barwidth","base","fcolor","bin","bins","width","start","discrete","density","fraction","frequency","freq","percent",
+        "gap","addlabels","kernel","bw","n","range",
+        "epanechnikov","epan2","biweight","cosine","gaussian","parzen","rectangle","triangle", NULL };
     return name_in(nm, so);
 }
 /* "text", suboptions -> text.  Several quoted pieces are lines; tea
@@ -1300,6 +1338,248 @@ static void marker_shape(const char *a, GSeries *S){
     graph_note_undrawn("msymbol() of that kind");
 }
 
+/* ======================================================================== */
+/* one variable: its sample, a histogram of it, a kernel density            */
+/* ======================================================================== */
+typedef struct { double *x, *w; long n; double W; int wtype; } USample;   /* w NULL: no weights; W: their sum, or n */
+static void usample_free(USample *u){ free(u->x); free(u->w); u->x = u->w = NULL; }
+static const char *g_by_filter = NULL;        /* by(): the rows of the panel being made */
+
+/* a condition and the panel of by() */
+static const char *with_by(const char *ifexp, char *buf, size_t n){
+    const char *ie = ifexp && ifexp[0] ? ifexp : NULL;
+    if (ie && g_by_filter) snprintf(buf, n, "(%s) & (%s)", ie, g_by_filter);
+    else snprintf(buf, n, "%s", ie ? ie : g_by_filter ? g_by_filter : "");
+    return buf;
+}
+/* the values of a variable over if and in, with weights */
+static int usample(Cmd *c, int vi, const char *ifexp, long in_lo, long in_hi,
+                   const char *wexp, int wtype, USample *u){
+    memset(u, 0, sizeof *u);
+    double *dummy = NULL;
+    int hasw = wexp && wexp[0];
+    long n = collect_series(c->f, vi, -1, ifexp, in_lo, in_hi, NULL, hasw ? wexp : NULL, hasw ? &u->w : NULL, &dummy, &u->x, NULL);
+    free(dummy);
+    if (n < 0){ usample_free(u); return n == -2 ? 402 : 198; }
+    u->n = n; u->wtype = hasw ? wtype : 0; u->W = (double)n;
+    if (hasw){
+        u->W = 0;
+        for (long i=0;i<n;i++){
+            if (wtype == 1 && u->w[i] != floor(u->w[i])){
+                usample_free(u); tea_err("may not use noninteger frequency weights\n"); return 401; }
+            u->W += u->w[i];
+        }
+    }
+    return 0;
+}
+static void usample_moments(const USample *u, double *mean, double *sd){
+    double s = 0, ss = 0;
+    for (long i=0;i<u->n;i++) s += (u->w ? u->w[i] : 1.0) * u->x[i];
+    double m = u->W > 0 ? s/u->W : 0;
+    for (long i=0;i<u->n;i++) ss += (u->w ? u->w[i] : 1.0) * (u->x[i]-m)*(u->x[i]-m);
+    /* frequency weights count observations; other weights keep their number */
+    double den = (u->wtype == 1 || !u->w) ? u->W - 1 : u->W * (double)(u->n - 1) / (double)u->n;
+    *mean = m; *sd = den > 0 ? sqrt(ss/den) : 0;
+}
+/* a percentile as summarize, detail has it: the first value whose share
+ * of the weight passes p, or the mean of two when it is met exactly */
+typedef struct { double x, w; } XW;
+static int xw_cmp(const void *a, const void *b){ double x = ((const XW*)a)->x, y = ((const XW*)b)->x; return (x > y) - (x < y); }
+static double usample_pctile(const XW *t, long n, double W, double p){
+    double P = W * p / 100.0, cum = 0;
+    for (long i=0;i<n;i++){
+        cum += t[i].w;
+        if (cum > P + 1e-12*W) return t[i].x;
+        if (fabs(cum - P) <= 1e-12*W) return i+1 < n ? (t[i].x + t[i+1].x)/2 : t[i].x;
+    }
+    return n ? t[n-1].x : 0;
+}
+
+/* ---- histogram ---------------------------------------------------------- */
+typedef struct { int nb; double width, start, dmin, dmax, N; int discrete, scale; } HPlan;   /* scale: 0 density 1 fraction 2 frequency 3 percent */
+static int cmp_dbl(const void *a, const void *b);
+/* the bins, from the sample and bin() width() start() discrete and the scale */
+static int hist_plan(const USample *u, const char *opts, HPlan *h){
+    char ob[64];
+    memset(h, 0, sizeof *h);
+    double dmin = u->x[0], dmax = u->x[0];
+    for (long i=0;i<u->n;i++){ if (u->x[i]<dmin) dmin=u->x[i]; if (u->x[i]>dmax) dmax=u->x[i]; }
+    h->dmin = dmin; h->dmax = dmax; h->N = u->W;
+    int nb = 0; double width = 0, start = dmin; int have_bin = 0, have_w = 0;
+    if (opt_find_nth(opts,"bin",0,ob,sizeof ob) || opt_find_nth(opts,"bins",0,ob,sizeof ob)){
+        char *e; long t = strtol(ob,&e,10);
+        if (e==ob || *e || t < 1 || t > 10000){ tea_err("histogram: bin(#) is a whole number, 1 or more\n"); return 198; }
+        nb = (int)t; have_bin = 1; }
+    if (opt_find_nth(opts,"width",0,ob,sizeof ob)){
+        char *e; width = strtod(ob,&e);
+        if (e==ob || *e || !(width > 0)){ tea_err("histogram: width(#) is a positive number\n"); return 198; }
+        have_w = 1; }
+    if (opt_find_nth(opts,"start",0,ob,sizeof ob)){
+        char *e; start = strtod(ob,&e);
+        if (e==ob || *e){ tea_err("histogram: start(#) is a number\n"); return 198; }
+        if (start > dmin){ tea_err("histogram: start(%g) is above the smallest value, %g\n", start, dmin); return 198; }
+    }
+    int discrete = opt_find_nth(opts,"discrete",0,ob,sizeof ob) || opt_find_nth(opts,"d",0,ob,sizeof ob);
+    if (have_bin && have_w){ tea_err("histogram: bin() and width() are two ways to say the same; give one\n"); return 198; }
+    if (discrete && have_bin){ tea_err("histogram: bin() does not go with discrete (the bins are the values; width() sets their step)\n"); return 198; }
+    if (discrete){
+        if (!have_w){
+            /* the smallest difference between two different values */
+            double *t = malloc((size_t)u->n * sizeof *t);
+            for (long i=0;i<u->n;i++) t[i] = u->x[i];
+            qsort(t, (size_t)u->n, sizeof *t, cmp_dbl);
+            width = 0;
+            for (long i=1;i<u->n;i++){ double d = t[i]-t[i-1]; if (d > 0 && (width == 0 || d < width)) width = d; }
+            free(t);
+            if (!(width > 0)) width = 1;
+        }
+        nb = (int)floor((dmax - start)/width + 1e-9) + 1;
+    } else if (have_w){
+        nb = (int)ceil((dmax - start)/width - 1e-9); if (nb < 1) nb = 1;
+    } else {
+        if (!have_bin){ double k1 = sqrt(h->N), k2 = 10.0*log10(h->N); nb = (int)floor((k1 < k2 ? k1 : k2) + 1e-9); if (nb < 1) nb = 1; }
+        width = (dmax - start)/nb;
+        if (!(width > 0)) width = 1;
+    }
+    if (nb > 10000){ tea_err("histogram: %d bins is more than tea will draw\n", nb); return 198; }
+    int scale = 0, nsc = 0;
+    if (opt_find_nth(opts,"density",0,ob,sizeof ob) || opt_find_nth(opts,"den",0,ob,sizeof ob)){ scale = 0; nsc++; }
+    if (opt_find_nth(opts,"fraction",0,ob,sizeof ob) || opt_find_nth(opts,"frac",0,ob,sizeof ob)){ scale = 1; nsc++; }
+    if (opt_find_nth(opts,"frequency",0,ob,sizeof ob) || opt_find_nth(opts,"freq",0,ob,sizeof ob)){ scale = 2; nsc++; }
+    if (opt_find_nth(opts,"percent",0,ob,sizeof ob)){ scale = 3; nsc++; }
+    if (nsc > 1){ tea_err("histogram: one of density, fraction, frequency, percent\n"); return 198; }
+    h->nb = nb; h->width = width; h->start = start; h->discrete = discrete; h->scale = scale;
+    return 0;
+}
+static const char *hist_scale_name(int scale){ return scale==0 ? "Density" : scale==1 ? "Fraction" : scale==2 ? "Frequency" : "Percent"; }
+/* what one unit of density is on the scale of the bars, for a sample of weight N */
+static double hist_area(const HPlan *h, double N){
+    return h->scale==0 ? 1.0 : h->scale==1 ? h->width : h->scale==3 ? 100.0*h->width : N*h->width;
+}
+/* the bars of a sample on a plan (the plan may be another sample's: by()) */
+static void hist_bars(const USample *u, const HPlan *h, GSeries *S){
+    memset(S, 0, sizeof *S);
+    S->kind = GS_BAR; S->barw = h->width; S->n = (size_t)h->nb;
+    S->x = malloc((size_t)h->nb*sizeof(double)); S->y = calloc((size_t)h->nb, sizeof(double));
+    for (int b=0;b<h->nb;b++) S->x[b] = h->start + b*h->width - (h->discrete ? h->width/2 : 0);
+    for (long i=0;i<u->n;i++){
+        int b = h->discrete ? (int)floor((u->x[i]-h->start)/h->width + 0.5) : (int)floor((u->x[i]-h->start)/h->width);
+        if (b >= h->nb) b = h->nb-1;             /* the largest value belongs to the last bin */
+        if (b < 0) b = 0;
+        S->y[b] += u->w ? u->w[i] : 1.0;
+    }
+    double N = u->W;
+    double unit = h->scale==0 ? 1.0/(N*h->width) : h->scale==1 ? 1.0/N : h->scale==3 ? 100.0/N : 1.0;
+    for (int b=0;b<h->nb;b++) S->y[b] *= unit;
+    snprintf(S->color, sizeof S->color, "#1f4e79");
+    snprintf(S->legend_label, sizeof S->legend_label, "%s", hist_scale_name(h->scale));
+}
+
+/* ---- kernel density ------------------------------------------------------ */
+enum { K_EPAN, K_EPAN2, K_BIWEIGHT, K_COSINE, K_GAUSSIAN, K_PARZEN, K_RECTANGLE, K_TRIANGLE, K_NK };
+static const char *const kernel_names[K_NK] = { "epanechnikov","epan2","biweight","cosine","gaussian","parzen","rectangle","triangle" };
+static const int kernel_minabbrev[K_NK] = { 2, 5, 2, 3, 3, 3, 3, 3 };
+static int kernel_code(const char *nm){
+    size_t L = strlen(nm);
+    if (!strcmp(nm, "epan2")) return K_EPAN2;
+    for (int k=0;k<K_NK;k++)
+        if (k != K_EPAN2 && L >= (size_t)kernel_minabbrev[k] && L <= strlen(kernel_names[k]) && !strncmp(nm, kernel_names[k], L)) return k;
+    return -1;
+}
+/* the kernels as Stata documents them: its epanechnikov has support
+ * sqrt(5), epan2 is the textbook one */
+static double kernel_k(int k, double z){
+    double a = fabs(z);
+    switch (k){
+    case K_EPAN:      return a < 2.23606797749979 ? 0.75*(1 - z*z/5)/2.23606797749979 : 0;
+    case K_EPAN2:     return a < 1 ? 0.75*(1 - z*z) : 0;
+    case K_BIWEIGHT:  return a < 1 ? 0.9375*(1 - z*z)*(1 - z*z) : 0;
+    case K_COSINE:    return a < 0.5 ? 1 + cos(6.283185307179586*z) : 0;
+    case K_GAUSSIAN:  return exp(-0.5*z*z)/2.5066282746310002;
+    case K_PARZEN:    return a <= 0.5 ? 4.0/3 - 8*z*z + 8*a*a*a : a <= 1 ? 8*(1-a)*(1-a)*(1-a)/3 : 0;
+    case K_RECTANGLE: return a < 1 ? 0.5 : 0;
+    case K_TRIANGLE:  return a < 1 ? 1 - a : 0;
+    }
+    return 0;
+}
+/* the width when none is given: 0.9 m / n^(1/5), m the smaller of the
+ * standard deviation and the interquartile range over 1.349 */
+static double kde_bw_default(const USample *u){
+    double mean, sd; usample_moments(u, &mean, &sd);
+    XW *t = malloc((size_t)(u->n ? u->n : 1) * sizeof *t);
+    for (long i=0;i<u->n;i++){ t[i].x = u->x[i]; t[i].w = u->w ? u->w[i] : 1.0; }
+    qsort(t, (size_t)u->n, sizeof *t, xw_cmp);
+    double iqr = usample_pctile(t, u->n, u->W, 75) - usample_pctile(t, u->n, u->W, 25);
+    free(t);
+    double m = sd;
+    if (iqr > 0 && iqr/1.349 < m) m = iqr/1.349;
+    double nn = (u->wtype == 1) ? u->W : (double)u->n;
+    return 0.9 * m / pow(nn, 0.2);
+}
+static void kde_eval(const USample *u, int k, double h, const double *at, double *d, long m){
+    for (long j=0;j<m;j++){
+        double s = 0;
+        for (long i=0;i<u->n;i++) s += (u->w ? u->w[i] : 1.0) * kernel_k(k, (at[j] - u->x[i])/h);
+        d[j] = s / (u->W * h);
+    }
+}
+typedef struct { int kernel; double h; long m; double lo, hi; int have_range; } KPlan;
+/* kernel() bwidth() n() range() and the old one-word kernels */
+static int kde_plan(const USample *u, const char *opts, KPlan *kp, const char *who){
+    char ob[128];
+    memset(kp, 0, sizeof *kp);
+    kp->kernel = K_EPAN;
+    if (opt_find_nth(opts,"kernel",0,ob,sizeof ob)){
+        kp->kernel = kernel_code(ob);
+        if (kp->kernel < 0){ tea_err("%s: kernel(%s): tea has epanechnikov epan2 biweight cosine gaussian parzen rectangle triangle\n", who, ob); return 198; }
+    } else for (int k=0;k<K_NK;k++) if (opt_find_nth(opts, kernel_names[k], 0, ob, sizeof ob)) kp->kernel = k;
+    if (u->n < 2){ tea_err("%s: a density needs two observations or more\n", who); return 2001; }
+    kp->h = kde_bw_default(u);
+    if (opt_find_nth(opts,"bwidth",0,ob,sizeof ob) || opt_find_nth(opts,"bw",0,ob,sizeof ob)){
+        char *e; double h = strtod(ob,&e);
+        if (e==ob || *e || !(h > 0)){ tea_err("%s: bwidth(#) is a positive number\n", who); return 198; }
+        kp->h = h;
+    }
+    if (!(kp->h > 0)){ tea_err("%s: the values do not vary: no width for the kernel (give bwidth())\n", who); return 198; }
+    kp->m = u->n < 50 ? u->n : 50;
+    if (opt_find_nth(opts,"n",0,ob,sizeof ob)){
+        char *e; long t = strtol(ob,&e,10);
+        if (e==ob || *e || t < 2 || t > 100000){ tea_err("%s: n(#) is a whole number, 2 or more\n", who); return 198; }
+        kp->m = t;
+    }
+    double dmin = u->x[0], dmax = u->x[0];
+    for (long i=0;i<u->n;i++){ if (u->x[i]<dmin) dmin=u->x[i]; if (u->x[i]>dmax) dmax=u->x[i]; }
+    kp->lo = dmin - kp->h; kp->hi = dmax + kp->h;
+    if (opt_find_nth(opts,"range",0,ob,sizeof ob)){
+        double a, b;
+        if (sscanf(ob, "%lf %lf", &a, &b) != 2 || !(b > a)){ tea_err("%s: range(lo hi)\n", who); return 198; }
+        kp->lo = a; kp->hi = b; kp->have_range = 1;
+    }
+    return 0;
+}
+/* the curve of a plan as a line series */
+static void kde_line(const USample *u, const KPlan *kp, double unit, GSeries *S){
+    memset(S, 0, sizeof *S);
+    long m = kp->m < 2 ? 2 : kp->m;
+    S->kind = GS_LINE; S->n = (size_t)m;
+    S->x = calloc((size_t)m, sizeof(double)); S->y = calloc((size_t)m, sizeof(double));
+    for (long j=0;j<m;j++) S->x[j] = kp->lo + (kp->hi - kp->lo)*(double)j/(double)(m - 1);
+    kde_eval(u, kp->kernel, kp->h, S->x, S->y, m);
+    for (long j=0;j<m;j++) S->y[j] *= unit;
+}
+/* the normal density of a sample's mean and standard deviation, as a line */
+static int normal_line(const USample *u, double lo, double hi, double unit, GSeries *S){
+    double mean, sd; usample_moments(u, &mean, &sd);
+    if (!(sd > 0)) return 0;
+    memset(S, 0, sizeof *S);
+    S->kind = GS_LINE; S->n = 101;
+    S->x = malloc(101*sizeof(double)); S->y = malloc(101*sizeof(double));
+    for (int q=0;q<=100;q++){ double xx = lo + (hi-lo)*q/100.0, z = (xx-mean)/sd;
+        S->x[q] = xx; S->y[q] = unit*exp(-0.5*z*z)/(sd*2.5066282746310002); }
+    snprintf(S->legend_label, sizeof S->legend_label, "Normal density");
+    return 1;
+}
+
 /* the k-th word of a style option that lists one value for each y
  * variable -- lcolor(navy maroon) -- or the whole text when it is one word */
 static const char *kth_word(const char *arg, int k, int nk, char *buf, size_t n){
@@ -1331,7 +1611,11 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
     else if (!strcmp(kind,"lowess"))    S->kind = GS_LOWESS;
     else if (!strcmp(kind,"lfit")){ S->kind = GS_LINE; fit = 1; }
     else if (!strcmp(kind,"qfit")){ S->kind = GS_LINE; fit = 2; }
-    else { tea_err("twoway: unknown plot type `%s' (tea has: scatter line connected tsline lowess lfit qfit)\n", kind); return 198; }
+    else if (!strcmp(kind,"bar"))       S->kind = GS_BAR;
+    else if (!strcmp(kind,"area"))      S->kind = GS_AREA;
+    else { tea_err("twoway: unknown plot type `%s' (tea has: scatter line connected tsline area bar histogram kdensity lowess lfit qfit)\n", kind); return 198; }
+    double barwidth = 1;
+    int filled = S->kind == GS_BAR || S->kind == GS_AREA;
     /* weights size the markers of a scatter and enter a fit; a line and
      * a smooth have none, in Stata as here */
     if (wexp && wexp[0] && !(S->kind == GS_SCATTER || S->connected || fit)){
@@ -1348,14 +1632,21 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
                  || !strcmp(nm,"msymbol")||!strcmp(nm,"msym")||!strcmp(nm,"msize");
         const char *arg = style ? kth_word(arg0, k, nk, wb, sizeof wb) : arg0;
         if (!arg) continue;
-        if      (!strcmp(nm,"lcolor")||!strcmp(nm,"clcolor"))
+        if (filled && (!strcmp(nm,"lcolor")||!strcmp(nm,"fcolor")||!strcmp(nm,"barwidth")||!strcmp(nm,"base"))){
+            /* a bar and an area: fcolor() fills, lcolor() is the outline */
+            if      (!strcmp(nm,"lcolor")) snprintf(S->mcol,sizeof S->mcol,"%s",color_hex(arg));
+            else if (!strcmp(nm,"fcolor")) snprintf(S->color,sizeof S->color,"%s",color_hex(arg));
+            else if (!strcmp(nm,"barwidth")){ barwidth = atof(arg); if (!(barwidth > 0)){ tea_err("twoway: barwidth(#) is a positive number\n"); return 198; } }
+            else S->base = atof(arg);
+        }
+        else if (!strcmp(nm,"lcolor")||!strcmp(nm,"clcolor"))
             snprintf(S->color,sizeof S->color,"%s",color_hex(arg));
         else if (!strcmp(nm,"mcolor")){
             const char *hx = color_hex(arg);
             snprintf(S->mcol,sizeof S->mcol,"%s",hx);
             if (S->kind == GS_SCATTER && !S->color[0]) snprintf(S->color,sizeof S->color,"%s",hx);
         }
-        else if (!strcmp(nm,"color")){ const char *hx = color_hex(arg); snprintf(S->color,sizeof S->color,"%s",hx); snprintf(S->mcol,sizeof S->mcol,"%s",hx); }
+        else if (!strcmp(nm,"color")){ const char *hx = color_hex(arg); snprintf(S->color,sizeof S->color,"%s",hx); if (!filled) snprintf(S->mcol,sizeof S->mcol,"%s",hx); }
         else if (!strcmp(nm,"lpattern")||!strcmp(nm,"clpattern")) snprintf(S->lpattern,sizeof S->lpattern,"%s",arg);
         else if (!strcmp(nm,"lwidth")||!strcmp(nm,"clwidth")){ S->lwidth = line_width(arg); }
         else if (!strcmp(nm,"msymbol")||!strcmp(nm,"msym")){ marker_shape(arg, S); }
@@ -1385,8 +1676,12 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
     /* a line joins its points in the order of the data, as in Stata,
      * unless sort is given; a smooth or a fit needs them in x order.
      * (Until v1.6.100 tea's twoway sorted every line.) */
-    if (S->kind == GS_LOWESS || fit || (S->kind == GS_LINE && S->do_sort))
+    if (S->kind == GS_LOWESS || fit || ((S->kind == GS_LINE || S->kind == GS_AREA) && S->do_sort))
         series_sort_x(S->x, S->y, S->mlab, S->w, S->n);
+    if (S->kind == GS_BAR){                    /* a bar stands on its x, barwidth() wide (1) */
+        for (size_t r=0;r<S->n;r++) S->x[r] -= barwidth/2;
+        S->barw = barwidth;
+    }
     if (S->kind == GS_LOWESS)
         lowess_smooth(S->x, S->y, S->n, S->bwidth, S->lw_mean, S->lw_adjust);
     if (fit && S->n >= (size_t)(fit+1)){
@@ -1437,6 +1732,61 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
     return 0;
 }
 
+/* lcolor() lpattern() lwidth() of a curve */
+static void curve_style(const char *opts, GSeries *S){
+    char a[128];
+    if (opt_find_nth(opts,"lcolor",0,a,sizeof a) || opt_find_nth(opts,"color",0,a,sizeof a)) snprintf(S->color,sizeof S->color,"%s",color_hex(a));
+    if (opt_find_nth(opts,"lpattern",0,a,sizeof a)) snprintf(S->lpattern,sizeof S->lpattern,"%s",a);
+    if (opt_find_nth(opts,"lwidth",0,a,sizeof a)) S->lwidth = line_width(a);
+}
+/* color() fcolor() lcolor() gap() addlabels of bars */
+static void bar_style(const char *opts, GSeries *S){
+    char a[128];
+    if (opt_find_nth(opts,"color",0,a,sizeof a) || opt_find_nth(opts,"fcolor",0,a,sizeof a)) snprintf(S->color,sizeof S->color,"%s",color_hex(a));
+    if (opt_find_nth(opts,"lcolor",0,a,sizeof a)) snprintf(S->mcol,sizeof S->mcol,"%s",color_hex(a));
+    if (opt_find_nth(opts,"gap",0,a,sizeof a)){ double gp = atof(a); if (gp > 0 && gp < 100) S->bargap = gp/100; }
+    if (opt_find_nth(opts,"addlabels",0,a,sizeof a) || opt_find_nth(opts,"addl",0,a,sizeof a)) S->barlab = 1;
+}
+/* twoway's plots of one variable: (histogram x, bin(8)) and (kdensity x) */
+static int add_uni(Cmd *c, const char *kind, const char *vn, const char *ifexp, long in_lo, long in_hi,
+                   const char *wexp, int wty, const char *opts, GSpec *g){
+    if (g->ns >= 32){ tea_err("twoway: at most 32 series\n"); return 198; }
+    int isk = !strcmp(kind, "kdensity");
+    if (wexp[0] && !isk && wty > 1){ tea_err("%s: histogram takes fweight only\n", g_who); return 101; }
+    if (wexp[0] && isk && wty == 3){ tea_err("%s: kdensity takes fweight and aweight\n", g_who); return 101; }
+    int vi = gvar_num(c, vn, g_who); if (vi < 0) return 111;
+    USample u;
+    int rc = usample(c, vi, ifexp, in_lo, in_hi, wexp, isk ? (wty ? wty : 2) : 1, &u);
+    if (rc) return rc;
+    const char *xl = c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn;
+    GSeries *S = &g->s[g->ns];
+    if (u.n == 0){                               /* no rows: a plot with nothing in it, as a scatter has */
+        memset(S, 0, sizeof *S); S->kind = GS_LINE;
+        snprintf(S->legend_label, sizeof S->legend_label, isk ? "kdensity %.60s" : "Density", vn);
+        g->ns++; usample_free(&u); return 0;
+    }
+    if (isk){
+        KPlan kp; rc = kde_plan(&u, opts, &kp, "kdensity");
+        if (rc){ usample_free(&u); return rc; }
+        kde_line(&u, &kp, 1.0, S);
+        curve_style(opts, S);
+        snprintf(S->legend_label, sizeof S->legend_label, "kdensity %.60s", vn);
+    } else {
+        HPlan h; rc = hist_plan(&u, opts, &h);
+        if (rc){ usample_free(&u); return rc; }
+        hist_bars(&u, &h, S);
+        S->color[0] = 0;                         /* the color of its place among the plots */
+        bar_style(opts, S);
+    }
+    usample_free(&u);
+    g->ns++;
+    if (!g->xdef_n){ snprintf(g->xdef, sizeof g->xdef, "%.95s", xl); g->xdef_n = 1; }
+    else if (strcmp(g->xdef, xl)) g->xdef_n = 2;
+    if (!g->ydef_n){ snprintf(g->ydef, sizeof g->ydef, "%.95s", S->legend_label); g->ydef_n = 1; }
+    else if (strcmp(g->ydef, S->legend_label)) g->ydef_n = 2;
+    return 0;
+}
+
 /* a plot's text: `kind y1 [y2 ...] x [if EXPR] [in RANGE] [, opts]`.  Each
  * y variable is a series.  (Until v1.6.100 the words after the second were
  * passed over: `line y1 y2 x' drew y1 against y2.) */
@@ -1448,8 +1798,8 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
     kind[k]=0;
     char vars[17][64]; int nvars = 0;
     char ifx[512]=""; char opts[1024]=""; long in_lo = gin_lo, in_hi = gin_hi;
-    char wx[256]="";
-    if (global_w && global_w[0]) snprintf(wx, sizeof wx, "%s", global_w);
+    char wx[256]=""; int wty = 0;               /* 1 fweight 2 aweight 3 pweight, 0 [weight=] or none */
+    if (global_w && global_w[0]){ snprintf(wx, sizeof wx, "%s", global_w); wty = c->wtype; }
     for (;;){
         while (*p==' ') p++;
         if (!*p) break;
@@ -1471,6 +1821,7 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
             size_t L = strlen(wt);
             int okw = L >= 1 && (!strncmp(wt, "weight", L) || (L >= 2 && (!strncmp(wt, "aweight", L) || !strncmp(wt, "fweight", L) || !strncmp(wt, "pweight", L))));
             if (!okw){ tea_err("%s: %s is not supported by this command (aweight, fweight, pweight)\n", g_who, wt[0]?wt:"this weight"); return 101; }
+            wty = wt[0]=='f' ? 1 : wt[0]=='a' ? 2 : wt[0]=='p' ? 3 : 0;
             continue;
         }
         if (!strncmp(p,"if ",3) || !strncmp(p,"if(",3)){
@@ -1518,16 +1869,21 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
         snprintf(vars[nvars++], 64, "%s", c->f->vars[c->f->ts_time].name);
         snprintf(kind, sizeof kind, "line");
     }
-    if (nvars < 2){ tea_err("%s: a plot needs `%s yvar xvar'\n", g_who, kind[0]?kind:"scatter"); return 198; }
+    int uni = !strcmp(kind, "kdensity") || !strcmp(kind, "histogram") || !strcmp(kind, "hist");
+    if (uni && nvars != 1){ tea_err("%s: `%s' takes one variable\n", g_who, kind); return 198; }
+    if (!uni && nvars < 2){ tea_err("%s: a plot needs `%s yvar xvar'\n", g_who, kind[0]?kind:"scatter"); return 198; }
 
-    /* combine a global (top-level) if with the per-series if */
-    char combined[1100];
+    /* combine a global (top-level) if with the per-series if, and with
+     * the panel of by() */
+    char combined[1700], c0[1100];
     if (global_if && global_if[0] && ifx[0])
-        snprintf(combined,sizeof combined,"(%s) & (%s)", global_if, ifx);
+        snprintf(c0,sizeof c0,"(%s) & (%s)", global_if, ifx);
     else if (global_if && global_if[0])
-        snprintf(combined,sizeof combined,"%s", global_if);
+        snprintf(c0,sizeof c0,"%s", global_if);
     else
-        snprintf(combined,sizeof combined,"%s", ifx);
+        snprintf(c0,sizeof c0,"%s", ifx);
+    with_by(c0, combined, sizeof combined);
+    if (uni) return add_uni(c, kind, vars[0], combined, in_lo, in_hi, wx, wty, opts, g);
     for (int y=0; y<nvars-1; y++){
         int rc = add_series(c, kind, vars[y], vars[nvars-1], combined, in_lo, in_hi, wx, opts, y, nvars-1, g);
         if (rc) return rc;
@@ -1821,27 +2177,268 @@ static void t_synonyms(char *s){
             *p = 'x';
     }
 }
+/* ======================================================================== */
+/* by(): one panel for each group, on the axes of all                       */
+/* ======================================================================== */
+/* take NAME(...) or NAME out of an option string; its argument into arg */
+static int opts_take(char *opts, const char *name, char *arg, size_t na){
+    int d = 0, q = 0; size_t L = strlen(name);
+    if (arg && na) arg[0] = 0;
+    for (char *p = opts; *p; p++){
+        if (*p=='"'){ q = !q; continue; }
+        if (q) continue;
+        if (*p=='('){ d++; continue; }
+        if (*p==')'){ d--; continue; }
+        if (d==0 && (p==opts || p[-1]==' ' || p[-1]==',') && !strncmp(p, name, L) && (p[L]=='(' || p[L]==' ' || p[L]==0)){
+            char *e = p + L;
+            if (*e=='('){
+                int d2 = 0, q2 = 0; char *st = e+1;
+                for (; *e; e++){
+                    if (*e=='"') q2 = !q2;
+                    else if (!q2 && *e=='(') d2++;
+                    else if (!q2 && *e==')'){ d2--; if (!d2) break; }
+                }
+                if (arg && na) snprintf(arg, na, "%.*s", (int)(e - st), st);
+                if (*e) e++;
+            }
+            memmove(p, e, strlen(e)+1);
+            return 1;
+        }
+    }
+    return 0;
+}
+typedef struct { double nv[4]; const char *sv[4]; char label[200]; char filter[700]; } ByLevel;
+typedef struct { Frame *f; int *vi; int nv; } ByCmpCtx;
+static ByCmpCtx g_bycmp;
+static int bylevel_cmp(const void *a, const void *b){
+    const ByLevel *x = a, *y = b;
+    for (int k=0;k<g_bycmp.nv;k++){
+        int cmp;
+        if (g_bycmp.f->vars[g_bycmp.vi[k]].type == VT_STR) cmp = strcmp(x->sv[k], y->sv[k]);
+        else cmp = (x->nv[k] > y->nv[k]) - (x->nv[k] < y->nv[k]);
+        if (cmp) return cmp;
+    }
+    return 0;
+}
+typedef int (*PanelFn)(Cmd *c, void *ctx, const char *opts, GSpec *g, size_t *npts);
+typedef struct { GSpec *P; int np, cols; char title[200], subtitle[200], note[240]; } ByCtx;
+static void by_render(void *v, FILE *o){
+    ByCtx *b = v;
+    int rows = (b->np + b->cols - 1) / b->cols;
+    int mt = (b->title[0] ? 34 : 0) + (b->subtitle[0] ? 18 : 0), mb = b->note[0] ? 20 : 0;
+    int CW = b->cols*GW, CH = rows*GH + mt + mb;
+    char esc[512];
+    fprintf(o, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" "
+               "viewBox=\"0 0 %d %d\" font-family=\"Helvetica,Arial,sans-serif\">\n", CW, CH, CW, CH);
+    fprintf(o, "<rect width=\"%d\" height=\"%d\" fill=\"white\"/>\n", CW, CH);
+    if (b->title[0]){
+        g_xml_escape(b->title, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"22\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"bold\">%s</text>\n", CW/2, esc);
+    }
+    if (b->subtitle[0]){
+        g_xml_escape(b->subtitle, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" font-size=\"13\">%s</text>\n", CW/2, b->title[0] ? 44 : 20, esc);
+    }
+    for (int i=0;i<b->np;i++){
+        char *body = NULL; size_t blen = 0;
+        FILE *m = open_memstream(&body, &blen);
+        if (!m) continue;
+        render_twoway(&b->P[i], m);
+        fclose(m);
+        const char *tagend = strchr(body, '>');
+        if (tagend){
+            fprintf(o, "<svg x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" viewBox=\"0 0 %d %d\">\n",
+                    (i % b->cols)*GW, mt + (i / b->cols)*GH, GW, GH, GW, GH);
+            fputs(tagend+1, o);                  /* its own </svg> closes the panel */
+        }
+        free(body);
+    }
+    if (b->note[0]){
+        g_xml_escape(b->note, esc, sizeof esc);
+        fprintf(o, "<text x=\"12\" y=\"%d\" font-size=\"11\" fill=\"#555555\">%s</text>\n", CH-7, esc);
+    }
+    fprintf(o, "</svg>\n");
+}
+/* byarg: what stood in by( ).  opts: the options of the graph without it.
+ * fn makes the graph of the rows g_by_filter names. */
+static int by_run(Cmd *c, const char *byarg, const char *opts, PanelFn fn, void *ctx){
+    char vars[256], sub[1024] = "";
+    { int d = 0, q = 0; const char *cm = NULL;
+      for (const char *p = byarg; *p; p++){
+          if (*p=='"') q = !q; else if (!q && *p=='(') d++; else if (!q && *p==')') d--;
+          else if (!q && d==0 && *p==','){ cm = p; break; } }
+      if (cm){ snprintf(vars, sizeof vars, "%.*s", (int)(cm - byarg), byarg); snprintf(sub, sizeof sub, "%s", cm+1); }
+      else snprintf(vars, sizeof vars, "%s", byarg); }
+    int vi[4], nv = 0;
+    { char *sp = NULL; char tmp[256]; snprintf(tmp, sizeof tmp, "%s", vars);
+      for (char *t = strtok_r(tmp, " ", &sp); t; t = strtok_r(NULL, " ", &sp)){
+          if (nv >= 4){ tea_err("%s: by() takes up to four variables\n", g_who); return 103; }
+          int v = var_find(c->f, t);
+          if (v < 0){ tea_err("%s: by(): variable %s not found\n", g_who, t); return 111; }
+          vi[nv++] = v;
+      } }
+    if (!nv){ tea_err("%s: by() needs a variable\n", g_who); return 198; }
+    /* the suboptions of by() */
+    ByCtx bc; memset(&bc, 0, sizeof bc);
+    int total = 0, cols = 0, rows = 0, free_x = 0, free_y = 0, leg_off = 0, note_set = 0;
+    { const char *cur = sub; char nm[64], arg[512];
+      while (opt_next(&cur, nm, sizeof nm, arg, sizeof arg)){
+          if      (!strcmp(nm,"total"))    total = 1;
+          else if (!strcmp(nm,"cols") || !strcmp(nm,"c")) cols = atoi(arg);
+          else if (!strcmp(nm,"rows") || !strcmp(nm,"r")) rows = atoi(arg);
+          else if (!strcmp(nm,"title")){ title_text(arg); snprintf(bc.title, sizeof bc.title, "%s", arg); }
+          else if (!strcmp(nm,"subtitle")){ title_text(arg); snprintf(bc.subtitle, sizeof bc.subtitle, "%s", arg); }
+          else if (!strcmp(nm,"note")){ title_text(arg); snprintf(bc.note, sizeof bc.note, "%s", arg); note_set = 1; }
+          else if (!strcmp(nm,"xrescale")) free_x = 1;
+          else if (!strcmp(nm,"yrescale")) free_y = 1;
+          else if (!strcmp(nm,"rescale")){ free_x = 1; free_y = 1; }
+          else if (!strcmp(nm,"legend")){ if (strstr(arg, "off")) leg_off = 1; else graph_note_undrawn("by(, legend())"); }
+          else if (!strcmp(nm,"compact") || !strcmp(nm,"iscale") || !strcmp(nm,"imargin") || !strcmp(nm,"graphregion")
+                || !strcmp(nm,"plotregion") || !strcmp(nm,"scale")) { /* the look of the frame */ }
+          else { char w[96]; snprintf(w, sizeof w, "by(, %s)", nm); graph_note_undrawn(w); }
+      } }
+    /* the groups: the different rows of the by variables, in their order */
+    Frame *f = c->f;
+    ByLevel *L = NULL; int nl = 0, cap = 0;
+    for (size_t r = 0; r < f->nobs; r++){
+        ByLevel t; memset(&t, 0, sizeof t); int miss = 0;
+        for (int k=0;k<nv;k++){
+            Variable *v = &f->vars[vi[k]];
+            if (v->type == VT_STR){ t.sv[k] = v->str[r] ? v->str[r] : ""; if (!t.sv[k][0]) miss = 1; }
+            else { t.nv[k] = v->num[r]; if (sv_is_miss(t.nv[k])) miss = 1; }
+        }
+        if (miss) continue;                      /* a row with no group is in no panel */
+        int found = 0;
+        for (int i=0;i<nl && !found;i++){
+            found = 1;
+            for (int k=0;k<nv;k++)
+                if (f->vars[vi[k]].type == VT_STR ? strcmp(L[i].sv[k], t.sv[k]) != 0 : L[i].nv[k] != t.nv[k]){ found = 0; break; }
+        }
+        if (found) continue;
+        if (nl >= 100){ free(L); tea_err("%s: by(): more than 100 groups\n", g_who); return 198; }
+        if (nl == cap){ cap = cap ? cap*2 : 16; L = realloc(L, (size_t)cap * sizeof *L); }
+        L[nl++] = t;
+    }
+    if (!nl){ free(L); tea_err("no observations\n"); return 2000; }
+    g_bycmp.f = f; g_bycmp.vi = vi; g_bycmp.nv = nv;
+    qsort(L, (size_t)nl, sizeof *L, bylevel_cmp);
+    for (int i=0;i<nl;i++){
+        size_t fo = 0, lo = 0;
+        for (int k=0;k<nv;k++){
+            Variable *v = &f->vars[vi[k]];
+            char one[120]; const char *lab;
+            if (v->type == VT_STR){
+                if (strchr(L[i].sv[k], '"')){ free(L); tea_err("%s: by(): a value of %s holds a quotation mark\n", g_who, v->name); return 198; }
+                fo += (size_t)snprintf(L[i].filter+fo, sizeof L[i].filter-fo, "%s(%s == \"%.200s\")", k?" & ":"", v->name, L[i].sv[k]);
+                lab = L[i].sv[k];
+            } else {
+                fo += (size_t)snprintf(L[i].filter+fo, sizeof L[i].filter-fo, "%s(%s == %.17g)", k?" & ":"", v->name, L[i].nv[k]);
+                lab = vallab_text(c->ws, v, L[i].nv[k]);
+                if (!lab){ g_tick_label(one, sizeof one, L[i].nv[k]); lab = one; }
+            }
+            if (fo >= sizeof L[i].filter){ free(L); tea_err("%s: by(): the values are too long\n", g_who); return 198; }
+            lo += (size_t)snprintf(L[i].label+lo, sizeof L[i].label-lo, "%s%.60s", k?", ":"", lab);
+            if (lo >= sizeof L[i].label) lo = sizeof L[i].label - 1;
+        }
+    }
+    /* a panel for each group, and one for all with total */
+    int npmax = nl + (total ? 1 : 0);
+    if (npmax < 1 || npmax > 101){ free(L); return 198; }
+    GSpec *P = calloc((size_t)npmax, sizeof *P);
+    int np = 0, rc = 0; size_t npts_all = 0;
+    for (int i=0;i<npmax && !rc;i++){
+        g_by_filter = i < nl ? L[i].filter : NULL;
+        size_t npts = 0;
+        memset(&P[np], 0, sizeof P[np]);
+        rc = fn(c, ctx, opts, &P[np], &npts);
+        g_by_filter = NULL;
+        if (rc){ gspec_free(&P[np]); break; }
+        if (!npts){ gspec_free(&P[np]); continue; }           /* no row of the sample is in this group */
+        const char *lab = i < nl ? L[i].label : "Total";
+        if (!P[np].title[0]) snprintf(P[np].title, sizeof P[np].title, "%.120s", lab);
+        else if (!P[np].subtitle[0]) snprintf(P[np].subtitle, sizeof P[np].subtitle, "%.150s", lab);
+        else { char t2[160]; snprintf(t2, sizeof t2, "%.60s, %.90s", lab, P[np].subtitle); snprintf(P[np].subtitle, sizeof P[np].subtitle, "%s", t2); }
+        if (np > 0 || leg_off) P[np].legend_off = 1;          /* one legend, in the first panel */
+        if (i < nl) npts_all += npts;                         /* the panel of all counts no row twice */
+        np++;
+    }
+    if (!rc && !np){ tea_err("no observations\n"); rc = 2000; }
+    if (!rc && np > 36){ tea_err("%s: by(): %d panels is more than tea will draw (36)\n", g_who, np); rc = 198; }
+    if (!rc){
+        /* the same axes in every panel, unless xrescale, yrescale */
+        double x0=0,x1=0,y0=0,y1=0; int have = 0;
+        for (int i=0;i<np;i++){
+            double a,b,d,e;
+            if (!gspec_extent(&P[i], &a, &b, &d, &e)) continue;
+            if (!have){ x0=a; x1=b; y0=d; y1=e; have = 1; }
+            if (a<x0) x0=a; if (b>x1) x1=b; if (d<y0) y0=d; if (e>y1) y1=e;
+        }
+        if (have) for (int i=0;i<np;i++){
+            P[i].has_ext = (free_x ? 0 : 1) | (free_y ? 0 : 2);
+            P[i].ext_xlo = x0; P[i].ext_xhi = x1; P[i].ext_ylo = y0; P[i].ext_yhi = y1;
+        }
+        if (cols <= 0 && rows > 0) cols = (np + rows - 1) / rows;
+        if (cols <= 0){ cols = (int)ceil(sqrt((double)np)); }
+        if (cols > np) cols = np;
+        if (cols < 1) cols = 1;
+        bc.P = P; bc.np = np; bc.cols = cols;
+        if (!note_set){
+            size_t no = (size_t)snprintf(bc.note, sizeof bc.note, "Graphs by ");
+            for (int k=0;k<nv && no < sizeof bc.note;k++){
+                Variable *v = &f->vars[vi[k]];
+                no += (size_t)snprintf(bc.note+no, sizeof bc.note-no, "%s%.60s", k ? (k==nv-1 ? " and " : ", ") : "", v->vlabel[0] ? v->vlabel : v->name);
+            }
+        }
+        graph_undrawn_report();
+        char keep[2048]; snprintf(keep, sizeof keep, "%s", c->options);
+        snprintf(c->options, sizeof c->options, "%.2047s", opts);
+        rc = graph_emit(c, by_render, &bc, npts_all);
+        snprintf(c->options, sizeof c->options, "%s", keep);
+    }
+    for (int i=0;i<np;i++) gspec_free(&P[i]);
+    free(P); free(L);
+    return rc;
+}
+
+typedef struct { const char *first; } TwBy;
+static int tw_panel(Cmd *c, void *ctx, const char *opts, GSpec *g, size_t *npts){
+    static char scratch[4200];
+    int rc = twoway_parse(c, ((TwBy*)ctx)->first, g, scratch, sizeof scratch);
+    if (rc) return rc;
+    parse_globals(opts, g, NULL);
+    *npts = 0; for (int s=0;s<g->ns;s++) *npts += g->s[s].n;
+    return 0;
+}
 static int twoway_run(Cmd *c, const char *first){
-    GSpec g; memset(&g, 0, sizeof g);
+    GSpec *g = calloc(1, sizeof *g);
     g_undrawn[0] = 0;
     g_who = first ? first : "twoway";
     int nv0 = c->f->nvar;
     static char gopts[4200];
-    int rc = twoway_parse(c, first, &g, gopts, sizeof gopts);
+    int rc = twoway_parse(c, first, g, gopts, sizeof gopts);
     if (!rc){
         t_synonyms(gopts);
-        parse_globals(gopts, &g, NULL);
-        graph_undrawn_report();
-        size_t npts = 0; for (int s=0;s<g.ns;s++) npts += g.s[s].n;
-        TwCtx ctx = { &g };
-        /* name() and saving() are read from the options of the graph,
-         * wherever they stood */
-        char keep[2048]; snprintf(keep, sizeof keep, "%s", c->options);
-        snprintf(c->options, sizeof c->options, "%.2047s", gopts);
-        rc = graph_emit(c, tw_render, &ctx, npts);
-        snprintf(c->options, sizeof c->options, "%s", keep);
+        char byarg[1200];
+        if (opts_take(gopts, "by", byarg, sizeof byarg)){
+            /* by(): the graph again for each group */
+            gspec_free(g); memset(g, 0, sizeof *g);
+            g_undrawn[0] = 0;
+            TwBy tb = { first };
+            rc = by_run(c, byarg, gopts, tw_panel, &tb);
+        } else {
+            parse_globals(gopts, g, NULL);
+            graph_undrawn_report();
+            size_t npts = 0; for (int s=0;s<g->ns;s++) npts += g->s[s].n;
+            TwCtx ctx = { g };
+            /* name() and saving() are read from the options of the graph,
+             * wherever they stood */
+            char keep[2048]; snprintf(keep, sizeof keep, "%s", c->options);
+            snprintf(c->options, sizeof c->options, "%.2047s", gopts);
+            rc = graph_emit(c, tw_render, &ctx, npts);
+            snprintf(c->options, sizeof c->options, "%s", keep);
+        }
     }
-    gspec_free(&g);
+    gspec_free(g); free(g);
     tsop_drop_temps(c->f, c->f->nvar - nv0);         /* D.x and the like */
     return rc;
 }
@@ -1855,146 +2452,229 @@ int graph_single(Cmd *c, const char *kind);
 int graph_single(Cmd *c, const char *kind){ return twoway_run(c, kind); }
 
 /* ---- histogram --------------------------------------------------------- *
- * histogram var [if] [in] [, bin(#) | width(#) start(#) | discrete]
- *     [density | fraction | frequency | percent] [normal]
- *     [color() fcolor() lcolor()] and the options of a twoway graph.
+ * histogram var [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]
+ *     [density | fraction | frequency | percent] [normal] [kdensity]
+ *     [addlabels] [gap(#)] [color() fcolor() lcolor()] [by(vars)]
+ *     and the options of a twoway graph.
  * The bins are Stata's: k = min(sqrt(N), 10 log10(N)) of them unless
  * bin() or width() says otherwise, from the smallest value (or start())
  * in steps of (max - start)/k.  r(N), r(bin), r(width), r(start), r(min),
- * r(max), r(area) tell what was drawn. */
+ * r(max), r(area) tell what was drawn.  With by() the bins are those of
+ * the whole sample, in every panel. */
+typedef struct { int vi; const char *vn; const HPlan *plan; const char *hopts; } HistBy;
+/* the bars of the rows of ifexp, the normal curve and the kernel density
+ * over them, and the titles of the axes.  plan: the bins to use, or NULL
+ * to make them from these rows (into *used). */
+static int hist_build(Cmd *c, int vi, const char *vn, const char *ifexp, const char *opts,
+                      const HPlan *plan, HPlan *used, GSpec *g, long *nobs, double *Wout){
+    char ob[64];
+    USample u;
+    int rc = usample(c, vi, ifexp, c->in_lo, c->in_hi, c->wexp, 1, &u);
+    if (rc) return rc;
+    *nobs = u.n; if (Wout) *Wout = u.W;
+    if (u.n == 0){ usample_free(&u); return 0; }
+    HPlan own;
+    if (!plan){ rc = hist_plan(&u, opts, &own); if (rc){ usample_free(&u); return rc; } plan = &own; }
+    if (used) *used = *plan;
+    hist_bars(&u, plan, &g->s[0]);
+    bar_style(opts, &g->s[0]);
+    g->ns = 1;
+    double lo = g->s[0].x[0], hi = g->s[0].x[plan->nb-1] + plan->width;
+    double area = hist_area(plan, u.W);
+    /* normal: the normal density with the sample's mean and standard
+     * deviation, on the scale of the bars */
+    if (opt_find_nth(opts,"normal",0,ob,sizeof ob) || opt_find_nth(opts,"norm",0,ob,sizeof ob)){
+        if (normal_line(&u, lo, hi, area, &g->s[g->ns])){ snprintf(g->s[g->ns].color, sizeof g->s[g->ns].color, "#c0392b"); g->ns++; }
+        else graph_note_undrawn("normal (the values do not vary)");
+    }
+    /* kdensity: the kernel density of the sample, on the same scale */
+    if (opt_find_nth(opts,"kdensity",0,ob,sizeof ob) || opt_find_nth(opts,"kden",0,ob,sizeof ob)){
+        KPlan kp;
+        if (u.n >= 2 && kde_bw_default(&u) > 0 && !kde_plan(&u, "", &kp, "histogram")){
+            kp.m = 101; kp.lo = lo; kp.hi = hi;
+            kde_line(&u, &kp, area, &g->s[g->ns]);
+            snprintf(g->s[g->ns].color, sizeof g->s[g->ns].color, "#2e7d4f");
+            snprintf(g->s[g->ns].legend_label, sizeof g->s[g->ns].legend_label, "Kernel density");
+            g->ns++;
+        } else graph_note_undrawn("kdensity (the values do not vary)");
+    }
+    usample_free(&u);
+    g->legend_off = 1;                           /* a histogram has no legend */
+    snprintf(g->xdef, sizeof g->xdef, "%.95s", c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn); g->xdef_n = 1;
+    snprintf(g->ydef, sizeof g->ydef, "%s", hist_scale_name(plan->scale)); g->ydef_n = 1;
+    return 0;
+}
+static const char *const g_hist_opts[] = { "bin","bins","width","start","discrete","d","density","den","fraction","frac",
+    "frequency","freq","percent","normal","norm","kdensity","kden","color","fcolor","lcolor","gap","addlabels","addl", NULL };
+static int hist_panel(Cmd *c, void *ctx, const char *opts, GSpec *g, size_t *npts){
+    HistBy *hb = ctx;
+    char cond[1700]; long n = 0;
+    int rc = hist_build(c, hb->vi, hb->vn, with_by(c->ifexp, cond, sizeof cond), hb->hopts, hb->plan, NULL, g, &n, NULL);
+    if (rc) return rc;
+    *npts = (size_t)n;
+    if (n) parse_globals(opts, g, g_hist_opts);
+    return 0;
+}
 int graph_histogram(Cmd *c);
 int graph_histogram(Cmd *c){
     char vn[65]="", rest[8]="";
     if (sscanf(c->varlist, "%64s %7s", vn, rest) != 1){
         tea_err("syntax: histogram var [if] [in] [, bin(#) width(#) start(#) frequency options]\n"); return 198; }
     int nv0 = c->f->nvar;
+    g_who = "histogram";
+    g_undrawn[0] = 0;
     int vi = gvar_num(c, vn, "histogram");
     if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return 111; }
-    /* (gvar_num names the command itself) */
-    GSpec g; memset(&g, 0, sizeof g);
-    g_undrawn[0] = 0;
-    g_who = "histogram";
-    #define HRET(RC) do{ gspec_free(&g); tsop_drop_temps(c->f, c->f->nvar - nv0); return (RC); }while(0)
-    double *xs = NULL, *dummy = NULL;
-    long n = collect_series(c->f, vi, -1, c->ifexp, c->in_lo, c->in_hi, NULL, NULL, NULL, &dummy, &xs, NULL);
-    free(dummy);
-    if (n < 0){ free(xs); HRET(198); }
-    if (n == 0){ free(xs); tea_err("no observations\n"); HRET(2000); }
-    double dmin = xs[0], dmax = xs[0], sum = 0;
-    for (long i=0;i<n;i++){ if (xs[i]<dmin) dmin=xs[i]; if (xs[i]>dmax) dmax=xs[i]; sum += xs[i]; }
-    char ob[64];
-    int nb = 0; double width = 0, start = dmin; int have_bin = 0, have_w = 0;
-    if (opt_find_nth(c->options,"bin",0,ob,sizeof ob) || opt_find_nth(c->options,"bins",0,ob,sizeof ob)){
-        char *e; long t = strtol(ob,&e,10);
-        if (e==ob || *e || t < 1 || t > 10000){ free(xs); tea_err("histogram: bin(#) is a whole number, 1 or more\n"); HRET(198); }
-        nb = (int)t; have_bin = 1; }
-    if (opt_find_nth(c->options,"width",0,ob,sizeof ob)){
-        char *e; width = strtod(ob,&e);
-        if (e==ob || *e || !(width > 0)){ free(xs); tea_err("histogram: width(#) is a positive number\n"); HRET(198); }
-        have_w = 1; }
-    if (opt_find_nth(c->options,"start",0,ob,sizeof ob)){
-        char *e; start = strtod(ob,&e);
-        if (e==ob || *e){ free(xs); tea_err("histogram: start(#) is a number\n"); HRET(198); }
-        if (start > dmin){ free(xs); tea_err("histogram: start(%g) is above the smallest value, %g\n", start, dmin); HRET(198); }
-    }
-    int discrete = opt_find_nth(c->options,"discrete",0,ob,sizeof ob) || opt_find_nth(c->options,"d",0,ob,sizeof ob);
-    if (have_bin && have_w){ free(xs); tea_err("histogram: bin() and width() are two ways to say the same; give one\n"); HRET(198); }
-    if (discrete && have_bin){ free(xs); tea_err("histogram: bin() does not go with discrete (the bins are the values; width() sets their step)\n"); HRET(198); }
-    if (discrete){
-        if (!have_w){
-            /* the smallest difference between two different values */
-            double *t = malloc((size_t)n * sizeof *t);
-            for (long i=0;i<n;i++) t[i] = xs[i];
-            qsort(t, (size_t)n, sizeof *t, cmp_dbl);
-            width = 0;
-            for (long i=1;i<n;i++){ double d = t[i]-t[i-1]; if (d > 0 && (width == 0 || d < width)) width = d; }
-            free(t);
-            if (!(width > 0)) width = 1;
-        }
-        nb = (int)floor((dmax - start)/width + 1e-9) + 1;
-    } else if (have_w){
-        nb = (int)ceil((dmax - start)/width - 1e-9); if (nb < 1) nb = 1;
-    } else {
-        if (!have_bin){ double k1 = sqrt((double)n), k2 = 10.0*log10((double)n); nb = (int)floor((k1 < k2 ? k1 : k2) + 1e-9); if (nb < 1) nb = 1; }
-        width = (dmax - start)/nb;
-        if (!(width > 0)) width = 1;
-    }
-    if (nb > 10000){ free(xs); tea_err("histogram: %d bins is more than tea will draw\n", nb); HRET(198); }
-    int scale = 0;                               /* 0 density, 1 fraction, 2 frequency, 3 percent */
-    int nsc = 0;
-    if (opt_find_nth(c->options,"density",0,ob,sizeof ob) || opt_find_nth(c->options,"den",0,ob,sizeof ob)){ scale = 0; nsc++; }
-    if (opt_find_nth(c->options,"fraction",0,ob,sizeof ob) || opt_find_nth(c->options,"frac",0,ob,sizeof ob)){ scale = 1; nsc++; }
-    if (opt_find_nth(c->options,"frequency",0,ob,sizeof ob) || opt_find_nth(c->options,"freq",0,ob,sizeof ob)){ scale = 2; nsc++; }
-    if (opt_find_nth(c->options,"percent",0,ob,sizeof ob)){ scale = 3; nsc++; }
-    if (nsc > 1){ free(xs); tea_err("histogram: one of density, fraction, frequency, percent\n"); HRET(198); }
-
-    GSeries *S = &g.s[0]; memset(S, 0, sizeof *S);
-    S->kind = GS_BAR; S->barw = width; S->n = (size_t)nb;
-    S->x = malloc((size_t)nb*sizeof(double)); S->y = calloc((size_t)nb, sizeof(double));
-    g.ns = 1;
-    for (int b=0;b<nb;b++) S->x[b] = start + b*width - (discrete ? width/2 : 0);
-    for (long i=0;i<n;i++){
-        int b = discrete ? (int)floor((xs[i]-start)/width + 0.5) : (int)floor((xs[i]-start)/width);
-        if (b >= nb) b = nb-1;                   /* the largest value belongs to the last bin */
-        if (b < 0) b = 0;
-        S->y[b] += 1.0;
-    }
-    double unit = scale==0 ? 1.0/((double)n*width) : scale==1 ? 1.0/(double)n : scale==3 ? 100.0/(double)n : 1.0;
-    for (int b=0;b<nb;b++) S->y[b] *= unit;
-    snprintf(S->color, sizeof S->color, "#1f4e79");
-    if (opt_find_nth(c->options,"color",0,ob,sizeof ob) || opt_find_nth(c->options,"fcolor",0,ob,sizeof ob)) snprintf(S->color,sizeof S->color,"%s",color_hex(ob));
-    if (opt_find_nth(c->options,"lcolor",0,ob,sizeof ob)) snprintf(S->mcol,sizeof S->mcol,"%s",color_hex(ob));
-    snprintf(S->legend_label, sizeof S->legend_label, "%s",
-             scale==0 ? "Density" : scale==1 ? "Fraction" : scale==2 ? "Frequency" : "Percent");
-    /* normal: the normal density with the sample's mean and standard
-     * deviation, on the scale of the bars */
-    if (opt_find_nth(c->options,"normal",0,ob,sizeof ob) || opt_find_nth(c->options,"norm",0,ob,sizeof ob)){
-        double mean = sum/(double)n, ss = 0;
-        for (long i=0;i<n;i++) ss += (xs[i]-mean)*(xs[i]-mean);
-        double sd = n > 1 ? sqrt(ss/(double)(n-1)) : 0;
-        if (sd > 0){
-            GSeries *Nn = &g.s[1]; memset(Nn, 0, sizeof *Nn);
-            Nn->kind = GS_LINE; Nn->n = 101;
-            Nn->x = malloc(101*sizeof(double)); Nn->y = malloc(101*sizeof(double));
-            double lo = S->x[0], hi = S->x[nb-1] + width;
-            double un = scale==0 ? 1.0 : scale==1 ? width : scale==3 ? 100.0*width : (double)n*width;
-            for (int q=0;q<=100;q++){ double xx = lo + (hi-lo)*q/100.0, z = (xx-mean)/sd;
-                Nn->x[q] = xx; Nn->y[q] = un*exp(-0.5*z*z)/(sd*2.5066282746310002); }   /* sqrt(2 pi) */
-            snprintf(Nn->color, sizeof Nn->color, "#c0392b");
-            snprintf(Nn->legend_label, sizeof Nn->legend_label, "Normal density");
-            g.ns = 2;
-        } else graph_note_undrawn("normal (the values do not vary)");
-    }
-    free(xs);
-    g.legend_off = 1;                            /* a histogram has no legend unless legend(on) */
-    snprintf(g.xdef, sizeof g.xdef, "%.95s", c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn); g.xdef_n = 1;
-    snprintf(g.ydef, sizeof g.ydef, "%s", scale==0 ? "Density" : scale==1 ? "Fraction" : scale==2 ? "Frequency" : "Percent"); g.ydef_n = 1;
-    static const char *const hopts[] = { "bin","bins","width","start","discrete","d","density","den","fraction","frac",
-        "frequency","freq","percent","normal","norm","color","fcolor","lcolor","gap","barwidth","horizontal","hor", NULL };
-    parse_globals(c->options, &g, hopts);
+    GSpec *g = calloc(1, sizeof *g);
+    #define HRET(RC) do{ gspec_free(g); free(g); tsop_drop_temps(c->f, c->f->nvar - nv0); return (RC); }while(0)
+    HPlan h; long n = 0; double W = 0;
+    int rc = hist_build(c, vi, vn, c->ifexp, c->options, NULL, &h, g, &n, &W);
+    if (rc) HRET(rc);
+    if (n == 0){ tea_err("no observations\n"); HRET(2000); }
+    char ob[1200];
     if (opt_find_nth(c->options,"horizontal",0,ob,sizeof ob) || opt_find_nth(c->options,"hor",0,ob,sizeof ob)) graph_note_undrawn("horizontal");
-    if (opt_find_nth(c->options,"gap",0,ob,sizeof ob)) graph_note_undrawn("gap()");
-    graph_undrawn_report();
     /* what was drawn, as Stata's histogram stores it */
     { char bb[48];
       #define RSET(NM, FMT, V) do{ snprintf(bb, sizeof bb, FMT, V); mac_set(&c->ip->rret, NM, bb); }while(0)
-      RSET("r(N)", "%ld", n);
-      RSET("r(bin)", "%d", nb);
-      RSET("r(width)", "%.17g", width);
-      RSET("r(start)", "%.17g", start);
-      RSET("r(min)", "%.17g", dmin);
-      RSET("r(max)", "%.17g", dmax);
-      RSET("r(area)", "%.17g", scale==0 ? 1.0 : scale==1 ? width : scale==3 ? 100.0*width : (double)n*width);
+      RSET("r(N)", "%.17g", W);
+      RSET("r(bin)", "%d", h.nb);
+      RSET("r(width)", "%.17g", h.width);
+      RSET("r(start)", "%.17g", h.start);
+      RSET("r(min)", "%.17g", h.dmin);
+      RSET("r(max)", "%.17g", h.dmax);
+      RSET("r(area)", "%.17g", hist_area(&h, W));
       #undef RSET
     }
     if (!c->quiet){
-        if (discrete) printf("(start=%.8g, width=%.8g)\n", start, width);
-        else printf("(bin=%d, start=%.8g, width=%.8g)\n", nb, start, width);
+        if (h.discrete) printf("(start=%.8g, width=%.8g)\n", h.start, h.width);
+        else printf("(bin=%d, start=%.8g, width=%.8g)\n", h.nb, h.start, h.width);
     }
-    TwCtx ctx = { &g };
-    int rc = graph_emit(c, tw_render, &ctx, (size_t)n);
+    static char gopts[2100];
+    snprintf(gopts, sizeof gopts, "%s", c->options);
+    if (opts_take(gopts, "by", ob, sizeof ob)){
+        /* by(): the same bins in every panel */
+        gspec_free(g); memset(g, 0, sizeof *g);
+        HistBy hb = { vi, vn, &h, c->options };
+        rc = by_run(c, ob, gopts, hist_panel, &hb);
+        HRET(rc);
+    }
+    parse_globals(c->options, g, g_hist_opts);
+    graph_undrawn_report();
+    TwCtx ctx = { g };
+    rc = graph_emit(c, tw_render, &ctx, (size_t)n);
     HRET(rc);
     #undef HRET
+}
+
+/* ---- kdensity ---------------------------------------------------------- *
+ * kdensity var [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#)
+ *     normal generate(newx newd) at(var) nograph] and the options of twoway.
+ * The kernel density of a variable, at n(50) points from the smallest
+ * value less the width to the largest plus it, or at the values of at().
+ * r(bwidth), r(n), r(scale), r(kernel). */
+int graph_kdensity(Cmd *c);
+int graph_kdensity(Cmd *c){
+    char vn[65]="", rest[8]="";
+    if (sscanf(c->varlist, "%64s %7s", vn, rest) != 1){
+        tea_err("syntax: kdensity var [if] [in] [, kernel() bwidth(#) n(#) normal generate(x d) at(var) nograph]\n"); return 198; }
+    int nv0 = c->f->nvar;
+    g_who = "kdensity";
+    g_undrawn[0] = 0;
+    int vi = gvar_num(c, vn, "kdensity");
+    if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return 111; }
+    if (c->wtype == 3 || c->wtype == 4){ tsop_drop_temps(c->f, c->f->nvar - nv0); tea_err("kdensity: fweight and aweight\n"); return 101; }
+    USample u; KPlan kp;
+    GSpec *g = calloc(1, sizeof *g);
+    double *atx = NULL, *atd = NULL; size_t *atrow = NULL; long nat = 0;
+    #define KRET(RC) do{ usample_free(&u); gspec_free(g); free(g); free(atx); free(atd); free(atrow); \
+                         if (c->f->nvar > nv0 && !made) tsop_drop_temps(c->f, c->f->nvar - nv0); return (RC); }while(0)
+    int made = 0;
+    int rc = usample(c, vi, c->ifexp, c->in_lo, c->in_hi, c->wexp, c->wtype ? c->wtype : 2, &u);
+    if (rc){ u.x = u.w = NULL; KRET(rc); }
+    if (u.n == 0){ tea_err("no observations\n"); KRET(2000); }
+    rc = kde_plan(&u, c->options, &kp, "kdensity");
+    if (rc) KRET(rc);
+    char ob[256], gen[2][64] = {"",""}; int ngen = 0, ati = -1;
+    if (opt_find_nth(c->options,"at",0,ob,sizeof ob)){
+        char an[64]=""; sscanf(ob, "%63s", an);
+        ati = var_find(c->f, an);
+        if (ati < 0){ tea_err("kdensity: at(): variable %s not found\n", an); KRET(111); }
+        if (c->f->vars[ati].type != VT_NUM){ tea_err("kdensity: at(): %s is a string variable\n", an); KRET(109); }
+    }
+    if (opt_find_nth(c->options,"generate",0,ob,sizeof ob) || opt_find_nth(c->options,"gen",0,ob,sizeof ob)){
+        char extra[8]="";
+        ngen = sscanf(ob, "%63s %63s %7s", gen[0], gen[1], extra);
+        if (ngen < 1 || ngen > 2 || (ati >= 0 && ngen != 1) || (ati < 0 && ngen != 2)){
+            tea_err("kdensity: generate(newx newd), or generate(newd) with at(var)\n"); KRET(198); }
+        for (int k=0;k<ngen;k++) if (var_find(c->f, gen[k]) >= 0){ tea_err("variable %s already defined\n", gen[k]); KRET(110); }
+        if (ati < 0 && (size_t)kp.m > c->f->nobs){
+            tea_err("kdensity: generate() needs %ld rows for the points, and the data has %zu (lower n())\n", kp.m, c->f->nobs); KRET(198); }
+    }
+    GSeries *S = &g->s[0];
+    if (ati >= 0){
+        /* the density at the values of a variable, drawn in their order */
+        Variable *av = &c->f->vars[ati];
+        atx = malloc((c->f->nobs?c->f->nobs:1)*sizeof *atx); atd = malloc((c->f->nobs?c->f->nobs:1)*sizeof *atd);
+        atrow = malloc((c->f->nobs?c->f->nobs:1)*sizeof *atrow);
+        for (size_t r=0;r<c->f->nobs;r++) if (!sv_is_miss(av->num[r])){ atx[nat] = av->num[r]; atrow[nat] = r; nat++; }
+        if (!nat){ tea_err("kdensity: at(): %s has no values\n", av->name); KRET(2000); }
+        kde_eval(&u, kp.kernel, kp.h, atx, atd, nat);
+        memset(S, 0, sizeof *S);
+        S->kind = GS_LINE; S->n = (size_t)nat;
+        S->x = malloc((size_t)nat*sizeof(double)); S->y = malloc((size_t)nat*sizeof(double));
+        for (long j=0;j<nat;j++){ S->x[j] = atx[j]; S->y[j] = atd[j]; }
+        series_sort_x(S->x, S->y, NULL, NULL, S->n);
+        kp.m = nat;
+    } else kde_line(&u, &kp, 1.0, S);
+    snprintf(S->legend_label, sizeof S->legend_label, "Kernel density estimate");
+    g->ns = 1;
+    if (opt_find_nth(c->options,"normal",0,ob,sizeof ob) || opt_find_nth(c->options,"norm",0,ob,sizeof ob)){
+        if (normal_line(&u, S->x[0], S->x[S->n-1], 1.0, &g->s[1])){ snprintf(g->s[1].lpattern, sizeof g->s[1].lpattern, "dash"); g->ns = 2; }
+        else graph_note_undrawn("normal (the values do not vary)");
+    }
+    { char bb[48];
+      #define RSET(NM, FMT, V) do{ snprintf(bb, sizeof bb, FMT, V); mac_set(&c->ip->rret, NM, bb); }while(0)
+      RSET("r(bwidth)", "%.17g", kp.h);
+      RSET("r(n)", "%ld", kp.m);
+      RSET("r(scale)", "%.17g", 1.0/(u.W * kp.h));
+      mac_set(&c->ip->rret, "r(kernel)", kernel_names[kp.kernel]);
+      #undef RSET
+    }
+    snprintf(g->title, sizeof g->title, "Kernel density estimate");
+    snprintf(g->note, sizeof g->note, "kernel = %s, bandwidth = %.4f", kernel_names[kp.kernel], kp.h);
+    snprintf(g->xdef, sizeof g->xdef, "%.95s", c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn); g->xdef_n = 1;
+    snprintf(g->ydef, sizeof g->ydef, "Density"); g->ydef_n = 1;
+    static const char *const kopts[] = { "kernel","bwidth","bw","n","range","normal","norm","generate","gen","at","nograph",
+        "epanechnikov","epan2","biweight","cosine","gaussian","parzen","rectangle","triangle","lcolor","lpattern","lwidth","color", NULL };
+    curve_style(c->options, S);
+    parse_globals(c->options, g, kopts);
+    graph_undrawn_report();
+    rc = 0;
+    if (!opt_find_nth(c->options,"nograph",0,ob,sizeof ob)){
+        TwCtx ctx = { g };
+        rc = graph_emit(c, tw_render, &ctx, (size_t)u.n);
+    }
+    if (!rc && ngen){
+        /* the temporary variables of D.x go first: generate() adds at the end */
+        tsop_drop_temps(c->f, c->f->nvar - nv0); made = 1;
+        if (ati >= 0){
+            Variable *dv = var_add(c->f, gen[0], VT_NUM);
+            snprintf(dv->format, sizeof dv->format, "%%10.0g");
+            snprintf(dv->vlabel, sizeof dv->vlabel, "density: %.60s", vn);
+            for (long j=0;j<nat;j++) dv->num[atrow[j]] = atd[j];
+        } else {
+            Variable *xv = var_add(c->f, gen[0], VT_NUM);
+            snprintf(xv->format, sizeof xv->format, "%%10.0g");
+            snprintf(xv->vlabel, sizeof xv->vlabel, "%.80s", c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn);
+            for (long j=0;j<kp.m;j++) xv->num[j] = g->s[0].x[j];
+            Variable *dv = var_add(c->f, gen[1], VT_NUM);     /* var_add may move the variables: xv is not used after it */
+            snprintf(dv->format, sizeof dv->format, "%%10.0g");
+            snprintf(dv->vlabel, sizeof dv->vlabel, "density: %.60s", vn);
+            for (long j=0;j<kp.m;j++) dv->num[j] = g->s[0].y[j];
+        }
+    }
+    KRET(rc);
+    #undef KRET
 }
 
 /* trampoline ctx for graph box */
@@ -2076,12 +2756,450 @@ static int do_graph_box(Cmd *c){
         parse_over_sub(sub2[1], b.outL, b.nout, &b.outSt);
     } else { b.outSt.fontsz = 12; }
 
+    /* what is not drawn is named (v1.6.102; the options graph box does
+     * not read were passed over without a word) */
+    { static const char *const known[] = { "over","noout","nooutsides","title","note","name","saving","nodraw","noview",
+          "graphregion","plotregion","scheme","xsize","ysize","scale", NULL };
+      g_who = "graph box"; g_undrawn[0] = 0;
+      const char *cur = c->options; char nm[64], a0[512];
+      while (opt_next(&cur, nm, sizeof nm, a0, sizeof a0)) if (!name_in(nm, known)) graph_note_undrawn(nm);
+      graph_undrawn_report(); }
     { size_t npts=0; Variable *Y=&c->f->vars[yi];
       for (size_t r=0;r<c->f->nobs;r++){ if(mask&&!mask[r])continue; if(!sv_is_miss(Y->num[r]))npts++; }
       rc = graph_emit(c, box_render, &b, npts); }
 out:
     if (b.inL)  levels_free(b.inL,  b.nin);
     if (b.outL) levels_free(b.outL, b.nout);
+    free(mask);
+    return rc;
+}
+
+/* ======================================================================== */
+/* graph bar, graph hbar                                                    */
+/* ======================================================================== *
+ * graph bar [(stat)] yvars [(stat) yvars ...] [if] [, over(v) over(v2)
+ *     asyvars stack percentages blabel(bar[, format()]) bar(#, color())
+ *     title() subtitle() ytitle() note() legend() ylabel() yscale(range())
+ *     yline() name() saving()]
+ * A bar for each y variable's statistic in each category of over().
+ * stat: mean (default) median p1..p99 sd sum count min max iqr; with no
+ * variable, (percent) (the default) or (count) of the observations.
+ * graph hbar: the same with the bars lying down. */
+enum { BS_MEAN, BS_MEDIAN, BS_PCT, BS_SD, BS_SUM, BS_COUNT, BS_MIN, BS_MAX, BS_IQR, BS_NOBS, BS_PERCENT };
+typedef struct { int stat; double p; int vi; char label[120]; } BarY;
+typedef struct {
+    int horiz, stack;
+    int nser, nin, nout, has_in;
+    double *v;                                     /* [out][in][ser]; missing: no bar */
+    char serlab[32][120]; char colors[32][48];
+    GLevel *inL, *outL; OverStyle inSt, outSt;
+    char title[160], subtitle[160], ytitle[120], note[160];
+    GLab yl; int has_ysc; double ysc_lo, ysc_hi;
+    double yline_v[GMAXREF]; char yline_pat[GMAXREF][16]; char yline_col[GMAXREF][48]; double yline_w[GMAXREF]; int nyline;
+    int legend_off, blabel; char blfmt[24];
+} BarCtx;
+static int bar_stat_code(const char *w, double *p){
+    if (!strcmp(w,"mean")) return BS_MEAN;
+    if (!strcmp(w,"median")) return BS_MEDIAN;
+    if (!strcmp(w,"sd")) return BS_SD;
+    if (!strcmp(w,"sum") || !strcmp(w,"rawsum")) return BS_SUM;
+    if (!strcmp(w,"count")) return BS_COUNT;
+    if (!strcmp(w,"min")) return BS_MIN;
+    if (!strcmp(w,"max")) return BS_MAX;
+    if (!strcmp(w,"iqr")) return BS_IQR;
+    if (!strcmp(w,"percent")) return BS_PERCENT;
+    if (w[0]=='p' && isdigit((unsigned char)w[1])){ char *e; long q = strtol(w+1,&e,10); if (!*e && q >= 1 && q <= 99){ *p = (double)q; return BS_PCT; } }
+    return -1;
+}
+static double bar_stat(int stat, double p, double *v, size_t n){
+    if (stat == BS_COUNT) return (double)n;
+    if (!n) return SV_MISS;
+    double s = 0; for (size_t i=0;i<n;i++) s += v[i];
+    double m = s/(double)n;
+    switch (stat){
+    case BS_MEAN: return m;
+    case BS_SUM:  return s;
+    case BS_SD: { if (n < 2) return SV_MISS; double ss = 0; for (size_t i=0;i<n;i++) ss += (v[i]-m)*(v[i]-m); return sqrt(ss/(double)(n-1)); }
+    default: break;
+    }
+    qsort(v, n, sizeof *v, cmp_dbl);
+    if (stat == BS_MIN) return v[0];
+    if (stat == BS_MAX) return v[n-1];
+    XW *t = malloc(n * sizeof *t);
+    for (size_t i=0;i<n;i++){ t[i].x = v[i]; t[i].w = 1; }
+    double r;
+    if (stat == BS_IQR) r = usample_pctile(t, (long)n, (double)n, 75) - usample_pctile(t, (long)n, (double)n, 25);
+    else r = usample_pctile(t, (long)n, (double)n, stat == BS_MEDIAN ? 50 : p);
+    free(t);
+    return r;
+}
+/* the keys of the legend under the plot: how many rows they take at width W */
+static int bar_legend_rows(const BarCtx *b, int W){
+    int rows = 1, x = 0;
+    for (int s=0;s<b->nser;s++){
+        int w = 34 + (int)(strlen(b->serlab[s])*6.3);
+        if (x && x + w > W){ rows++; x = 0; }
+        x += w;
+    }
+    return rows;
+}
+static void bar_render(void *vctx, FILE *o){
+    BarCtx *b = vctx;
+    int nB = b->nout ? b->nout : 1, nI = b->nin;
+    int show_leg = !b->legend_off && b->nser > 1;
+    char esc[512], lab[64];
+    /* the range of the values: from 0, over the bars (stacked: their sums) */
+    double vmin = 0, vmax = 0;
+    for (int ob=0;ob<nB;ob++) for (int i=0;i<nI;i++){
+        double pos = 0, neg = 0;
+        for (int s=0;s<b->nser;s++){
+            double v = b->v[(ob*nI + i)*b->nser + s];
+            if (sv_is_miss(v)) continue;
+            if (b->stack){ if (v >= 0) pos += v; else neg += v; }
+            else { if (v > vmax) vmax = v; if (v < vmin) vmin = v; }
+        }
+        if (b->stack){ if (pos > vmax) vmax = pos; if (neg < vmin) vmin = neg; }
+    }
+    for (int i=0;i<b->nyline;i++){ if (b->yline_v[i] < vmin) vmin = b->yline_v[i]; if (b->yline_v[i] > vmax) vmax = b->yline_v[i]; }
+    double tk[80]; int nt = axis_ticks(&b->yl, vmin, vmax, tk, 80);
+    double lo = vmin, hi = vmax;
+    for (int i=0;i<nt;i++){ if (tk[i] < lo) lo = tk[i]; if (tk[i] > hi) hi = tk[i]; }
+    if (b->has_ysc){ if (b->ysc_lo < lo) lo = b->ysc_lo; if (b->ysc_hi > hi) hi = b->ysc_hi; }
+    if (hi <= lo) hi = lo + 1;
+    /* margins */
+    size_t longest = 0;
+    if (b->has_in) for (int i=0;i<nI;i++) if (strlen(b->inL[i].label) > longest) longest = strlen(b->inL[i].label);
+    int MT = GMT + (b->subtitle[0] ? 16 : 0);
+    int ML, MB, in_h = 0;
+    if (b->horiz){
+        ML = 16 + (int)(longest*6.6) + (b->nout ? 22 : 0); if (ML < 40) ML = 40; if (ML > 300) ML = 300;
+        MB = 30 + (b->ytitle[0] ? 18 : 0);
+    } else {
+        ML = 70;
+        in_h = !b->has_in ? 0 : b->inSt.angle ? 34 : 18;
+        MB = 12 + in_h + (b->nout ? 20 : 0);
+    }
+    int PW = GW - ML - GMR;
+    int lrows = show_leg ? bar_legend_rows(b, PW) : 0;
+    MB += lrows*16 + (lrows ? 8 : 0) + (b->note[0] ? 14 : 0);
+    int PH = GH - MT - MB;
+    #define VX(v) snap2(ML + ((v)-lo)/(hi-lo)*PW)
+    #define VY(v) snap2(MT + PH - ((v)-lo)/(hi-lo)*PH)
+    fprintf(o, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" "
+               "viewBox=\"0 0 %d %d\" font-family=\"Helvetica,Arial,sans-serif\">\n", GW, GH, GW, GH);
+    fprintf(o, "<rect width=\"%d\" height=\"%d\" fill=\"white\"/>\n", GW, GH);
+    fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" fill=\"none\" stroke=\"black\" stroke-width=\"1\"/>\n", ML, MT, PW, PH);
+    /* the axis of the values */
+    for (int i=0;i<nt;i++){
+        tick_text(&b->yl, tk[i], lab, sizeof lab);
+        if (b->horiz){
+            double X = VX(tk[i]);
+            if (!b->yl.nogrid) fprintf(o, "<line x1=\"%.2f\" y1=\"%d\" x2=\"%.2f\" y2=\"%d\" stroke=\"#dddddd\" stroke-width=\"1\"/>\n", X, MT, X, MT+PH);
+            fprintf(o, "<line x1=\"%.2f\" y1=\"%d\" x2=\"%.2f\" y2=\"%d\" stroke=\"black\" stroke-width=\"1\"/>\n", X, MT+PH, X, MT+PH+5);
+            fprintf(o, "<text x=\"%.2f\" y=\"%d\" text-anchor=\"middle\" font-size=\"12\">%s</text>\n", X, MT+PH+20, lab);
+        } else {
+            double Y = VY(tk[i]);
+            if (!b->yl.nogrid) fprintf(o, "<line x1=\"%d\" y1=\"%.2f\" x2=\"%d\" y2=\"%.2f\" stroke=\"#dddddd\" stroke-width=\"1\"/>\n", ML, Y, ML+PW, Y);
+            fprintf(o, "<line x1=\"%d\" y1=\"%.2f\" x2=\"%d\" y2=\"%.2f\" stroke=\"black\" stroke-width=\"1\"/>\n", ML-5, Y, ML, Y);
+            fprintf(o, "<text x=\"%d\" y=\"%.2f\" text-anchor=\"end\" dominant-baseline=\"middle\" font-size=\"12\">%s</text>\n", ML-9, Y, lab);
+        }
+    }
+    /* the bars: bands of the outer categories, groups of the inner ones */
+    double span = b->horiz ? PH : PW, org = b->horiz ? MT : ML;
+    double band_w = span / nB, slot_w = band_w / nI, grp_w = slot_w * 0.8;
+    double bar_w = b->stack ? grp_w : grp_w / b->nser;
+    for (int ob=0;ob<nB;ob++){
+        for (int i=0;i<nI;i++){
+            double g0 = org + ob*band_w + i*slot_w + (slot_w - grp_w)/2;
+            double pos = 0, neg = 0;
+            for (int s=0;s<b->nser;s++){
+                double v = b->v[(ob*nI + i)*b->nser + s];
+                if (sv_is_miss(v)) continue;
+                double from = 0, to = v;
+                if (b->stack){ if (v >= 0){ from = pos; pos += v; to = pos; } else { from = neg; neg += v; to = neg; } }
+                double a0 = snap2(g0 + (b->stack ? 0 : s*bar_w)), a1 = snap2(a0 + bar_w);
+                const char *col = b->colors[s][0] ? b->colors[s] : palette(s);
+                double x, y, w, h, tx, ty; const char *anch = "middle";
+                if (b->horiz){
+                    double p0 = VX(from), p1 = VX(to); if (p0 > p1){ double t = p0; p0 = p1; p1 = t; }
+                    x = p0; y = a0; w = snap2(p1 - p0); h = snap2(a1 - a0);
+                    tx = (v >= 0 ? p1 + 4 : p0 - 4); ty = (a0 + a1)/2 + 4; anch = v >= 0 ? "start" : "end";
+                } else {
+                    double p0 = VY(from), p1 = VY(to); if (p0 > p1){ double t = p0; p0 = p1; p1 = t; }
+                    x = a0; y = p0; w = snap2(a1 - a0); h = snap2(p1 - p0);
+                    tx = (a0 + a1)/2; ty = (v >= 0 ? p0 - 4 : p1 + 12);
+                }
+                fprintf(o, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" fill=\"%s\" fill-opacity=\"0.85\" stroke=\"white\" stroke-width=\"0.5\"/>\n",
+                        x, y, w, h, col);
+                if (b->blabel){
+                    char bl[48];
+                    if (!b->blfmt[0] || tea_display_format(b->blfmt, v, bl, sizeof bl) != 0) snprintf(bl, sizeof bl, "%.4g", v);
+                    { char *q = bl; while (*q==' ') q++; if (q != bl) memmove(bl, q, strlen(q)+1); }
+                    fprintf(o, "<text x=\"%.2f\" y=\"%.2f\" text-anchor=\"%s\" font-size=\"10\">%s</text>\n", snap2(tx), snap2(ty), anch, bl);
+                }
+            }
+            /* the name of the inner category */
+            if (b->has_in){
+                double cx = snap2(org + ob*band_w + (i + 0.5)*slot_w);
+                g_xml_escape(b->inL[i].label, esc, sizeof esc);
+                if (b->horiz)
+                    fprintf(o, "<text x=\"%d\" y=\"%.2f\" text-anchor=\"end\" dominant-baseline=\"middle\" font-size=\"%d\">%s</text>\n", ML-8, cx, b->inSt.fontsz, esc);
+                else if (b->inSt.angle)
+                    fprintf(o, "<text x=\"%.2f\" y=\"%d\" text-anchor=\"end\" font-size=\"%d\" transform=\"rotate(-%d %.2f %d)\">%s</text>\n",
+                            cx, MT+PH+16, b->inSt.fontsz, b->inSt.angle, cx, MT+PH+16, esc);
+                else
+                    fprintf(o, "<text x=\"%.2f\" y=\"%d\" text-anchor=\"middle\" font-size=\"%d\">%s</text>\n", cx, MT+PH+16, b->inSt.fontsz, esc);
+            }
+        }
+        if (b->nout){
+            double bx = snap2(org + (ob + 0.5)*band_w);
+            g_xml_escape(b->outL[ob].label, esc, sizeof esc);
+            if (b->horiz)
+                fprintf(o, "<text x=\"%d\" y=\"%.2f\" text-anchor=\"middle\" font-size=\"%d\" transform=\"rotate(-90 %d %.2f)\">%s</text>\n",
+                        14, bx, b->outSt.fontsz, 14, bx, esc);
+            else
+                fprintf(o, "<text x=\"%.2f\" y=\"%d\" text-anchor=\"middle\" font-size=\"%d\">%s</text>\n", bx, MT+PH+in_h+18, b->outSt.fontsz, esc);
+            if (ob){
+                double sx = snap2(org + ob*band_w);
+                if (b->horiz) fprintf(o, "<line x1=\"%d\" y1=\"%.2f\" x2=\"%d\" y2=\"%.2f\" stroke=\"#bbbbbb\" stroke-width=\"0.5\"/>\n", ML, sx, ML+PW, sx);
+                else          fprintf(o, "<line x1=\"%.2f\" y1=\"%d\" x2=\"%.2f\" y2=\"%d\" stroke=\"#bbbbbb\" stroke-width=\"0.5\"/>\n", sx, MT, sx, MT+PH);
+            }
+        }
+    }
+    /* the line of 0 when there are bars on both sides, and the yline()s */
+    if (lo < 0 && hi > 0){
+        if (b->horiz) fprintf(o, "<line x1=\"%.2f\" y1=\"%d\" x2=\"%.2f\" y2=\"%d\" stroke=\"black\" stroke-width=\"0.8\"/>\n", VX(0.0), MT, VX(0.0), MT+PH);
+        else          fprintf(o, "<line x1=\"%d\" y1=\"%.2f\" x2=\"%d\" y2=\"%.2f\" stroke=\"black\" stroke-width=\"0.8\"/>\n", ML, VY(0.0), ML+PW, VY(0.0));
+    }
+    for (int i=0;i<b->nyline;i++){
+        const char *dash = dash_for(b->yline_pat[i]);
+        const char *lc = b->yline_col[i][0] ? b->yline_col[i] : "black"; double lw = b->yline_w[i] > 0 ? b->yline_w[i] : 1.0;
+        if (b->horiz) fprintf(o, "<line x1=\"%.2f\" y1=\"%d\" x2=\"%.2f\" y2=\"%d\" stroke=\"%s\" stroke-width=\"%.4g\"%s%s%s/>\n",
+                              VX(b->yline_v[i]), MT, VX(b->yline_v[i]), MT+PH, lc, lw, dash[0]?" stroke-dasharray=\"":"", dash, dash[0]?"\"":"");
+        else          fprintf(o, "<line x1=\"%d\" y1=\"%.2f\" x2=\"%d\" y2=\"%.2f\" stroke=\"%s\" stroke-width=\"%.4g\"%s%s%s/>\n",
+                              ML, VY(b->yline_v[i]), ML+PW, VY(b->yline_v[i]), lc, lw, dash[0]?" stroke-dasharray=\"":"", dash, dash[0]?"\"":"");
+    }
+    /* the legend, under the plot */
+    int ybase = b->horiz ? MT + PH + 30 + (b->ytitle[0] ? 18 : 0) : MT + PH + 12 + in_h + (b->nout ? 20 : 0);
+    if (show_leg){
+        int x = 0, row = 0;
+        for (int s=0;s<b->nser;s++){
+            int w = 34 + (int)(strlen(b->serlab[s])*6.3);
+            if (x && x + w > PW){ row++; x = 0; }
+            int yy = ybase + 12 + row*16;
+            fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"14\" height=\"9\" fill=\"%s\" fill-opacity=\"0.85\"/>\n", ML + x, yy-9, b->colors[s][0] ? b->colors[s] : palette(s));
+            g_xml_escape(b->serlab[s], esc, sizeof esc);
+            fprintf(o, "<text x=\"%d\" y=\"%d\" font-size=\"11\">%s</text>\n", ML + x + 19, yy, esc);
+            x += w;
+        }
+    }
+    if (b->title[0]){
+        g_xml_escape(b->title, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"bold\">%s</text>\n", GW/2, 24, esc);
+    }
+    if (b->subtitle[0]){
+        g_xml_escape(b->subtitle, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" font-size=\"12\">%s</text>\n", GW/2, b->title[0] ? 42 : 28, esc);
+    }
+    if (b->ytitle[0]){
+        g_xml_escape(b->ytitle, esc, sizeof esc);
+        if (b->horiz) fprintf(o, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" font-size=\"13\">%s</text>\n", ML+PW/2, MT+PH+40, esc);
+        else fprintf(o, "<text x=\"%d\" y=\"%.1f\" text-anchor=\"middle\" font-size=\"13\" transform=\"rotate(-90 18 %.1f)\">%s</text>\n", 18, MT+PH/2.0, MT+PH/2.0, esc);
+    }
+    if (b->note[0]){
+        g_xml_escape(b->note, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"%d\" font-size=\"10\" fill=\"#555555\">%s</text>\n", ML, GH-6, esc);
+    }
+    fprintf(o, "</svg>\n");
+    #undef VX
+    #undef VY
+}
+static int do_graph_bar(Cmd *c, int horiz){
+    static BarCtx b; memset(&b, 0, sizeof b);
+    b.horiz = horiz; b.inSt.fontsz = 12; b.outSt.fontsz = 12;
+    g_who = horiz ? "graph hbar" : "graph bar";
+    g_undrawn[0] = 0;
+    Frame *f = c->f;
+    /* (stat) yvars (stat) yvars ... */
+    BarY Y[32]; int ny = 0, stat = BS_MEAN, stat_given = 0; double sp = 0; char statname[16] = "mean";
+    { const char *p = c->varlist; while (*p==' ') p++;
+      while (*p && *p!=' ') p++;                              /* bar | hbar */
+      for (;;){
+          while (*p==' ') p++;
+          if (!*p) break;
+          char w[80]; int k = 0;
+          if (*p=='('){
+              p++; while (*p && *p!=')' && k+1<(int)sizeof w) w[k++] = *p++;
+              w[k] = 0; if (*p==')') p++;
+              { char *q = w; while (*q==' ') q++; memmove(w, q, strlen(q)+1); for (q = w; *q; q++) if (*q==' '){ *q = 0; break; } }
+              stat = bar_stat_code(w, &sp);
+              if (stat < 0){ tea_err("%s: statistic (%s): tea has mean median p1..p99 sd sum count min max iqr percent\n", g_who, w); return 198; }
+              snprintf(statname, sizeof statname, "%s", w); stat_given = 1;
+              continue;
+          }
+          while (*p && *p!=' ' && *p!='(' && k+1<(int)sizeof w) w[k++] = *p++;
+          w[k] = 0;
+          if (ny >= 32){ tea_err("%s: at most 32 variables\n", g_who); return 103; }
+          int vi = var_find(f, w);
+          if (vi < 0){ tea_err("%s: variable %s not found\n", g_who, w); return 111; }
+          if (f->vars[vi].type != VT_NUM){ tea_err("%s: %s is a string variable\n", g_who, w); return 109; }
+          if (stat == BS_PERCENT){ tea_err("%s: (percent) is of the observations and takes no variable\n", g_who); return 198; }
+          Y[ny].stat = stat; Y[ny].p = sp; Y[ny].vi = vi;
+          snprintf(Y[ny].label, sizeof Y[ny].label, "%s of %.80s", statname, w);
+          ny++;
+      } }
+    if (!ny){                                                /* no variable: the share, or the number, of the observations */
+        Y[0].stat = (stat_given && stat == BS_COUNT) ? BS_NOBS : BS_PERCENT; Y[0].vi = -1; Y[0].p = 0;
+        if (stat_given && stat != BS_COUNT && stat != BS_PERCENT){ tea_err("%s: (%s) needs a variable\n", g_who, statname); return 198; }
+        snprintf(Y[0].label, sizeof Y[0].label, "%s", Y[0].stat == BS_NOBS ? "frequency" : "percent");
+        ny = 1;
+    }
+    /* options */
+    char arg[1024]; int asy = 0, pct = 0;
+    asy = opt_find_nth(c->options,"asyvars",0,arg,sizeof arg) || opt_find_nth(c->options,"asy",0,arg,sizeof arg);
+    b.stack = opt_find_nth(c->options,"stack",0,arg,sizeof arg);
+    pct = opt_find_nth(c->options,"percentages",0,arg,sizeof arg) || opt_find_nth(c->options,"percent",0,arg,sizeof arg);
+    if (opt_find_nth(c->options,"title",0,arg,sizeof arg)){ title_text(arg); snprintf(b.title,sizeof b.title,"%.150s",arg); }
+    if (opt_find_nth(c->options,"subtitle",0,arg,sizeof arg)){ title_text(arg); snprintf(b.subtitle,sizeof b.subtitle,"%.150s",arg); }
+    if (opt_find_nth(c->options,"note",0,arg,sizeof arg)){ title_text(arg); snprintf(b.note,sizeof b.note,"%.150s",arg); }
+    int ytitle_set = 0;
+    if (opt_find_nth(c->options,"ytitle",0,arg,sizeof arg)){ title_text(arg); snprintf(b.ytitle,sizeof b.ytitle,"%.110s",arg); ytitle_set = 1; }
+    if (opt_find_nth(c->options,"ylabel",0,arg,sizeof arg) || opt_find_nth(c->options,"ylab",0,arg,sizeof arg)) parse_axis_label(arg, &b.yl);
+    if (opt_find_nth(c->options,"yscale",0,arg,sizeof arg)){
+        char *r = strstr(arg,"range(");
+        if (r){ double lo,hi; if (sscanf(r+6,"%lf %lf",&lo,&hi)==2){ b.has_ysc=1; b.ysc_lo=lo; b.ysc_hi=hi; } }
+        if (strstr(arg,"log") || strstr(arg,"reverse")) graph_note_undrawn("yscale(log) or yscale(reverse)");
+    }
+    for (int k=0; opt_find_nth(c->options,"yline",k,arg,sizeof arg); k++)
+        parse_reflines(arg, b.yline_v, b.yline_pat, b.yline_col, b.yline_w, &b.nyline);
+    if (opt_find_nth(c->options,"blabel",0,arg,sizeof arg)){
+        char *cm = strchr(arg, ',');
+        char what[32]=""; sscanf(arg, "%31[^, ]", what);
+        if (!strcmp(what,"bar") || !strcmp(what,"total")){
+            b.blabel = 1;
+            if (cm){ const char *c2 = cm+1; char n2[64], a2[128];
+                     while (opt_next(&c2,n2,sizeof n2,a2,sizeof a2)) if (!strcmp(n2,"format")) snprintf(b.blfmt,sizeof b.blfmt,"%.23s",a2); }
+        } else if (strcmp(what,"none")) graph_note_undrawn("blabel() other than bar");
+    }
+    /* the over()s: the first varies fastest */
+    char ov[3][1024]; int nover = 0;
+    for (int i=0;i<3;i++) if (opt_find_nth(c->options,"over",i,ov[i],sizeof ov[i])) nover++; else break;
+    { char o4[8]; if (opt_find_nth(c->options,"over",3,o4,sizeof o4)){ tea_err("%s: at most three over()\n", g_who); return 198; } }
+    if (asy && ny > 1){ tea_err("%s: asyvars is for one variable (several are colored already)\n", g_who); return 198; }
+    if (asy && !nover){ tea_err("%s: asyvars needs an over()\n", g_who); return 198; }
+    if (nover > (asy ? 3 : 2)){ tea_err("%s: at most two over(), three with asyvars\n", g_who); return 198; }
+    /* the rows of if */
+    unsigned char *mask = malloc(f->nobs ? f->nobs : 1);
+    memset(mask, 1, f->nobs ? f->nobs : 1);
+    if (c->ifexp[0]){
+        const char *perr;
+        Node *ifn = expr_parse(c->ifexp, f, &perr);
+        if (!ifn){ tea_err("%s: bad if expression: %s\n", g_who, perr?perr:c->ifexp); free(mask); return 198; }
+        EvalCtx ec = {0}; ec.f = f;
+        for (size_t r=0;r<f->nobs;r++){
+            ec.i=(long)r; ec.n=(long)r+1; ec.N=(long)f->nobs;
+            EVal v = expr_eval(ifn,&ec);
+            mask[r] = (unsigned char)(!v.is_str && (sv_is_miss(v.num) || v.num!=0));
+            eval_free(&v);
+        }
+        node_free(ifn); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    }
+    int rc = 0;
+    GLevel *Lv[3] = {NULL,NULL,NULL}; int nL[3] = {0,0,0}, ovi[3] = {-1,-1,-1}; OverStyle St[3];
+    for (int i=0;i<3;i++){ St[i].angle = 0; St[i].fontsz = 12; }
+    for (int i=0;i<nover;i++){
+        char sub2[1024] = ""; char *cm = NULL;
+        { int d = 0; for (char *q = ov[i]; *q; q++){ if (*q=='(') d++; else if (*q==')') d--; else if (*q==',' && d==0){ cm = q; break; } } }
+        if (cm){ *cm = 0; snprintf(sub2, sizeof sub2, "%s", cm+1); }
+        char vnm[64] = ""; sscanf(ov[i], "%63s", vnm);
+        ovi[i] = var_find(f, vnm);
+        if (ovi[i] < 0){ tea_err("%s: over() variable %s not found\n", g_who, vnm); rc = 111; goto out; }
+        /* a row with no category is in no bar */
+        for (size_t r=0;r<f->nobs;r++) if (mask[r]){
+            Variable *v = &f->vars[ovi[i]];
+            if (v->type == VT_NUM ? sv_is_miss(v->num[r]) : !(v->str[r] && v->str[r][0])) mask[r] = 0;
+        }
+        nL[i] = levels_of(c->ws, f, ovi[i], mask, &Lv[i]);
+        if (nL[i] <= 0){ tea_err("no observations\n"); rc = 2000; goto out; }
+        parse_over_sub(sub2, Lv[i], nL[i], &St[i]);
+        { const char *c2 = sub2; char n2[64], a2[512];
+          while (opt_next(&c2,n2,sizeof n2,a2,sizeof a2))
+              if (strcmp(n2,"relabel") && strcmp(n2,"label")){ char w[96]; snprintf(w, sizeof w, "over(, %s)", n2); graph_note_undrawn(w); } }
+    }
+    /* which over() is what: with asyvars the first one colors the bars */
+    int ser_o = asy ? 0 : -1, in_o = asy ? 1 : 0, out_o = asy ? 2 : 1;
+    if (in_o >= nover) in_o = -1;
+    if (out_o >= nover) out_o = -1;
+    b.nser = asy ? nL[0] : ny;
+    if (b.nser > 32){ tea_err("%s: more than 32 colors of bars\n", g_who); rc = 198; goto out; }
+    b.has_in = in_o >= 0; b.nin = in_o >= 0 ? nL[in_o] : 1; b.nout = out_o >= 0 ? nL[out_o] : 0;
+    if (in_o >= 0){ b.inL = Lv[in_o]; b.inSt = St[in_o]; }
+    if (out_o >= 0){ b.outL = Lv[out_o]; b.outSt = St[out_o]; }
+    for (int s=0;s<b.nser;s++) snprintf(b.serlab[s], sizeof b.serlab[s], "%.110s", asy ? Lv[0][s].label : Y[s].label);
+    if (!ytitle_set && ny == 1) snprintf(b.ytitle, sizeof b.ytitle, "%.110s", Y[0].label);
+    if (pct && !ytitle_set) snprintf(b.ytitle, sizeof b.ytitle, "percent");
+    /* bar(#, color()) and the legend's texts */
+    for (int k=0; opt_find_nth(c->options,"bar",k,arg,sizeof arg); k++){
+        char *e; long sidx = strtol(arg,&e,10);
+        char *cm = strchr(arg, ',');
+        if (sidx >= 1 && sidx <= b.nser && cm){
+            const char *c2 = cm+1; char n2[64], a2[128];
+            while (opt_next(&c2,n2,sizeof n2,a2,sizeof a2))
+                if (!strcmp(n2,"color") || !strcmp(n2,"fcolor")) snprintf(b.colors[sidx-1], sizeof b.colors[sidx-1], "%s", color_hex(a2));
+        }
+    }
+    if (opt_find_nth(c->options,"legend",0,arg,sizeof arg)){
+        GSpec *tg = calloc(1, sizeof *tg); tg->ns = b.nser;
+        parse_legend(arg, tg);
+        b.legend_off = tg->legend_off;
+        for (int s=0;s<b.nser;s++) if (tg->leg_has[s]) snprintf(b.serlab[s], sizeof b.serlab[s], "%.95s", tg->leg_text[s]);
+        free(tg);
+    }
+    /* the cells */
+    { int nB = b.nout ? b.nout : 1;
+      size_t ncell = (size_t)nB * (size_t)b.nin * (size_t)b.nser;
+      b.v = malloc(ncell * sizeof *b.v);
+      double *buf = malloc((f->nobs ? f->nobs : 1) * sizeof *buf);
+      size_t nsample = 0, npts = 0;
+      for (size_t r=0;r<f->nobs;r++) if (mask[r]) nsample++;
+      for (int ob=0;ob<nB;ob++) for (int i=0;i<b.nin;i++) for (int s=0;s<b.nser;s++){
+          BarY *y = &Y[asy ? 0 : s];
+          size_t n = 0, rows = 0;
+          for (size_t r=0;r<f->nobs;r++){
+              if (!mask[r]) continue;
+              if (in_o >= 0 && level_index(Lv[in_o], nL[in_o], &f->vars[ovi[in_o]], r) != i) continue;
+              if (out_o >= 0 && level_index(Lv[out_o], nL[out_o], &f->vars[ovi[out_o]], r) != ob) continue;
+              if (ser_o >= 0 && level_index(Lv[0], nL[0], &f->vars[ovi[0]], r) != s) continue;
+              rows++;
+              if (y->vi >= 0 && !sv_is_miss(f->vars[y->vi].num[r])) buf[n++] = f->vars[y->vi].num[r];
+          }
+          double val;
+          if (y->stat == BS_NOBS) val = rows ? (double)rows : SV_MISS;
+          else if (y->stat == BS_PERCENT) val = rows && nsample ? 100.0*(double)rows/(double)nsample : SV_MISS;
+          else { val = bar_stat(y->stat, y->p, buf, n); if (y->stat == BS_COUNT && !rows) val = SV_MISS; }
+          b.v[(ob*b.nin + i)*b.nser + s] = val;
+          npts += (y->vi >= 0) ? n : rows;
+      }
+      free(buf);
+      /* percentages: each group of bars as shares of its sum */
+      if (pct) for (int gi=0; gi<nB*b.nin; gi++){
+          double sum = 0;
+          for (int s=0;s<b.nser;s++){ double v = b.v[gi*b.nser + s]; if (!sv_is_miss(v)) sum += v; }
+          for (int s=0;s<b.nser;s++){ double v = b.v[gi*b.nser + s]; if (!sv_is_miss(v)) b.v[gi*b.nser + s] = sum != 0 ? 100.0*v/sum : SV_MISS; }
+      }
+      if (!nsample){ tea_err("no observations\n"); rc = 2000; free(b.v); b.v = NULL; goto out; }
+      /* what is not drawn is named */
+      { static const char *const known[] = { "over","asyvars","asy","stack","percentages","percent","blabel","bar","title","subtitle",
+            "ytitle","note","legend","ylabel","ylab","yscale","yline","name","saving","nodraw","noview",
+            "graphregion","plotregion","scheme","xsize","ysize","scale", NULL };
+        const char *cur = c->options; char nm[64], a0[512];
+        while (opt_next(&cur, nm, sizeof nm, a0, sizeof a0)) if (!name_in(nm, known)) graph_note_undrawn(nm);
+        graph_undrawn_report(); }
+      rc = graph_emit(c, bar_render, &b, npts);
+      free(b.v); b.v = NULL;
+    }
+out:
+    for (int i=0;i<3;i++) if (Lv[i]) levels_free(Lv[i], nL[i]);
     free(mask);
     return rc;
 }
@@ -2182,6 +3300,8 @@ int do_graph(Cmd *c){
     char sub[24]="";
     sscanf(c->varlist, "%23s", sub);
     if (!strcmp(sub,"box"))     return do_graph_box(c);
+    if (!strcmp(sub,"bar"))     return do_graph_bar(c, 0);
+    if (!strcmp(sub,"hbar"))    return do_graph_bar(c, 1);
     if (!strcmp(sub,"combine")){
         /* shift the subword off the varlist for the name list */
         char *p = c->varlist + 7; while(*p==' ')p++;
@@ -2306,6 +3426,6 @@ int do_graph(Cmd *c){
 #endif
         return 0;
     }
-    tea_err("graph: unknown subcommand `%s' (tea has: box combine dir drop export)\n", sub);
+    tea_err("graph: unknown subcommand `%s' (tea has: bar hbar box twoway combine dir drop export)\n", sub);
     return 199;
 }

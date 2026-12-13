@@ -27,6 +27,7 @@
 int do_scatter(Cmd *c);
 int do_lineplot(Cmd *c);
 int do_tsline(Cmd *c);
+int do_kdensity(Cmd *c);
 int do_histogram(Cmd *c);
 
 #endif

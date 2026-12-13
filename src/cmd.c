@@ -142,9 +142,23 @@ void cmd_split(Cmd *c){
         if(strlen(ifp+3) >= sizeof c->ifexp) g_cmd_split_overflow = 2;
         snprintf(c->ifexp,sizeof c->ifexp,"%s",ifp+3); *end=sv; }
     if(inp){ long a=1,b=-1; char *q=inp+3; while(*q==' ')q++;
-        if(!strncmp(q,"f",1)) a=1; else a=strtol(q,&q,10);
-        while(*q==' '||*q=='/')q++;
-        if(*q=='l') b=(long)c->f->nobs; else if(*q) b=strtol(q,&q,10); else b=a;
+        long N=(long)c->f->nobs;
+        /* f and l are the first and the last row; a negative number counts
+         * from the end: in -5/l is the last five.  (Until v1.6.101 a
+         * negative number was no bound at all: in -5/l was every row.) */
+        if(*q=='f'||*q=='F'){ a=1; q++; }
+        else if(*q=='l'||*q=='L'){ a=N; q++; }
+        else a=strtol(q,&q,10);
+        int range = 0;
+        while(*q==' '||*q=='/'){ if(*q=='/') range=1; q++; }
+        if(*q=='l'||*q=='L') b=N;
+        else if(*q=='f'||*q=='F') b=1;
+        else if(*q && range) b=strtol(q,&q,10);
+        else b=a;
+        if(a<0) a=N+a+1;
+        if(b<0) b=N+b+1;
+        if(a<1) a=1;                 /* in_lo <= 0 means no bound to the code that reads it */
+        if(b<1){ a=N+1; b=N+1; }     /* an end before the first row: no row */
         c->in_lo=a; c->in_hi=b; }
 }
 

@@ -51,7 +51,7 @@ ticks written as quarters: 1
 reference lines from inside the plot: 1
 (4 vars, 20 obs)
 === 4. what is not drawn is named; what is wrong is an error ===
-line 104: warning: scatter: not drawn by tea: by, jitter, connect
+line 104: warning: scatter: not drawn by tea: jitter, connect
 (graph written to tea_graph.svg, n=20)
 line 105: warning: line: not drawn by tea: recast, text, caption, yaxis
 (graph written to tea_graph.svg, n=20)
@@ -78,7 +78,7 @@ line 131: scatter: a plot needs `scatter yvar xvar'
 rc = 198
 line 133: line: variable nosuch not found
 rc = 111
-line 135: twoway: unknown plot type `bar' (tea has: scatter line connected tsline lowess lfit qfit)
+line 135: twoway: unknown plot type `spike' (tea has: scatter line connected tsline area bar histogram kdensity lowess lfit qfit)
 rc = 198
 (graph written to tea_graph.svg, n=0)
 rc = 0
@@ -116,8 +116,9 @@ title, subtitle, y title: 3
 (bin=6, start=-207.6, width=103.46667)
 (graph written to tea_graph.svg, n=190)
 190
-line 171: histogram: weights are not supported by this command
-rc = 101
+(bin=45, start=257.7, width=27.311111)
+(graph written to tea_graph.svg, n=20)
+rc = 0
 line 173: histogram: bin() and width() are two ways to say the same; give one
 rc = 198
 line 175: histogram: start(100) is above the smallest value, 0.93
@@ -133,6 +134,6 @@ rc = 2000
 (200 values changed)
 line 186: histogram: s is a string variable
 rc = 111
-line 188: warning: histogram: not drawn by tea: kdensity, addlabels, by, horizontal
 (bin=14, start=0.93, width=106.12643)
+line 188: warning: histogram: not drawn by tea: horizontal, kdenopts
 (graph written to tea_graph.svg, n=200)

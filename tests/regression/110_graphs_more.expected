@@ -1,0 +1,146 @@
+=== 1. kdensity: the kernels at a point, against their formulas ===
+(1 value changed)
+ 0.231635   0.231635
+ 0.223607   0.223607
+ 0.203704   0.203704
+ 0.222222   0.222222
+ 0.222222   0.222222
+ 0.218621   0.218621
+ 0.241427   0.241427
+ 0.250000   0.250000
+ 0.273462   0.273462
+gaussian 1 1  0.250000
+=== 2. kdensity: the default width, the points, the picture ===
+number of observations set to 10
+(10 values changed)
+(graph written to tea_graph.svg, n=10)
+ 1.719286   1.719286  n = 10  epanechnikov
+ -0.71929  11.71929   (1 less the width, 10 plus it)
+points kept: 10
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(graph written to /tmp/t110.svg, n=200)
+80 gaussian
+the density and the normal curve: 2
+the note names the kernel and the width: 1
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+line 54: kdensity: kernel(nosuch): tea has epanechnikov epan2 biweight cosine gaussian parzen rectangle triangle
+rc = 198
+line 56: syntax: kdensity var [if] [in] [, kernel() bwidth(#) n(#) normal generate(x d) at(var) nograph]
+rc = 198
+line 58: kdensity: bwidth(#) is a positive number
+rc = 198
+line 60: no observations
+rc = 2000
+line 62: kdensity: pweight is not supported by this command
+rc = 101
+line 64: variable year already defined
+rc = 110
+line 66: kdensity: generate() needs 500 rows for the points, and the data has 200 (lower n())
+rc = 198
+  96.4324
+=== 3. histogram: fweights, kdensity, addlabels, gap() ===
+(bin=5, start=1, width=1)
+(graph written to /tmp/t110.svg, n=4)
+10 5 1 10
+bars: 5
+bars labeled 3 and 4 (the weights): 2
+line 91: may not use noninteger frequency weights
+rc = 401
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(bin=14, start=0.93, width=106.12643)
+(graph written to /tmp/t110.svg, n=200)
+the normal curve and the kernel density: 2
+=== 4. twoway: bar, area, histogram, kdensity ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+(graph written to /tmp/t110.svg, n=60)
+bars, and their key: 21
+the area: 1
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(graph written to g110a.svg, n=110)
+(graph written to tea_graph.svg, n=40)
+(graph written to tea_graph.svg, n=64)
+line 112: twoway: `histogram' takes one variable
+rc = 198
+line 114: twoway: kdensity takes fweight and aweight
+rc = 101
+line 116: twoway: weights are not supported by `bar'
+rc = 101
+=== 5. by() ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+(graph written to /tmp/t110.svg, n=80)
+panels: 4
+the note of by(): 1
+every panel on the axis of all (a tick of 7000 in each): 4
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+(graph written to /tmp/t110.svg, n=80)
+with rescale, panels that still need a tick of 7000: 0
+note(""): 0
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+(graph written to /tmp/t110.svg, n=208)
+panels with total: 5
+titles from the value labels, Total, and the title of by(): 4
+one legend, in the first panel: 1
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(bin=7, start=33.1, width=207.65714)
+(graph written to tea_graph.svg, n=60)
+7  207.6571
+line 160: warning: line: not drawn by tea: by(, missing)
+(graph written to g110b.svg, n=120)
+line 161: scatter: by(): variable nosuch not found
+rc = 111
+line 163: scatter: by(): more than 100 groups
+rc = 198
+line 165: no observations
+rc = 2000
+=== 6. graph bar, graph hbar ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+means, from summarize:   90.98  505.35
+(graph written to /tmp/t110.svg, n=400)
+the same two numbers over their bars: 2
+six bars and two keys: 8
+the legend: 2
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(200 values changed)
+(graph written to /tmp/t110.svg, n=200)
+a median, as summarize has it: 1
+the outer categories and the title of the axis: 3
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(graph written to /tmp/t110.svg, n=200)
+no variable: the percent of the rows (25, 50, 25): 1
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(200 values changed)
+(graph written to tea_graph.svg, n=200)
+(graph written to g110c.svg, n=100)
+(graph written to tea_graph.svg, n=600)
+(graph written to tea_graph.svg, n=400)
+line 212: warning: graph bar: not drawn by tea: exclude0, bargap, by
+(graph written to tea_graph.svg, n=200)
+line 213: graph bar: statistic (bogus): tea has mean median p1..p99 sd sum count min max iqr percent
+rc = 198
+line 215: graph bar: over() variable nosuch not found
+rc = 111
+line 217: graph bar: variable nosuch not found
+rc = 111
+line 219: graph bar: (percent) is of the observations and takes no variable
+rc = 198
+line 221: graph bar: asyvars is for one variable (several are colored already)
+rc = 198
+line 223: no observations
+rc = 2000
+(graph written to tea_graph.svg, 3 panels)
+=== 7. graph box names what it does not draw ===
+(200 values changed)
+line 229: warning: graph box: not drawn by tea: ytitle, by
+(graph written to tea_graph.svg, n=200)
+g110c  g110b  g110a

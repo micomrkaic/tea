@@ -33,6 +33,7 @@
 extern int g_current_line;       /* 0 == interactive REPL */
 int graph_single(Cmd *c, const char *kind);          /* graph.c */
 int graph_histogram(Cmd *c);
+int graph_kdensity(Cmd *c);
 const char *graph_last_file(int *explicit_save);
 
 /* interactive REPL only: hand the file to the OS viewer.  Never in
@@ -108,5 +109,13 @@ int do_histogram(Cmd *c)
 {
     int rc = graph_histogram(c);
     if (!rc) view_last(c);
+    return rc;
+}
+/* kdensity var [if] [in] [weight] [, kernel() bwidth() n() normal
+ *                                    generate() at() nograph ...] */
+int do_kdensity(Cmd *c)
+{
+    int rc = graph_kdensity(c);
+    if (!rc && !opt_present(c->options, "nograph")) view_last(c);
     return rc;
 }

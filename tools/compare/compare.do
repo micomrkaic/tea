@@ -3352,6 +3352,45 @@ capture scatter invest value [aweight=w1neg], nodraw
 display "PIN w1.weight.negative.rc " _rc
 capture histogram invest [fweight=firm], nodraw
 display "PIN w1.weight.hist.rc " _rc
+display "PIN w1.weight.hist.N " r(N) " " r(bin) " " %12.6f r(width) " " %8.4f r(area)
+capture histogram invest [fweight=firm], frequency bin(6) nodraw
+display "PIN w1.weight.hist.freq " _rc " " %14.4f r(area)
+capture histogram invest [aweight=capital], nodraw
+display "PIN w1.weight.hist.aweight.rc " _rc
+generate w1frac = firm + .5
+capture histogram invest [fweight=w1frac], nodraw
+display "PIN w1.weight.hist.fraction.rc " _rc
+* the plots and options of 1.6.102: what is accepted
+capture histogram invest, kdensity normal addlabels gap(10) nodraw
+display "PIN w1.hist.overlays.rc " _rc " " r(bin)
+capture histogram invest if firm <= 3, by(firm) nodraw
+display "PIN w1.hist.by " _rc " " r(bin) " " %12.6f r(width)
+capture scatter invest value, by(firm) nodraw
+display "PIN w1.by.scatter.rc " _rc
+capture twoway (scatter invest value) (lfit invest value), by(firm, total rows(2)) nodraw
+display "PIN w1.by.twoway.rc " _rc
+capture scatter invest value, by(w1nosuch) nodraw
+display "PIN w1.by.nosuch.rc " _rc
+capture twoway (bar invest year if firm == 1, barwidth(.6)) (area capital year if firm == 1) (line value year if firm == 1), nodraw
+display "PIN w1.twoway.bararea.rc " _rc
+capture twoway (histogram invest, bin(10)) (kdensity invest), nodraw
+display "PIN w1.twoway.histkde.rc " _rc
+capture twoway (histogram invest value), nodraw
+display "PIN w1.twoway.hist2.rc " _rc
+capture graph bar invest capital, over(firm) nodraw
+display "PIN w1.bar.rc " _rc
+capture graph bar (median) invest, over(year) over(firm) nodraw
+display "PIN w1.bar.median.rc " _rc
+capture graph hbar (sum) invest, over(firm) asyvars stack nodraw
+display "PIN w1.hbar.rc " _rc
+capture graph bar, over(firm) nodraw
+display "PIN w1.bar.novar.rc " _rc
+capture graph bar (count), over(firm) nodraw
+display "PIN w1.bar.count.rc " _rc
+capture graph bar (w1bogus) invest, over(firm) nodraw
+display "PIN w1.bar.badstat.rc " _rc
+capture graph bar invest, over(w1nosuch) nodraw
+display "PIN w1.bar.nosuch.rc " _rc
 keep if firm == 1
 capture tsline invest, nodraw
 display "PIN w1.tsline.notset.rc " _rc
@@ -3364,5 +3403,127 @@ capture line D.invest year, nodraw
 display "PIN w1.line.tsop.rc " _rc
 capture histogram D.invest, bin(4) nodraw
 display "PIN w1.hist.tsop " _rc " " r(N) " " r(bin)
+
+* ---- x1. kdensity ---------------------------------------------------------
+* The density at given points is a number two programs can be compared
+* on: at() with generate(), for each kernel, with a width that is given.
+* Then the width when none is given, and the points when none are.
+clear
+input x1v x1w
+1 1
+2 2
+4 1
+7 3
+11 1
+end
+generate x1p = 2 in 1
+replace x1p = 5 in 2
+foreach x1k in epanechnikov epan2 biweight cosine gaussian parzen rectangle triangle {
+    capture drop x1d
+    scalar zzpin = .
+    scalar zzpin2 = .
+    capture kdensity x1v, kernel(`x1k') bwidth(3) at(x1p) generate(x1d) nograph
+    local x1rc = _rc
+    capture scalar zzpin = x1d[1]
+    capture scalar zzpin2 = x1d[2]
+    display "PIN x1.kernel.`x1k' `x1rc' " %12.8f zzpin " " %12.8f zzpin2
+}
+capture drop x1d
+scalar zzpin = .
+capture kdensity x1v [fweight=x1w], kernel(gaussian) bwidth(2) at(x1p) generate(x1d) nograph
+local x1rc = _rc
+capture scalar zzpin = x1d[1]
+display "PIN x1.fweight.at `x1rc' " %12.8f zzpin
+capture drop x1d
+scalar zzpin = .
+capture kdensity x1v [aweight=x1w], kernel(gaussian) bwidth(2) at(x1p) generate(x1d) nograph
+local x1rc = _rc
+capture scalar zzpin = x1d[1]
+display "PIN x1.aweight.at `x1rc' " %12.8f zzpin
+* the width and the points when none are given
+capture kdensity x1v, nograph
+display "PIN x1.default.rc " _rc
+display "PIN x1.default.bwidth " %12.8f r(bwidth)
+display "PIN x1.default.n " r(n)
+display "PIN x1.default.scale " %12.8f r(scale)
+display "PIN x1.default.kernel [`r(kernel)']"
+capture kdensity x1v [fweight=x1w], nograph
+display "PIN x1.fweight.bwidth " _rc " " %12.8f r(bwidth) " " r(n)
+capture kdensity x1v [aweight=x1w], nograph
+display "PIN x1.aweight.bwidth " _rc " " %12.8f r(bwidth)
+scalar zzpin = .
+scalar zzpin2 = .
+scalar zzpin3 = .
+capture kdensity x1v, generate(x1gx x1gd) nograph
+local x1rc = _rc
+capture scalar zzpin = x1gx[1]
+capture scalar zzpin2 = x1gx[5]
+capture scalar zzpin3 = x1gd[3]
+display "PIN x1.points.ends `x1rc' " %12.6f zzpin " " %12.6f zzpin2
+display "PIN x1.points.density " %12.8f zzpin3
+capture kdensity x1v, n(3) generate(x1hx x1hd) nograph
+local x1rc = _rc
+scalar zzpin = .
+capture scalar zzpin = x1hx[2]
+display "PIN x1.points.n3 `x1rc' " r(n) " " %12.6f zzpin
+use grunfeld, clear
+capture kdensity invest, nograph
+display "PIN x1.grunfeld " _rc " " %12.6f r(bwidth) " " r(n) " " %14.10f r(scale)
+capture kdensity invest, kernel(gaussian) nograph
+display "PIN x1.grunfeld.gaussian " _rc " " %12.6f r(bwidth) " [`r(kernel)']"
+capture kdensity invest, gaussian nograph
+display "PIN x1.grunfeld.oldname " _rc " [`r(kernel)']"
+capture kdensity invest, kernel(epan) nograph
+display "PIN x1.grunfeld.abbrev " _rc " [`r(kernel)']"
+capture kdensity invest, normal nodraw
+display "PIN x1.normal.rc " _rc
+* what is refused
+capture kdensity invest, kernel(x1nosuch) nograph
+display "PIN x1.badkernel.rc " _rc
+capture kdensity invest value, nograph
+display "PIN x1.twovars.rc " _rc
+capture kdensity invest [pweight=firm], nograph
+display "PIN x1.pweight.rc " _rc
+capture kdensity invest, generate(year x1z) nograph
+display "PIN x1.exists.rc " _rc
+capture kdensity invest, n(500) generate(x1a x1b) nograph
+display "PIN x1.toomany.rc " _rc
+capture kdensity invest if firm > 99, nograph
+display "PIN x1.noobs.rc " _rc
+capture kdensity invest, bwidth(-1) nograph
+display "PIN x1.badwidth.rc " _rc
+
+* ---- x2. in beyond the data; labels and import ----------------------------
+* in 250/260 on 200 rows: tea selects no row and goes on.  What does Stata?
+use grunfeld, clear
+capture summarize invest in 250/260
+display "PIN x2.in.beyond.rc " _rc
+capture summarize invest in 190/260
+display "PIN x2.in.straddle.rc " _rc
+capture count in 300/l
+display "PIN x2.in.count.rc " _rc
+capture list invest in 201/205
+display "PIN x2.in.list.rc " _rc
+capture generate x2a = 1 in 190/210
+display "PIN x2.in.generate.rc " _rc
+capture regress invest value in 150/250
+display "PIN x2.in.regress.rc " _rc
+capture summarize invest in 0/5
+display "PIN x2.in.zero.rc " _rc
+capture summarize invest in 10/5
+display "PIN x2.in.backward.rc " _rc
+capture summarize invest in -5/l
+display "PIN x2.in.negative " _rc " " r(N)
+capture summarize invest in 200
+display "PIN x2.in.last " _rc " " r(N)
+capture summarize invest in 201
+display "PIN x2.in.pastlast.rc " _rc
+* value labels when import replaces the data
+label define x2lab 0 "a" 1 "b"
+quietly export delimited using x2_tmp.csv, replace
+import delimited using x2_tmp.csv, clear
+capture label define x2lab 0 "a" 1 "b"
+display "PIN x2.labels.import.rc " _rc
+capture erase x2_tmp.csv
 
 display "PIN z.done 1"

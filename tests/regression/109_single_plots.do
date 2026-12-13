@@ -101,7 +101,7 @@ display "reference lines from inside the plot: " (r(N) >= 2)
 use /tmp/t109.dta, clear
 
 display "=== 4. what is not drawn is named; what is wrong is an error ==="
-scatter invest1 invest2, by(year) jitter(2) connect(l)
+scatter invest1 invest2, jitter(2) connect(l)
 line invest1 year, recast(bar) text(1 1 "x") caption("c") yaxis(2) scheme(s1mono)
 
 display "=== 4b. weights: the size of a marker, and the fit ==="
@@ -132,7 +132,7 @@ capture noisily scatter invest1
 display "rc = " _rc
 capture noisily line invest1 nosuch
 display "rc = " _rc
-capture noisily twoway (bar invest1 year)
+capture noisily twoway (spike invest1 year)
 display "rc = " _rc
 capture noisily scatter invest1 year in 30/40
 display "rc = " _rc
@@ -185,7 +185,7 @@ display "rc = " _rc
 generate str3 s = "a"
 capture noisily histogram s
 display "rc = " _rc
-histogram invest, kdensity addlabels horizontal by(firm)
+histogram invest, horizontal kdenopts(gaussian)
 capture erase /tmp/t109.svg
 capture erase /tmp/t109.dta
 capture erase g109.svg

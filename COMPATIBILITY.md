@@ -3038,3 +3038,82 @@ refuses it, and that pin will differ.
 
 Still not there: `kdensity`, `graph bar`, `twoway bar` and `area`,
 `by()`.  The legend is inside the plot.
+
+## kdensity, bars, areas, by() and bar charts (v1.6.102)
+
+The twenty-seventh Stata run was of 1.6.100 again (1.6.101 was not
+merged yet): 1685 pins agree and the 20 differences are the standing
+ones.  Blocks w1, x1 and x2 have still not been run in Stata.
+
+Rulings of 2026-12-13 (fourth set): `histogram` takes `fweight`; build
+`kdensity`, `graph bar`, `twoway bar` and `area`, and `by()`; document
+the scale of weighted markers.
+
+### Built
+
+- `kdensity`, with Stata's eight kernels under its names, its default
+  width `0.9 m / n^(1/5)`, `n()`, `at()`, `generate()`, `normal`,
+  `nograph`, `fweight` and `aweight`, and `r(bwidth)`, `r(n)`,
+  `r(scale)`, `r(kernel)`.  The kernels are checked against their
+  formulas in test 110, at a point, to six places.
+- `twoway`: the plots `bar` and `area` (`base()`, `barwidth()`), and of
+  one variable `histogram` and `kdensity`.
+- `histogram`: `[fweight=]`; `kdensity`, `addlabels`, `gap()`.
+- `by()` on `twoway`, `scatter`, `line`, `tsline` and `histogram`: a
+  panel for each group, on the axes of all unless `rescale`; `total`,
+  `rows()`, `cols()`, `title()`, `subtitle()`, `note()`, `legend(off)`.
+  A histogram's bins are those of the whole sample in every panel.
+- `graph bar` and `graph hbar`: statistics `mean median p1..p99 sd sum
+  count min max iqr`, or the percent or count of the observations with
+  no variable; up to two `over()`, three with `asyvars`; `stack`,
+  `percentages`, `blabel(bar)`, `bar(#, color())`.  The values over the
+  bars are checked against `summarize` in test 110.
+- `graph box` names the options it does not draw.  `ytitle()` and
+  `by()` on it were passed over without a word.
+
+### tea's own, where Stata's picture cannot be matched or is not known
+
+- The size of a weighted marker: the area is in proportion to the
+  weight and the largest weight of the graph has a radius of 14
+  points.  Stata scales otherwise.  Which marker is larger is the same;
+  how large is not.
+- A by-graph: the legend is drawn once, inside the first panel; the
+  titles of the axes are repeated in every panel; a panel's title is
+  the value of its group.
+- A bar chart: the legend is under the plot; with `(percent)` and two
+  `over()` the percents are of all the rows, summing to 100 over all
+  the bars.
+- `kdensity`: the points run from the smallest value less the width to
+  the largest plus it.  That is a guess; pins x1.points.* will say.
+
+### Two faults found beside the graph work
+
+- A negative number in an `in` range is counted from the end, as in
+  Stata: `in -5/l` is the last five rows.  It was no bound at all, and
+  `summarize x in -5/l` was a summary of every row, without a word.
+  `F` and `L` are taken like `f` and `l`.
+- `sysuse NAME, clear` and `import ..., clear` drop the value labels of
+  the data they replace, as `use ..., clear` did.  They stayed: a
+  `label define` of the same name then failed (110), and a new variable
+  could be given a label that belonged to the old data.
+
+### Not decided: `in` beyond the data
+
+`summarize x in 250/260` on 200 rows selects no row and returns 0, for
+every command.  So do `in 0/5` (read as 1/5) and `in 10/5` (no row).
+Block x2 pins what Stata returns for each.  The suggestion is to follow
+it: an error, 198 if the pins say so, from the one place that reads
+the range.  Nothing is changed until that is ruled.
+
+### Still not there
+
+`graph pie`, `graph dot`, a second axis, `twoway` plots other than
+those listed (`spike`, `rarea`, `rcap`, `dropline`, ...), `histogram,
+horizontal`, weights and `by()` on `graph bar` and `graph box`,
+`by()` on `kdensity`.  Each is an error or a name in the warning.
+
+### Blocks w1, x1, x2 of the comparison
+
+113 pins, none confirmed: w1 (69) the histogram's `r()` and the return
+codes of the graph commands, now with `fweight`, `by()`, bars and bar
+charts; x1 (32) `kdensity`; x2 (12) `in` and labels.

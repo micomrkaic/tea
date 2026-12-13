@@ -3382,6 +3382,7 @@ static int do_import(Cmd *c){
         }
         /* now load the temp CSV using the same code path as 'import delimited' */
         frame_clear(c->f);
+        ws_clear_labels(c->ws);     /* the value labels go with the data they belonged to, as for use (v1.6.102) */
         rc = load_csv_into(c->f, rngcsv[0] ? rngcsv : tmpcsv, ',',
                            opt_present(c->options,"firstrow") ? CSV_XL_FIRSTROW : CSV_XL_NOHEADER,
                            csvcase);
@@ -3430,6 +3431,7 @@ static int do_import(Cmd *c){
           if(!strcmp(vb,"_all")) o_alltext=1;
           else { tea_err("import delimited: stringcols() is stringcols(_all) in tea\n"); return 198; } } }
     frame_clear(c->f);
+    ws_clear_labels(c->ws);     /* the value labels go with the data they belonged to, as for use (v1.6.102) */
     int csvcase = CSVCASE_LOWER;                 /* Stata default: lowercase */
     { char cb[24]=""; if(opt_value(c->options,"case",cb,sizeof cb)){
         unquote_str(cb);                        /* Stata allows case("lower") */
@@ -7393,6 +7395,7 @@ static int do_sysuse(Cmd *c){
     fwrite(d->csv, 1, d->len, o);
     fclose(o);
     frame_clear(c->f);
+    ws_clear_labels(c->ws);     /* the value labels go with the data they belonged to, as for use (v1.6.102) */
     int rc = load_csv_into(c->f, tmp, ',', CSV_DELIM, CSVCASE_LOWER);
     unlink(tmp);
     if(rc==0){        /* braces matter: the loaded-message printed even on failure */
@@ -7718,7 +7721,7 @@ static int do_help(Cmd *c){
         {"reshape",    "Sort, reshape & combine",
          "sort gsort reshape merge append expand fillin tsfill collapse"},
         {"graphics",   "Graphics",
-         "twoway graph scatter line tsline histogram"},
+         "twoway graph scatter line tsline histogram kdensity"},
 #ifndef TEA_DECAF
         {"estimation", "Regression & ML estimators",
          "regress ivregress logit probit poisson areg"},
@@ -8214,14 +8217,19 @@ const char *tea_cmd_name(int i){
 Disp TABLE[]={
     {"twoway",do_twoway,1,
         "twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot\n"
-        "      TYPE: scatter line connected lowess lfit qfit; also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...\n"
+        "      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x)\n"
+        "      also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...\n"
+        "      by(vars[, total rows(#) cols(#) title() note() rescale]): a panel for each group, on the axes of all\n"
         "      several y variables are several series; line and connected join points in data order unless sort\n"
         "      per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust\n"
         "      global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 \"text\" ..) label(# \"text\") position(#))\n"
         "              yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)\n"
         "              name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning",1},
     {"graph",do_graph,1,
-        "graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots\n"
+        "graph bar|hbar [(stat)] yvars [if], over(v[,sub]) [over(v2)] [asyvars stack percentages blabel(bar) bar(#,color())]\n"
+        "            bars of a statistic by category; stat: mean median p# sd sum count min max iqr; no yvars: percent of rows\n"
+        "      graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots\n"
+        "      graph twoway ...                                            the same as twoway\n"
         "      graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs\n"
         "      graph dir | graph drop NAME|_all                            registry\n"
         "      graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);\n"
@@ -8232,8 +8240,10 @@ Disp TABLE[]={
         "      a twoway graph of one plot (see: help twoway), each y variable a series;\n"
         "      style options take one value for each: mcolor(navy maroon) msymbol(O D)\n"
         "      more plots follow after ||:  scatter y x || lfit y x || qfit y x, lpattern(dash)\n"
-        "      [aweight=w] sizes the markers (also fweight, pweight); lfit and qfit with weights are the weighted fits\n"
-        "      an option tea does not draw (by(), text(), ...) is named in a warning\n"
+        "      [aweight=w] sizes the markers (also fweight, pweight), on tea's own scale: the area in proportion\n"
+        "      to the weight, the largest a radius of 14; lfit and qfit with weights are the weighted fits\n"
+        "      by(vars): a panel for each group (see: help twoway)\n"
+        "      an option tea does not draw (text(), caption(), ...) is named in a warning\n"
         "      e.g.  scatter gdp_growth inflation if year>2000, title(\"Growth vs inflation\")",1},
     {"line",do_lineplot,1,
         "line yvar [yvar2 ...] xvar [if] [in] [, sort, the options of twoway, noview]\n"
@@ -8247,13 +8257,22 @@ Disp TABLE[]={
         "      line against the time variable declared by tsset; dates on the axis are written as dates\n"
         "      e.g.  tsline gdp consumption, lpattern(solid dash) ttitle(\"\")",1},
     {"histogram",do_histogram,1,
-        "histogram var [if] [in] [, bin(#) | width(#) start(#) | discrete]\n"
-        "          [density | fraction | frequency | percent] [normal] [color() lcolor()] [the options of twoway]\n"
+        "histogram var [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]\n"
+        "          [density | fraction | frequency | percent] [normal] [kdensity] [addlabels] [gap(#)]\n"
+        "          [color() lcolor()] [by(vars)] [the options of twoway]\n"
         "      the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;\n"
         "      discrete: one bar for each value; normal: the normal density over the bars\n"
-        "      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (kdensity, by()) is named\n"
+        "      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (horizontal) is named\n"
         "      e.g.  histogram wage, bin(30) frequency normal",1},
     {"hist",do_histogram,1,NULL,1},
+    {"kdensity",do_kdensity,1,
+        "kdensity var [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#) normal\n"
+        "          generate(newx newd) at(var) nograph] [the options of twoway]\n"
+        "      kernel density; kernels: epanechnikov (default) epan2 biweight cosine gaussian parzen rectangle triangle\n"
+        "      the width, when not given, is 0.9*min(sd, IQR/1.349)/n^(1/5); n(50) points\n"
+        "      generate(x d) keeps the points and the density; at(var) gives the points, generate(d) their density\n"
+        "      r(bwidth) r(n) r(scale) r(kernel)\n"
+        "      e.g.  kdensity wage, kernel(gaussian) normal",1},
     {"generate",wrap_gen,1,
         "generate [type] newvar = exp [if] [in]      create a new variable\n"
         "      e.g.  gen logy = log(income) if year >= 2000"},
@@ -8615,7 +8634,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     /* scatter, twoway: the weights size the markers and enter lfit and
      * qfit.  A line has none, and graph.c refuses them plot by plot: the
      * weight of `line y x || scatter y x [aw=w]' is the scatter's. */
-    {"scatter",Q_ROWS|Q_FW|Q_AW|Q_PW},{"line",Q_ROWS|Q_FW|Q_AW|Q_PW},{"tsline",Q_ROWS|Q_FW|Q_AW|Q_PW},{"histogram",Q_ROWS},{"hist",Q_ROWS},
+    {"scatter",Q_ROWS|Q_FW|Q_AW|Q_PW},{"line",Q_ROWS|Q_FW|Q_AW|Q_PW},{"tsline",Q_ROWS|Q_FW|Q_AW|Q_PW},{"histogram",Q_ROWS|Q_FW},{"hist",Q_ROWS|Q_FW},{"kdensity",Q_ROWS|Q_FW|Q_AW},
     {"twoway",Q_ROWS|Q_FW|Q_AW|Q_PW},{"graph",Q_IF},
     /* data: whole-dataset commands */
     {"describe",0},{"desc",0},{"des",0},{"d",0},{"rename",0},{"ren",0},

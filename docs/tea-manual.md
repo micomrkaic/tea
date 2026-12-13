@@ -697,7 +697,12 @@ Shows variable name, storage type, display format, and variable label.
 
     list                              // all rows (capped at 200)
     list in 1/10                      // first 10 rows
+    list in -5/l                      // last 5 rows
     list country year gdp if year == 2020
+
+In an `in` range `f` is the first row and `l` the last, and a negative
+number counts from the end: `in -5/l` is the last five rows, `in f/-2`
+all but the last.  This holds for every command that takes `in`.
 
 Column widths auto-fit to the maximum of header and value widths.
 
@@ -1843,13 +1848,14 @@ available in any expression context (`generate`, `replace`,
 
 # Graphics
 
-Four commands cover the everyday cases, drawn by `tea`'s own
+Five commands cover the everyday cases, drawn by `tea`'s own
 dependency-free SVG engine:
 
     scatter   y1 [y2 ...] x [if] [in] [, options of twoway, noview]
     line      y1 [y2 ...] x [if] [in] [, sort, options of twoway, noview]
     tsline    y1 [y2 ...]   [if] [in] [, options of twoway, noview]
     histogram v             [if] [in] [, bin(#) frequency normal ..., noview]
+    kdensity  v             [if] [in] [, kernel() bwidth(#) normal ..., noview]
 
 Output is a vector SVG — publication quality by default, and identical
 byte-for-byte across platforms (plots are covered by golden-file
@@ -1890,9 +1896,10 @@ the x axis's options under their time names.
 
 ### histogram
 
-    histogram v [if] [in] [, bin(#) | width(#) start(#) | discrete]
+    histogram v [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]
                              [density | fraction | frequency | percent]
-                             [normal] [color() lcolor()] [options of twoway]
+                             [normal] [kdensity] [addlabels] [gap(#)]
+                             [color() lcolor()] [by(vars)] [options of twoway]
 
 The bins are Stata's.  Without `bin()` or `width()` there are
 `min(sqrt(N), 10*log10(N))` of them, rounded down, starting at the
@@ -1911,9 +1918,45 @@ The command prints what it used, `(bin=14, start=.93, width=106.126)`,
 and leaves it in `r(N)`, `r(bin)`, `r(width)`, `r(start)`, `r(min)`,
 `r(max)` and `r(area)`.
 
-Not drawn, and named in a warning when asked for: `kdensity`,
-`addlabels`, `horizontal`, `by()`, `gap()`.  Weights are refused
-(Stata takes `fweight` here).
+`kdensity` draws the kernel density of the sample over the bars, on
+their scale (Epanechnikov kernel, the default width of the `kdensity`
+command).  `addlabels` writes its height over each bar, and `gap(#)`
+leaves that percent of each bin free between the bars.
+
+`[fweight=w]` counts each row w times: `N`, the number of bins and the
+heights are those of the data written out in full.  A weight that is
+no whole number is an error (401); other kinds of weight are refused.
+
+With `by(g)` there is a panel for each group (see by() below), and the
+bins are those of the whole sample in every panel.
+
+Not drawn, and named in a warning when asked for: `horizontal`,
+`kdenopts()`, `normopts()`.
+
+### kdensity
+
+    kdensity v [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#)
+               normal generate(newx newd) at(var) nograph] [options of twoway]
+
+The kernel density estimate of a variable.  The kernels are Stata's,
+under its names: `epanechnikov` (the default; Stata's has support
+sqrt(5)), `epan2` (the textbook Epanechnikov), `biweight`, `cosine`,
+`gaussian`, `parzen`, `rectangle`, `triangle`.  The width, when
+`bwidth()` does not give it, is `0.9 m / n^(1/5)` with `m` the smaller
+of the standard deviation and the interquartile range over 1.349.
+
+The density is computed at `n()` points, 50 or the number of
+observations if that is less, evenly spaced from the smallest value
+less the width to the largest plus it.  `generate(newx newd)` keeps the
+points and the density in two new variables (in the first `n()` rows).
+`at(var)` computes it at the values of a variable instead, and
+`generate(newd)` then keeps the density beside them.  `normal` adds the
+normal density of the sample; `nograph` draws nothing.
+
+Left in `r()`: `r(bwidth)`, `r(n)`, `r(scale)`, `r(kernel)`.
+
+    kdensity wage, kernel(gaussian) normal
+    kdensity wage, at(grid) generate(dens) nograph
 
 ## twoway — overlaid series
 
@@ -1924,8 +1967,15 @@ with its own `if` filter and styling:
     twoway TYPE y x [if] [in] [, options] || TYPE y x [, options] ...
 
 where `TYPE` is `scatter`, `line`, `connected` (a line with a marker at
-each point), `tsline`, `lowess`, `lfit` (the least-squares line) or
-`qfit` (the least-squares parabola).  `graph twoway ...` is the same
+each point), `tsline`, `area` (the area between the line and `base(#)`,
+0 unless given), `bar` (a bar at each x, `barwidth(#)` wide, 1 unless
+given, from `base(#)`), `lowess`, `lfit` (the least-squares line) or
+`qfit` (the least-squares parabola).  Two plots take one variable:
+`histogram x` with the options of the `histogram` command for its bins
+and scale, and `kdensity x` with `kernel()`, `bwidth()`, `n()` and
+`range(lo hi)`:
+
+    twoway (histogram wage, bin(20)) (kdensity wage, lcolor(cranberry))  `graph twoway ...` is the same
 command.  Several y variables in one plot are several series.  `line`
 and `connected` join their points in the order of the data unless
 `sort` is given; a smooth and a fit are drawn in the order of x.
@@ -1942,7 +1992,9 @@ Series options:
   `i` for none; `msize(small|medium|large|...)`;
 - `mlabel(strvar)`, `mlabcolor()`, `mlabposition(#)` (clock positions);
 - `sort` for `line` and `connected`;
-- for lowess `bwidth(#)` (default 0.8), `mean`, `adjust`.
+- for lowess `bwidth(#)` (default 0.8), `mean`, `adjust`;
+- for `bar` and `area`: `color()` or `fcolor()` for the fill, `lcolor()`
+  for the outline, `base(#)`, `barwidth(#)`.
 
 Options of the graph:
 
@@ -1964,10 +2016,38 @@ a title, `ylabel()`) applies to the whole graph.  A legend is drawn
 when there are several series, unless `legend(off)`.
 
 A weight after the last plot, `twoway (scatter y x) (lfit y x)
-[aweight=w]`, is for every plot; inside a plot it is that plot's.
+[aweight=w]`, is for every plot; inside a plot it is that plot's.  The
+size of a weighted marker is tea's own: its area is in proportion to
+the weight, and the largest weight of the graph has a radius of 14
+points.  Stata scales its markers otherwise, so the pictures differ in
+the sizes, not in which marker is larger.
+
+### by(): a panel for each group
+
+    scatter y x, by(g)
+    twoway (scatter y x) (lfit y x), by(g1 g2, total cols(3) title("T"))
+    histogram x, by(g)
+
+`by(vars)` on `twoway`, `scatter`, `line`, `tsline` and `histogram`
+draws the graph once for each group of the variables (up to four), in
+a grid.  A panel's title is the value of its group, its value label if
+it has one.  Every panel has the axes of all, so the panels can be
+compared; `xrescale`, `yrescale` or `rescale` inside `by()` give each
+its own.  The legend is drawn once, in the first panel.
+
+Inside `by()`: `total` adds a panel of all the rows; `rows(#)` or
+`cols(#)` shape the grid (it is about square otherwise); `title()`,
+`subtitle()` and `note()` are for the whole graph, where the same
+options outside `by()` are for each panel; `legend(off)`.  The note
+names the variables (`Graphs by ...`) unless `note()` gives another,
+or none with `note("")`.  A row with no value for a by variable is in
+no panel.  At most 36 panels are drawn.
+
+`by()` on `kdensity`, `graph bar` and `graph box` is not drawn, and
+named in the warning.
 
 An option that changes what Stata draws and that tea does not draw
-(`by()`, `text()`, `caption()`, a second axis, `recast()`, a
+(`text()`, `caption()`, a second axis, `recast()`, a
 log scale, the text of single ticks, a marker symbol it does not have,
 ...) is named in a warning, `not drawn by tea: ...`.  Only options for
 the look of the frame, of which tea has one (`graphregion()`,
@@ -2002,6 +2082,43 @@ text.  Unknown *cosmetic* suboptions inside graphics options are
 accepted and ignored (see COMPATIBILITY.md); structural errors — an
 unknown plot type, a missing variable, a malformed series — still fail
 loudly.
+
+An option `graph box` does not draw (`ytitle()`, `by()`, ...) is named
+in a warning, as for the other graphs.
+
+## graph bar, graph hbar
+
+    graph bar  [(stat)] yvars [(stat) yvars ...] [if], over(v1[, subopts]) [over(v2)]
+               [asyvars] [stack] [percentages] [blabel(bar[, format(%fmt)])]
+               [bar(#, color(c))] [title() subtitle() ytitle() note() legend()
+                ylabel() yscale(range()) yline() name() saving()]
+    graph hbar ...                    the same, the bars lying down
+
+A bar for the statistic of each y variable in each category of
+`over()`.  The statistic is `mean` unless another is named in
+parentheses before the variables it is for: `median`, `p1` to `p99`,
+`sd`, `sum`, `count`, `min`, `max`, `iqr`.  With no variable the bars
+are the percent of the observations in each category, or their number
+with `(count)`.
+
+    graph bar wage, over(region)
+    graph bar (median) wage (p90) wage, over(sex) over(region)
+    graph hbar (sum) sales, over(product) asyvars over(year) stack
+    graph bar, over(region) blabel(bar, format(%4.1f))
+
+The first `over()` varies fastest, inside bands formed by the second,
+as for `graph box`; group names follow value labels, and
+`relabel()` and `label(angle())` inside `over()` work as there.
+Several y variables are bars of different colors with a legend under
+the plot.  With one variable, `asyvars` colors the bars by the first
+`over()` instead.  `stack` puts the colors on top of each other;
+`percentages` turns each group of bars into shares of its sum.
+`blabel(bar)` writes each bar's value at its end.  `bar(2, color(navy))`
+colors the second series; `legend(label(2 "text"))` names it.
+
+The axis of the values starts at 0.  Percentiles are those of
+`summarize, detail`.  Weights and `by()` are not taken; an option that
+is not drawn (`exclude0`, `bargap()`, ...) is named in the warning.
 
 ## Named graphs and graph combine
 
@@ -2255,11 +2372,12 @@ we may revisit based on testing.
 
 ## Graphics
 
-`scatter`, `line`, `tsline`, `histogram`, multi-series `twoway` (with
-lowess and fitted lines), `graph box` with two-level `over()`, and
+`scatter`, `line`, `tsline`, `histogram`, `kdensity`, multi-series
+`twoway` (lowess, fitted lines, bars, areas), `by()` panels,
+`graph bar` and `graph hbar`, `graph box` with two-level `over()`, and
 `graph combine` cover the everyday cases (see the Graphics chapter).
-There is no faceting/`by()` graphics, no bar/pie charts, no kernel
-density, and no graph editor; for figures beyond
+There are no pie or dot charts, no second axis, and no graph editor;
+for figures beyond
 these, `export delimited` and pipe to Python / R / gnuplot.
 
 # Reporting bugs
@@ -2678,7 +2796,9 @@ any change keeps the manual and the implementation in agreement.*
 
 ```
   twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot
-      TYPE: scatter line connected lowess lfit qfit; also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...
+      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x)
+      also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...
+      by(vars[, total rows(#) cols(#) title() note() rescale]): a panel for each group, on the axes of all
       several y variables are several series; line and connected join points in data order unless sort
       per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
       global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 "text" ..) label(# "text") position(#))
@@ -2689,7 +2809,10 @@ any change keeps the manual and the implementation in agreement.*
 ## `graph`
 
 ```
-  graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
+  graph bar|hbar [(stat)] yvars [if], over(v[,sub]) [over(v2)] [asyvars stack percentages blabel(bar) bar(#,color())]
+            bars of a statistic by category; stat: mean median p# sd sum count min max iqr; no yvars: percent of rows
+      graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
+      graph twoway ...                                            the same as twoway
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
       graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);
@@ -2704,8 +2827,10 @@ any change keeps the manual and the implementation in agreement.*
       a twoway graph of one plot (see: help twoway), each y variable a series;
       style options take one value for each: mcolor(navy maroon) msymbol(O D)
       more plots follow after ||:  scatter y x || lfit y x || qfit y x, lpattern(dash)
-      [aweight=w] sizes the markers (also fweight, pweight); lfit and qfit with weights are the weighted fits
-      an option tea does not draw (by(), text(), ...) is named in a warning
+      [aweight=w] sizes the markers (also fweight, pweight), on tea's own scale: the area in proportion
+      to the weight, the largest a radius of 14; lfit and qfit with weights are the weighted fits
+      by(vars): a panel for each group (see: help twoway)
+      an option tea does not draw (text(), caption(), ...) is named in a warning
       e.g.  scatter gdp_growth inflation if year>2000, title("Growth vs inflation")
 ```
 
@@ -2731,12 +2856,25 @@ any change keeps the manual and the implementation in agreement.*
 ## `histogram`
 
 ```
-  histogram var [if] [in] [, bin(#) | width(#) start(#) | discrete]
-          [density | fraction | frequency | percent] [normal] [color() lcolor()] [the options of twoway]
+  histogram var [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]
+          [density | fraction | frequency | percent] [normal] [kdensity] [addlabels] [gap(#)]
+          [color() lcolor()] [by(vars)] [the options of twoway]
       the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;
       discrete: one bar for each value; normal: the normal density over the bars
-      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (kdensity, by()) is named
+      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (horizontal) is named
       e.g.  histogram wage, bin(30) frequency normal
+```
+
+## `kdensity`
+
+```
+  kdensity var [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#) normal
+          generate(newx newd) at(var) nograph] [the options of twoway]
+      kernel density; kernels: epanechnikov (default) epan2 biweight cosine gaussian parzen rectangle triangle
+      the width, when not given, is 0.9*min(sd, IQR/1.349)/n^(1/5); n(50) points
+      generate(x d) keeps the points and the density; at(var) gives the points, generate(d) their density
+      r(bwidth) r(n) r(scale) r(kernel)
+      e.g.  kdensity wage, kernel(gaussian) normal
 ```
 
 ## `generate`
