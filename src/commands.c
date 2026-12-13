@@ -7721,7 +7721,7 @@ static int do_help(Cmd *c){
         {"reshape",    "Sort, reshape & combine",
          "sort gsort reshape merge append expand fillin tsfill collapse"},
         {"graphics",   "Graphics",
-         "twoway graph scatter line tsline histogram kdensity"},
+         "twoway graph scatter line tsline histogram kdensity twoway__histogram_gen"},
 #ifndef TEA_DECAF
         {"estimation", "Regression & ML estimators",
          "regress ivregress logit probit poisson areg"},
@@ -8263,15 +8263,22 @@ Disp TABLE[]={
         "      the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;\n"
         "      discrete: one bar for each value; normal: the normal density over the bars\n"
         "      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (horizontal) is named\n"
+        "      no time-series operator, as in Stata; the bins as numbers: twoway__histogram_gen\n"
         "      e.g.  histogram wage, bin(30) frequency normal",1},
     {"hist",do_histogram,1,NULL,1},
+    {"twoway__histogram_gen",do_histogram_gen,1,
+        "twoway__histogram_gen var [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]\n"
+        "          [density | fraction | frequency | percent] [gen(heightvar xvar[, replace])] [display]\n"
+        "      the bins of a histogram as numbers (Stata's command of this name): the heights and the centers of the bins\n"
+        "      in two new variables; r(N) r(bin) r(width) r(start) r(min) r(max) r(area); display prints (bin=, start=, width=)\n"
+        "      e.g.  twoway__histogram_gen wage, bin(20) frequency gen(h x)",1},
     {"kdensity",do_kdensity,1,
         "kdensity var [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#) normal\n"
         "          generate(newx newd) at(var) nograph] [the options of twoway]\n"
         "      kernel density; kernels: epanechnikov (default) epan2 biweight cosine gaussian parzen rectangle triangle\n"
         "      the width, when not given, is 0.9*min(sd, IQR/1.349)/n^(1/5); n(50) points\n"
         "      generate(x d) keeps the points and the density; at(var) gives the points, generate(d) their density\n"
-        "      r(bwidth) r(n) r(scale) r(kernel)\n"
+        "      r(bwidth) r(n) r(kernel) r(scale): one over the sum of the densities at the points\n"
         "      e.g.  kdensity wage, kernel(gaussian) normal",1},
     {"generate",wrap_gen,1,
         "generate [type] newvar = exp [if] [in]      create a new variable\n"
@@ -8634,7 +8641,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     /* scatter, twoway: the weights size the markers and enter lfit and
      * qfit.  A line has none, and graph.c refuses them plot by plot: the
      * weight of `line y x || scatter y x [aw=w]' is the scatter's. */
-    {"scatter",Q_ROWS|Q_FW|Q_AW|Q_PW},{"line",Q_ROWS|Q_FW|Q_AW|Q_PW},{"tsline",Q_ROWS|Q_FW|Q_AW|Q_PW},{"histogram",Q_ROWS|Q_FW},{"hist",Q_ROWS|Q_FW},{"kdensity",Q_ROWS|Q_FW|Q_AW},
+    {"scatter",Q_ROWS|Q_FW|Q_AW|Q_PW},{"line",Q_ROWS|Q_FW|Q_AW|Q_PW},{"tsline",Q_ROWS|Q_FW|Q_AW|Q_PW},{"histogram",Q_ROWS|Q_FW},{"hist",Q_ROWS|Q_FW},{"kdensity",Q_ROWS|Q_FW|Q_AW},{"twoway__histogram_gen",Q_ROWS|Q_FW},
     {"twoway",Q_ROWS|Q_FW|Q_AW|Q_PW},{"graph",Q_IF},
     /* data: whole-dataset commands */
     {"describe",0},{"desc",0},{"des",0},{"d",0},{"rename",0},{"ren",0},
@@ -8700,6 +8707,10 @@ static int qual_guard(const Cmd *c){
     if(c->in_lo > 0 && !(ok & Q_IN)){
         tea_err("%s: in is not supported by this command\n%s", c->cmd, how);
         return 101;
+    }
+    if(c->in_bad){
+        tea_err("observation numbers out of range\n");
+        return 198;
     }
     if(c->wtype >= 1 && c->wtype <= 4){
         static const unsigned bit[5] = {0, Q_FW, Q_AW, Q_PW, Q_IW};

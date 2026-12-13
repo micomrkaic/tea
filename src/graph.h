@@ -37,6 +37,7 @@
 #include "cmd.h"
 
 int do_twoway(Cmd *c);     /* twoway (plottype y x [if], opts) ... , gopts */
+int do_histogram_gen(Cmd *c);   /* twoway__histogram_gen: the bins of a histogram as numbers */
 int do_graph(Cmd *c);      /* graph box | graph combine | graph drop|dir  */
 
 /* registry teardown (called from workspace/interp teardown paths) */

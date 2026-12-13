@@ -9,7 +9,7 @@
  0.241427   0.241427
  0.250000   0.250000
  0.273462   0.273462
-gaussian 1 1  0.250000
+gaussian 1 1  3.656821
 === 2. kdensity: the default width, the points, the picture ===
 number of observations set to 10
 (10 values changed)
@@ -26,17 +26,17 @@ the note names the kernel and the width: 1
 line 54: kdensity: kernel(nosuch): tea has epanechnikov epan2 biweight cosine gaussian parzen rectangle triangle
 rc = 198
 line 56: syntax: kdensity var [if] [in] [, kernel() bwidth(#) n(#) normal generate(x d) at(var) nograph]
-rc = 198
+rc = 103
 line 58: kdensity: bwidth(#) is a positive number
 rc = 198
-line 60: no observations
-rc = 2000
+line 60: kdensity: no observations; nothing is drawn
+rc = 0
 line 62: kdensity: pweight is not supported by this command
 rc = 101
 line 64: variable year already defined
 rc = 110
-line 66: kdensity: generate() needs 500 rows for the points, and the data has 200 (lower n())
-rc = 198
+line 66: note: kdensity: n(500) is more than the 200 rows of the data; generate() keeps 200 points
+rc = 0
   96.4324
 === 3. histogram: fweights, kdensity, addlabels, gap() ===
 (bin=5, start=1, width=1)
@@ -61,7 +61,7 @@ the area: 1
 (graph written to tea_graph.svg, n=40)
 (graph written to tea_graph.svg, n=64)
 line 112: twoway: `histogram' takes one variable
-rc = 198
+rc = 103
 line 114: twoway: kdensity takes fweight and aweight
 rc = 101
 line 116: twoway: weights are not supported by `bar'

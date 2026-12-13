@@ -3256,51 +3256,42 @@ capture erase s1_a.dta
 capture erase s1_b.dta
 
 * ---- w1. histogram, and the single-plot commands --------------------------
-* What a histogram leaves in r() is the one part of a graph two programs
-* can be compared on.  Every graph is made with nodraw and under capture:
-* a Stata without a graph window must not stop the do-file here.
+* What is accepted and what is refused: the return codes.  Stata's
+* histogram leaves nothing in r() (run 28), so the bins themselves are
+* compared in block w2, through twoway__histogram_gen.  Every graph is
+* made with nodraw and under capture: a Stata without a graph window
+* must not stop the do-file here.
 use grunfeld, clear
-foreach w1s in N bin width start min max area {
-    scalar w1_`w1s' = .
-}
 capture noisily histogram invest, nodraw
 display "PIN w1.hist.rc " _rc
-display "PIN w1.hist.N " r(N)
-display "PIN w1.hist.bin " r(bin)
-display "PIN w1.hist.width " %12.6f r(width)
-display "PIN w1.hist.start " %12.6f r(start)
-display "PIN w1.hist.min " %12.6f r(min)
-display "PIN w1.hist.max " %12.6f r(max)
-display "PIN w1.hist.area " %12.6f r(area)
 * the number of bins when sqrt(N) is no whole number: 45, 74, 150 rows
 capture histogram invest in 1/45, nodraw
-display "PIN w1.hist.bins45 " _rc " " r(bin)
+display "PIN w1.hist.bins45.rc " _rc
 capture histogram invest in 1/74, nodraw
-display "PIN w1.hist.bins74 " _rc " " r(bin)
+display "PIN w1.hist.bins74.rc " _rc
 capture histogram invest in 1/150, nodraw
-display "PIN w1.hist.bins150 " _rc " " r(bin)
+display "PIN w1.hist.bins150.rc " _rc
 capture histogram invest if firm == 1, nodraw
-display "PIN w1.hist.bins20 " _rc " " r(bin) " " %12.6f r(width)
+display "PIN w1.hist.bins20.rc " _rc
 capture histogram invest, bin(8) frequency nodraw
-display "PIN w1.hist.bin8 " _rc " " r(bin) " " %12.6f r(width) " " %14.6f r(area)
+display "PIN w1.hist.bin8.rc " _rc
 capture histogram invest, width(100) start(0) percent nodraw
-display "PIN w1.hist.widthopt " _rc " " r(bin) " " r(width) " " r(start) " " %12.4f r(area)
+display "PIN w1.hist.widthopt.rc " _rc
 capture histogram invest, width(100) nodraw
-display "PIN w1.hist.width.nostart " _rc " " r(bin) " " %10.4f r(start)
+display "PIN w1.hist.width.nostart.rc " _rc
 capture histogram invest, bin(10) start(-100) fraction nodraw
-display "PIN w1.hist.startopt " _rc " " r(bin) " " %12.6f r(width) " " %12.6f r(area)
+display "PIN w1.hist.startopt.rc " _rc
 capture histogram invest, bin(10) normal nodraw
-display "PIN w1.hist.normal " _rc " " r(bin) " " %8.4f r(area)
+display "PIN w1.hist.normal.rc " _rc
 capture histogram year, discrete nodraw
-display "PIN w1.hist.discrete " _rc " " r(width) " " r(start) " " r(area)
-display "PIN w1.hist.discrete.bin " r(bin)
+display "PIN w1.hist.discrete.rc " _rc
 generate w1half = year/2
 capture histogram w1half, discrete fraction nodraw
-display "PIN w1.hist.discrete.half " _rc " " r(width) " " r(start) " " r(area)
+display "PIN w1.hist.discrete.half.rc " _rc
 capture histogram year, discrete width(2) frequency nodraw
-display "PIN w1.hist.discrete.width " _rc " " r(width) " " r(area)
+display "PIN w1.hist.discrete.width.rc " _rc
 capture histogram invest if firm == 2 & year > 1950, bin(3) nodraw
-display "PIN w1.hist.few " _rc " " r(N) " " r(bin)
+display "PIN w1.hist.few.rc " _rc
 * what is refused
 capture histogram invest, bin(8) width(100) nodraw
 display "PIN w1.hist.binwidth.rc " _rc
@@ -3350,11 +3341,20 @@ display "PIN w1.weight.iweight.rc " _rc
 generate w1neg = capital - 300
 capture scatter invest value [aweight=w1neg], nodraw
 display "PIN w1.weight.negative.rc " _rc
+capture twoway (connected invest year if firm == 1 [aweight=capital]), nodraw
+display "PIN w1.weight.connected.rc " _rc
+capture twoway (bar invest year if firm == 1 [aweight=capital]), nodraw
+display "PIN w1.weight.bar.rc " _rc
+capture twoway (area invest year if firm == 1 [aweight=capital]), nodraw
+display "PIN w1.weight.area.rc " _rc
+capture twoway (lfit invest value [aweight=w1neg]), nodraw
+display "PIN w1.weight.negative.lfit.rc " _rc
+capture twoway (scatter invest value [aweight=capital]) (lfit invest value [aweight=capital]), nodraw
+display "PIN w1.weight.inplots.rc " _rc
 capture histogram invest [fweight=firm], nodraw
 display "PIN w1.weight.hist.rc " _rc
-display "PIN w1.weight.hist.N " r(N) " " r(bin) " " %12.6f r(width) " " %8.4f r(area)
 capture histogram invest [fweight=firm], frequency bin(6) nodraw
-display "PIN w1.weight.hist.freq " _rc " " %14.4f r(area)
+display "PIN w1.weight.hist.freq.rc " _rc
 capture histogram invest [aweight=capital], nodraw
 display "PIN w1.weight.hist.aweight.rc " _rc
 generate w1frac = firm + .5
@@ -3362,9 +3362,9 @@ capture histogram invest [fweight=w1frac], nodraw
 display "PIN w1.weight.hist.fraction.rc " _rc
 * the plots and options of 1.6.102: what is accepted
 capture histogram invest, kdensity normal addlabels gap(10) nodraw
-display "PIN w1.hist.overlays.rc " _rc " " r(bin)
+display "PIN w1.hist.overlays.rc " _rc
 capture histogram invest if firm <= 3, by(firm) nodraw
-display "PIN w1.hist.by " _rc " " r(bin) " " %12.6f r(width)
+display "PIN w1.hist.by.rc " _rc
 capture scatter invest value, by(firm) nodraw
 display "PIN w1.by.scatter.rc " _rc
 capture twoway (scatter invest value) (lfit invest value), by(firm, total rows(2)) nodraw
@@ -3397,12 +3397,108 @@ display "PIN w1.tsline.notset.rc " _rc
 quietly tsset year
 capture tsline invest value, nodraw
 display "PIN w1.tsline.rc " _rc
+capture tsline invest [aweight=capital], nodraw
+display "PIN w1.weight.tsline.rc " _rc
+capture twoway (histogram D.invest), nodraw
+display "PIN w1.twoway.hist.tsop.rc " _rc
+capture kdensity D.invest, nograph
+display "PIN w1.kdensity.tsop.rc " _rc
 capture twoway (tsline invest) (scatter value year), nodraw
 display "PIN w1.tsline.twoway.rc " _rc
 capture line D.invest year, nodraw
 display "PIN w1.line.tsop.rc " _rc
 capture histogram D.invest, bin(4) nodraw
-display "PIN w1.hist.tsop " _rc " " r(N) " " r(bin)
+display "PIN w1.hist.tsop.rc " _rc
+
+* ---- w2. the bins of a histogram, as numbers --------------------------------
+* twoway__histogram_gen is Stata's command for them: r() and, with gen(),
+* the heights and the centers of the bins.
+use grunfeld, clear
+capture twoway__histogram_gen invest
+display "PIN w2.default.rc " _rc
+display "PIN w2.default.N " r(N)
+display "PIN w2.default.bin " r(bin)
+display "PIN w2.default.width " %12.6f r(width)
+display "PIN w2.default.start " %12.6f r(start)
+display "PIN w2.default.min " %12.6f r(min)
+display "PIN w2.default.max " %12.6f r(max)
+display "PIN w2.default.area " %12.6f r(area)
+* the number of bins when sqrt(N) is no whole number: 45, 74, 150 rows
+capture twoway__histogram_gen invest in 1/45
+display "PIN w2.bins45 " _rc " " r(bin)
+capture twoway__histogram_gen invest in 1/74
+display "PIN w2.bins74 " _rc " " r(bin)
+capture twoway__histogram_gen invest in 1/150
+display "PIN w2.bins150 " _rc " " r(bin)
+capture twoway__histogram_gen invest if firm == 1
+display "PIN w2.bins20 " _rc " " r(bin) " " %12.6f r(width)
+capture twoway__histogram_gen invest, bin(8) frequency
+display "PIN w2.bin8 " _rc " " r(bin) " " %12.6f r(width) " " %14.6f r(area)
+capture twoway__histogram_gen invest, width(100) start(0) percent
+display "PIN w2.widthopt " _rc " " r(bin) " " r(width) " " r(start) " " %12.4f r(area)
+capture twoway__histogram_gen invest, width(100)
+display "PIN w2.width.nostart " _rc " " r(bin) " " %10.4f r(start)
+capture twoway__histogram_gen invest, bin(10) start(-100) fraction
+display "PIN w2.startopt " _rc " " r(bin) " " %12.6f r(width) " " %12.6f r(area)
+capture twoway__histogram_gen year, discrete
+display "PIN w2.discrete " _rc " " r(width) " " r(start) " " r(area)
+display "PIN w2.discrete.bin " r(bin)
+generate w2half = year/2
+capture twoway__histogram_gen w2half, discrete fraction
+display "PIN w2.discrete.half " _rc " " r(width) " " r(start) " " r(area)
+capture twoway__histogram_gen year, discrete width(2) frequency
+display "PIN w2.discrete.width " _rc " " r(width) " " r(area)
+capture twoway__histogram_gen invest if firm == 2 & year > 1950, bin(3)
+display "PIN w2.few " _rc " " r(N) " " r(bin)
+capture twoway__histogram_gen invest [fweight=firm]
+display "PIN w2.fweight " _rc " " r(N) " " r(bin) " " %12.6f r(width) " " %8.4f r(area)
+capture twoway__histogram_gen invest [fweight=firm], frequency bin(6)
+display "PIN w2.fweight.freq " _rc " " %14.4f r(area)
+* the heights and the centers
+foreach w2s in density fraction frequency percent {
+    capture drop w2h w2x
+    scalar zzpin = .
+    scalar zzpin2 = .
+    scalar zzpin3 = .
+    scalar zzpin4 = .
+    capture twoway__histogram_gen invest, bin(8) `w2s' gen(w2h w2x)
+    local w2rc = _rc
+    capture scalar zzpin = w2h[1]
+    capture scalar zzpin2 = w2h[3]
+    capture scalar zzpin3 = w2x[1]
+    capture scalar zzpin4 = w2x[8]
+    display "PIN w2.gen.`w2s' `w2rc' " %14.10f zzpin " " %14.10f zzpin2 " " %12.6f zzpin3 " " %12.6f zzpin4
+}
+capture drop w2h w2x
+scalar zzpin = .
+scalar zzpin2 = .
+scalar zzpin3 = .
+capture twoway__histogram_gen year, discrete frequency gen(w2h w2x)
+local w2rc = _rc
+capture scalar zzpin = w2h[1]
+capture scalar zzpin2 = w2x[1]
+capture scalar zzpin3 = w2x[20]
+display "PIN w2.gen.discrete `w2rc' " zzpin " " zzpin2 " " zzpin3
+capture count if w2h < .
+display "PIN w2.gen.rows " _rc " " r(N)
+capture twoway__histogram_gen invest, bin(5) gen(w2h w2x)
+display "PIN w2.gen.exists.rc " _rc
+capture twoway__histogram_gen invest, bin(5) gen(w2h w2x, replace)
+display "PIN w2.gen.replace.rc " _rc
+* what is refused
+capture twoway__histogram_gen invest, bin(8) width(100)
+display "PIN w2.binwidth.rc " _rc
+capture twoway__histogram_gen invest, start(100)
+display "PIN w2.startabove.rc " _rc
+capture twoway__histogram_gen invest, frequency percent
+display "PIN w2.twoscales.rc " _rc
+capture twoway__histogram_gen invest, discrete bin(4)
+display "PIN w2.discretebin.rc " _rc
+capture twoway__histogram_gen invest if firm > 99
+display "PIN w2.noobs.rc " _rc
+* does histogram leave r() when the graph is drawn?  (with nodraw: nothing)
+capture histogram invest
+display "PIN w2.probe.draw " _rc " " r(bin)
 
 * ---- x1. kdensity ---------------------------------------------------------
 * The density at given points is a number two programs can be compared
@@ -3488,6 +3584,13 @@ capture kdensity invest, generate(year x1z) nograph
 display "PIN x1.exists.rc " _rc
 capture kdensity invest, n(500) generate(x1a x1b) nograph
 display "PIN x1.toomany.rc " _rc
+display "PIN x1.toomany.n " r(n)
+capture count if x1b < .
+display "PIN x1.toomany.rows " _rc " " r(N)
+generate x1at = 100*_n in 1/5
+capture kdensity invest, at(x1at) generate(x1c) nograph
+display "PIN x1.at.r " _rc " " r(n) " " %14.8f r(scale)
+display "PIN x1.at.n " r(n)
 capture kdensity invest if firm > 99, nograph
 display "PIN x1.noobs.rc " _rc
 capture kdensity invest, bwidth(-1) nograph

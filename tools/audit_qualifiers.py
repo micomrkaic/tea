@@ -114,6 +114,12 @@ BY = [
 QUALS = [("if", "if _n > 60"), ("in", "in 61/l"),
          ("aweight", "[aweight=w]"), ("fweight", "[fweight=w]")]
 
+# A qualifier Stata itself takes and does nothing with.  Each line here
+# needs a pin of the comparison that says so.
+#   line: Stata accepts a weight (w1.weight.line.rc is 0 in Stata, run 28)
+#   and a line has no marker for it to size: the same line is drawn.
+SAME_IN_STATA = {("aweight", "line invest year"), ("fweight", "line invest year")}
+
 
 def word(cmd):
     """the command word of a line: up to the first space or comma"""
@@ -172,6 +178,8 @@ def main():
         for name, q in QUALS:
             if name == "if" and series:
                 q = "if t > 60"
+            if (name, cmd) in SAME_IN_STATA:
+                continue
             if judge(cmd, setup + cmd + AFTER, setup + with_qual(cmd, q) + AFTER):
                 ignored.append("%-8s %s" % (name, cmd))
     for pre, cmds in (("", DATA), ("quietly regress invest value capital\n", POST)):

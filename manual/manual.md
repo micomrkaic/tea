@@ -704,6 +704,10 @@ In an `in` range `f` is the first row and `l` the last, and a negative
 number counts from the end: `in -5/l` is the last five rows, `in f/-2`
 all but the last.  This holds for every command that takes `in`.
 
+A range that is not within the data is an error, as in Stata
+(`observation numbers out of range`, code 198): `in 250/260` on 200
+rows, `in 190/260`, `in 0/5`, `in 10/5`.  The command does not run.
+
 Column widths auto-fit to the maximum of header and value widths.
 
 ## `summarize`
@@ -1880,8 +1884,10 @@ legend, reference lines, axis labels, `name()`.
   proportion to the weight (the largest of the graph has a radius of
   14 points); `lfit` and `qfit` with weights are the weighted fits.
   `aweight`, `fweight` and `pweight` are taken; a point with a missing
-  or zero weight is left out, and a negative weight is an error.  A
-  `line`, a `tsline` and a `lowess` take no weights.
+  or zero weight is left out.  So is a point with a negative weight,
+  and the warning says so (Stata draws the graph too); a fit with a
+  negative weight is an error (402).  `line` takes a weight, as in
+  Stata, and draws the same line; `tsline` and `lowess` take none.
 - `line` joins its points in the order of the data; `sort` orders them
   by x first.
 - When no title is given for an axis it is the variable's label (its
@@ -1916,7 +1922,21 @@ bars, on their scale.  `bins(#)` and `freq` are accepted as before.
 
 The command prints what it used, `(bin=14, start=.93, width=106.126)`,
 and leaves it in `r(N)`, `r(bin)`, `r(width)`, `r(start)`, `r(min)`,
-`r(max)` and `r(area)`.
+`r(max)` and `r(area)`.  Stata's `histogram` leaves nothing in `r()`;
+its command for the bins as numbers is `twoway__histogram_gen`, which
+tea has too:
+
+    twoway__histogram_gen v [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]
+                            [density | fraction | frequency | percent]
+                            [gen(heightvar xvar[, replace])] [display]
+
+It draws nothing.  It leaves the same seven results in `r()`, and with
+`gen()` the height of each bin and its center in two new variables (in
+the first rows, one for each bin); `display` prints the line above.
+
+`histogram` takes no time-series operator, as in Stata (code 101):
+`generate d = D.x` first.  One variable is wanted: none is code 100,
+two are 103, a string variable 109.
 
 `kdensity` draws the kernel density of the sample over the bars, on
 their scale (Epanechnikov kernel, the default width of the `kdensity`
@@ -1953,7 +1973,14 @@ points and the density in two new variables (in the first `n()` rows).
 `generate(newd)` then keeps the density beside them.  `normal` adds the
 normal density of the sample; `nograph` draws nothing.
 
-Left in `r()`: `r(bwidth)`, `r(n)`, `r(scale)`, `r(kernel)`.
+Left in `r()`: `r(bwidth)`, `r(n)`, `r(kernel)`, and `r(scale)`, which
+is one over the sum of the densities at the points (about the step
+between two of them).
+
+With no observation `kdensity` draws nothing and returns 0, as in
+Stata; tea says so in a line.  With `generate()` and more points asked
+for in `n()` than the data has rows, as many points are kept as there
+are rows, with a note.
 
     kdensity wage, kernel(gaussian) normal
     kdensity wage, at(grid) generate(dens) nograph
@@ -2015,8 +2042,9 @@ As in Stata, an option of the graph given inside a plot (`xline()`,
 a title, `ylabel()`) applies to the whole graph.  A legend is drawn
 when there are several series, unless `legend(off)`.
 
-A weight after the last plot, `twoway (scatter y x) (lfit y x)
-[aweight=w]`, is for every plot; inside a plot it is that plot's.  The
+A weight belongs to a plot, `twoway (scatter y x [aweight=w])
+(lfit y x [aweight=w])`; after the last plot it is an error, as in
+Stata (198).  The
 size of a weighted marker is tea's own: its area is in proportion to
 the weight, and the largest weight of the graph has a radius of 14
 points.  Stata scales its markers otherwise, so the pictures differ in

@@ -74,7 +74,18 @@ any change keeps the manual and the implementation in agreement.*
       the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;
       discrete: one bar for each value; normal: the normal density over the bars
       r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (horizontal) is named
+      no time-series operator, as in Stata; the bins as numbers: twoway__histogram_gen
       e.g.  histogram wage, bin(30) frequency normal
+```
+
+## `twoway__histogram_gen`
+
+```
+  twoway__histogram_gen var [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]
+          [density | fraction | frequency | percent] [gen(heightvar xvar[, replace])] [display]
+      the bins of a histogram as numbers (Stata's command of this name): the heights and the centers of the bins
+      in two new variables; r(N) r(bin) r(width) r(start) r(min) r(max) r(area); display prints (bin=, start=, width=)
+      e.g.  twoway__histogram_gen wage, bin(20) frequency gen(h x)
 ```
 
 ## `kdensity`
@@ -85,7 +96,7 @@ any change keeps the manual and the implementation in agreement.*
       kernel density; kernels: epanechnikov (default) epan2 biweight cosine gaussian parzen rectangle triangle
       the width, when not given, is 0.9*min(sd, IQR/1.349)/n^(1/5); n(50) points
       generate(x d) keeps the points and the density; at(var) gives the points, generate(d) their density
-      r(bwidth) r(n) r(scale) r(kernel)
+      r(bwidth) r(n) r(kernel) r(scale): one over the sum of the densities at the points
       e.g.  kdensity wage, kernel(gaussian) normal
 ```
 

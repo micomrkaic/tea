@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-six runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-13, on the datasets written
+# Twenty-eight runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-13, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -169,6 +169,24 @@
 #   Run 26, against tea 1.6.98: 1685 agreed, 20 differed: the 20 that
 #     stand, and nothing else.  Blocks u1 (53) and v1 (56) are confirmed
 #     whole; "t,u," split at a comma is two parts.
+#   Run 27, against tea 1.6.100 (1.6.101 was not merged yet): the same
+#     1685 and 20; nothing new.
+#   Run 28, against tea 1.6.102: 1750 agreed, 68 differed: the 20 that
+#     stand and 48 in the new blocks w1, x1, x2.  Of those 48:
+#     26 were histogram's r(): Stata's histogram leaves nothing in r().
+#       Those pins are now the return code alone (0 in Stata, each), and
+#       the bins are compared through twoway__histogram_gen in block w2,
+#       which has not been run in Stata.
+#     22 were tea's to change, and are recorded at Stata's value: the
+#       codes 102, 103 and 109 for a wrong list of variables; a weight
+#       after the plots of twoway (198); a weight on a line (0) and a
+#       negative weight on a scatter (0); kdensity's r(scale), with no
+#       observation (0) and with more points than rows (0); and in
+#       beyond the data, at 0 or backward (198, nine pins).
+#     Confirmed whole: the eight kernels of kdensity at given points,
+#     its default width and its points; by(), bars and bar charts as far
+#     as return codes go; in with a negative number; the labels after
+#     import delimited, clear.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -189,10 +207,6 @@
 # with value, capital and value - capital omits the difference in Stata
 # and capital in tea (COMPATIBILITY.md, seventh comparison).  f9.logit
 # was withdrawn: the model does not converge in Stata.
-#
-# Run 27 (2026-12-13) was of tea 1.6.100 again, before 1.6.101 was merged:
-# 1685 agree and the 20 standing differences, nothing new.  Blocks w1, x1
-# and x2 have not been run in Stata.
 #
 # `make compare-test` runs compare.do in tea and checks every pin below
 # (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
@@ -1894,3 +1908,107 @@ PIN v1.tsv2.row6 [value|1081.7|2749.0]
 PIN v1.tsv2.row7 [|1314.470|1274.758]
 PIN v1.tsv2.row8 [capital|276.0|447.8]
 PIN u1.split.trailing 0 2
+PIN w1.hist.rc 0
+PIN w1.hist.bins45.rc 0
+PIN w1.hist.bins74.rc 0
+PIN w1.hist.bins150.rc 0
+PIN w1.hist.bins20.rc 0
+PIN w1.hist.bin8.rc 0
+PIN w1.hist.widthopt.rc 0
+PIN w1.hist.width.nostart.rc 0
+PIN w1.hist.startopt.rc 0
+PIN w1.hist.normal.rc 0
+PIN w1.hist.discrete.rc 0
+PIN w1.hist.discrete.half.rc 0
+PIN w1.hist.discrete.width.rc 0
+PIN w1.hist.few.rc 0
+PIN w1.hist.binwidth.rc 198
+PIN w1.hist.startabove.rc 198
+PIN w1.hist.twoscales.rc 198
+PIN w1.hist.discretebin.rc 198
+PIN w1.hist.twovars.rc 103
+PIN w1.hist.noobs.rc 2000
+PIN w1.hist.string.rc 109
+PIN w1.scatter.many.rc 0
+PIN w1.line.many.rc 0
+PIN w1.bars.fits.rc 0
+PIN w1.bars.in.rc 0
+PIN w1.graphtwoway.rc 0
+PIN w1.scatter.one.rc 102
+PIN w1.line.nosuch.rc 111
+PIN w1.scatter.string.rc 109
+PIN w1.weight.scatter.rc 0
+PIN w1.weight.twoway.rc 198
+PIN w1.weight.kinds.rc 0
+PIN w1.weight.line.rc 0
+PIN w1.weight.lowess.rc 101
+PIN w1.weight.iweight.rc 101
+PIN w1.weight.negative.rc 0
+PIN w1.weight.hist.rc 0
+PIN w1.weight.hist.freq.rc 0
+PIN w1.weight.hist.aweight.rc 101
+PIN w1.weight.hist.fraction.rc 401
+PIN w1.hist.overlays.rc 0
+PIN w1.hist.by.rc 0
+PIN w1.by.scatter.rc 0
+PIN w1.by.twoway.rc 0
+PIN w1.by.nosuch.rc 111
+PIN w1.twoway.bararea.rc 0
+PIN w1.twoway.histkde.rc 0
+PIN w1.twoway.hist2.rc 103
+PIN w1.bar.rc 0
+PIN w1.bar.median.rc 0
+PIN w1.hbar.rc 0
+PIN w1.bar.novar.rc 0
+PIN w1.bar.count.rc 0
+PIN w1.bar.badstat.rc 198
+PIN w1.bar.nosuch.rc 111
+PIN w1.tsline.notset.rc 111
+PIN w1.tsline.rc 0
+PIN w1.tsline.twoway.rc 0
+PIN w1.line.tsop.rc 0
+PIN w1.hist.tsop.rc 101
+PIN x1.kernel.epanechnikov 0   0.07453560   0.07900774
+PIN x1.kernel.epan2 0   0.12222222   0.07222222
+PIN x1.kernel.biweight 0   0.13117284   0.06867284
+PIN x1.kernel.cosine 0   0.16666667   0.03333333
+PIN x1.kernel.gaussian 0   0.07997883   0.07712020
+PIN x1.kernel.parzen 0   0.14485597   0.05596708
+PIN x1.kernel.rectangle 0   0.10000000   0.06666667
+PIN x1.kernel.triangle 0   0.13333333   0.06666667
+PIN x1.fweight.at 0   0.09028259
+PIN x1.aweight.at 0   0.09028259
+PIN x1.default.rc 0
+PIN x1.default.bwidth   2.41772312
+PIN x1.default.n 5
+PIN x1.default.scale   3.77615044
+PIN x1.default.kernel [epanechnikov]
+PIN x1.fweight.bwidth 0   2.04308889 5
+PIN x1.aweight.bwidth 0   2.34730915
+PIN x1.points.ends 0    -1.417723    13.417723
+PIN x1.points.density   0.07132745
+PIN x1.points.n3 0 3     6.000000
+PIN x1.grunfeld 0    24.730087 50  31.3603878529
+PIN x1.grunfeld.gaussian 0    24.730087 [gaussian]
+PIN x1.grunfeld.oldname 0 [gaussian]
+PIN x1.grunfeld.abbrev 0 [epanechnikov]
+PIN x1.normal.rc 0
+PIN x1.badkernel.rc 198
+PIN x1.twovars.rc 103
+PIN x1.pweight.rc 101
+PIN x1.exists.rc 110
+PIN x1.toomany.rc 0
+PIN x1.noobs.rc 0
+PIN x1.badwidth.rc 198
+PIN x2.in.beyond.rc 198
+PIN x2.in.straddle.rc 198
+PIN x2.in.count.rc 198
+PIN x2.in.list.rc 198
+PIN x2.in.generate.rc 198
+PIN x2.in.regress.rc 198
+PIN x2.in.zero.rc 198
+PIN x2.in.backward.rc 198
+PIN x2.in.negative 0 5
+PIN x2.in.last 0 1
+PIN x2.in.pastlast.rc 198
+PIN x2.labels.import.rc 0

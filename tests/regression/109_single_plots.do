@@ -115,21 +115,39 @@ quietly count if strpos(v1, "<circle") > 0 & strpos(v1, "r=" + char(34) + "14" +
 display "the others of other sizes: " r(N)
 use /tmp/t109.dta, clear
 twoway (scatter invest1 invest2 [aw=invest3]) (lfit invest1 invest2 [aw=invest3]) (lfit invest1 invest2), saving(/tmp/t109.svg, replace)
-twoway (scatter invest1 invest2) (lfit invest1 invest2) [aweight=invest3], name(g109w, replace)
+twoway (scatter invest1 invest2 [aweight=invest3]) (lfit invest1 invest2 [aweight=invest3]), name(g109w, replace)
 scatter invest1 invest2 [fw=year] || lfit invest1 invest2 [pw=invest3]
+* v1.6.103, from Stata's answers (run 28): a weight after the plots of
+* twoway is an error; a line takes a weight and is drawn as without; a
+* marker with a negative weight is left out, and the graph is drawn
+capture noisily twoway (scatter invest1 invest2) (lfit invest1 invest2) [aweight=invest3]
+display "rc = " _rc
 capture noisily line invest1 year [aweight=invest3]
 display "rc = " _rc
-capture noisily twoway (scatter invest1 invest2) (line invest1 invest2) [aweight=invest3]
+capture noisily tsline invest1 [aweight=invest3]
 display "rc = " _rc
 capture noisily scatter invest1 invest2 [w=invest3] || lowess invest1 invest2 [aw=invest3]
 display "rc = " _rc
 capture noisily scatter invest1 invest2 [iweight=invest3]
 display "rc = " _rc
-capture noisily scatter invest1 invest2 [aweight=invest3-200]
+quietly count if invest3 >= 60
+display "rows with a weight that is not negative: " r(N)
+capture noisily scatter invest1 invest2 [aweight=invest3-60]
+display "rc = " _rc
+capture noisily twoway (lfit invest1 invest2 [aweight=invest3-60])
 display "rc = " _rc
 line invest1 year || scatter invest2 year [aweight=invest3]
+* too few variables is 102, a string variable 109, as in Stata
 capture noisily scatter invest1
 display "rc = " _rc
+generate str2 sv = "a"
+capture noisily scatter invest1 sv
+display "rc = " _rc
+capture noisily histogram sv
+display "rc = " _rc
+capture noisily histogram invest1 invest2
+display "rc = " _rc
+drop sv
 capture noisily line invest1 nosuch
 display "rc = " _rc
 capture noisily twoway (spike invest1 year)
@@ -166,8 +184,17 @@ display r(N) " " r(bin)
 hist invest, bin(7) percent color(maroon)
 display r(bin)
 quietly xtset firm year
-histogram D.invest, bin(6)
+* Stata's histogram takes no time-series operator (101, run 28)
+capture noisily histogram D.invest, bin(6)
+display "rc = " _rc
+generate dinv = D.invest
+histogram dinv, bin(6)
 display r(N)
+twoway__histogram_gen invest, bin(8) frequency gen(hh hx) display
+display r(N) " " r(bin) " " %9.4f r(width) " " %12.4f r(area)
+list hh hx in 1/3
+quietly count if hh < .
+display "rows with a bin: " r(N)
 capture noisily histogram invest if firm == 1 [fweight=year]
 display "rc = " _rc
 capture noisily histogram invest, bin(8) width(100)

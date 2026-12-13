@@ -65,7 +65,7 @@ void cmd_split(Cmd *c){
     g_cmd_split_overflow = 0;
     c->varlist[0]=c->ifexp[0]=c->options[0]=c->wexp[0]=0;
     c->wtype=0;
-    c->in_lo=c->in_hi=-1;
+    c->in_lo=c->in_hi=-1; c->in_bad=false;
     const char *s=c->args;
     /* options: everything after first top-level comma.  Must skip over
      * parens AND quoted strings — a comma inside "2,500.00" is part of the
@@ -157,6 +157,12 @@ void cmd_split(Cmd *c){
         else b=a;
         if(a<0) a=N+a+1;
         if(b<0) b=N+b+1;
+        /* A range that is not within the data is an error in Stata (198,
+         * run 28): in 250/260 on 200 rows, in 0/5, in 10/5.  The command
+         * table raises it for the commands that take in (v1.6.103; until
+         * then such a range selected no row, or was read as another, and
+         * the command went on). */
+        if(a<1 || b>N || b<a) c->in_bad=true;
         if(a<1) a=1;                 /* in_lo <= 0 means no bound to the code that reads it */
         if(b<1){ a=N+1; b=N+1; }     /* an end before the first row: no row */
         c->in_lo=a; c->in_hi=b; }

@@ -295,6 +295,8 @@ static void gspec_free(GSpec *g){
 /* ---- per-series data collection -----------------------------------------
  * Evaluate the optional if-expression per row; keep pairwise-complete
  * (x,y) pairs; optionally collect a string label variable alongside. */
+static int g_wneg_skip = 0; static long g_wneg_n = 0;   /* negative weights: leave the rows out and count them */
+static int g_tsline = 0;                                /* the plot being added was written tsline */
 static long collect_series(Frame *f, int yi, int xi,
                            const char *ifexp, long in_lo, long in_hi, const char *mlabvar,
                            const char *wexp, double **ow,
@@ -342,7 +344,7 @@ static long collect_series(Frame *f, int yi, int xi,
             double wv = v.is_str ? 0.0 : v.num;
             eval_free(&v);
             if (sv_is_miss(wv) || wv == 0) continue;
-            if (wv < 0){ wneg = 1; continue; }
+            if (wv < 0){ if (g_wneg_skip) g_wneg_n++; else wneg = 1; continue; }
             Wt[n] = wv;
         }
         X[n]=xv2; Y[n]=yv2;
@@ -360,7 +362,9 @@ static long collect_series(Frame *f, int yi, int xi,
 }
 /* a numeric variable of a plot: a name, or a time-series operator (D.x,
  * L2.x), which becomes a temporary variable the caller drops */
+static int g_gvar_rc = 111;                  /* why gvar_num said no: 111 not found, 109 a string */
 static int gvar_num(Cmd *c, const char *name, const char *who){
+    g_gvar_rc = 111;
     int vi = var_find(c->f, name);
     if (vi < 0){
         int *vs = NULL, ntemp = 0; const char *terr = NULL;
@@ -371,7 +375,7 @@ static int gvar_num(Cmd *c, const char *name, const char *who){
                else tea_err("%s: variable %s not found\n", who, name);
                return -1; }
     }
-    if (c->f->vars[vi].type != VT_NUM){ tea_err("%s: %s is a string variable\n", who, name); return -1; }
+    if (c->f->vars[vi].type != VT_NUM){ tea_err("%s: %s is a string variable\n", who, name); g_gvar_rc = 109; return -1; }
     return vi;
 }
 typedef struct { double x, y, w; char *l; size_t i; } SortPt;
@@ -1618,10 +1622,11 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
     int filled = S->kind == GS_BAR || S->kind == GS_AREA;
     /* weights size the markers of a scatter and enter a fit; a line and
      * a smooth have none, in Stata as here */
+    if (wexp && wexp[0] && !strcmp(kind, "line") && !g_tsline) wexp = "";   /* Stata takes a weight on a line; it sizes nothing */
     if (wexp && wexp[0] && !(S->kind == GS_SCATTER || S->connected || fit)){
-        tea_err("%s: weights are not supported by `%s'\n", g_who, kind); return 101; }
-    int yi = gvar_num(c, yv, g_who); if (yi < 0) return 111;
-    int xi = gvar_num(c, xv, g_who); if (xi < 0) return 111;
+        tea_err("%s: weights are not supported by `%s'\n", g_who, g_tsline ? "tsline" : kind); return 101; }
+    int yi = gvar_num(c, yv, g_who); if (yi < 0) return g_gvar_rc;
+    int xi = gvar_num(c, xv, g_who); if (xi < 0) return g_gvar_rc;
 
     /* per-series options */
     char mlabvar[64] = "", wb[128];
@@ -1667,8 +1672,13 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
         else { /* an option of the graph written inside the plot is read with
                 * the others; one that is not drawn is named there too */ }
     }
+    /* a marker with a negative weight: Stata draws the graph (rc 0, run
+     * 28); tea leaves that point out and says so.  A fit refuses it. */
+    g_wneg_skip = !fit; g_wneg_n = 0;
     long n = collect_series(c->f, yi, xi, ifexp, in_lo, in_hi, mlabvar[0]?mlabvar:NULL,
                             wexp, &S->w, &S->x, &S->y, &S->mlab);
+    g_wneg_skip = 0;
+    if (g_wneg_n) graph_note_undrawn("points with a negative weight");
     if (n == -2){ free(S->x); free(S->y); free(S->w); return 402; }
     if (n < 0) return 198;
     S->n = (size_t)n;
@@ -1754,7 +1764,7 @@ static int add_uni(Cmd *c, const char *kind, const char *vn, const char *ifexp, 
     int isk = !strcmp(kind, "kdensity");
     if (wexp[0] && !isk && wty > 1){ tea_err("%s: histogram takes fweight only\n", g_who); return 101; }
     if (wexp[0] && isk && wty == 3){ tea_err("%s: kdensity takes fweight and aweight\n", g_who); return 101; }
-    int vi = gvar_num(c, vn, g_who); if (vi < 0) return 111;
+    int vi = gvar_num(c, vn, g_who); if (vi < 0) return g_gvar_rc;
     USample u;
     int rc = usample(c, vi, ifexp, in_lo, in_hi, wexp, isk ? (wty ? wty : 2) : 1, &u);
     if (rc) return rc;
@@ -1796,6 +1806,7 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
     const char *p = spec; while (*p==' ') p++;
     while (*p && !isspace((unsigned char)*p) && *p!=',' && k+1<(int)sizeof kind) kind[k++]=*p++;
     kind[k]=0;
+    g_tsline = 0;
     char vars[17][64]; int nvars = 0;
     char ifx[512]=""; char opts[1024]=""; long in_lo = gin_lo, in_hi = gin_hi;
     char wx[256]=""; int wty = 0;               /* 1 fweight 2 aweight 3 pweight, 0 [weight=] or none */
@@ -1864,14 +1875,16 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
     if (!strcmp(kind, "tsline")){
         /* tsline y1 y2 is line y1 y2 against the time variable of tsset */
         if (c->f->ts_time < 0){ tea_err("tsline: time variable not set; use tsset\n"); return 111; }
-        if (nvars < 1){ tea_err("tsline: a plot needs `tsline yvar'\n"); return 198; }
+        if (nvars < 1){ tea_err("tsline: a plot needs `tsline yvar'\n"); return 102; }
         if (nvars >= 17){ tea_err("twoway: more than 16 y variables in one plot\n"); return 103; }
         snprintf(vars[nvars++], 64, "%s", c->f->vars[c->f->ts_time].name);
         snprintf(kind, sizeof kind, "line");
+        g_tsline = 1;
     }
     int uni = !strcmp(kind, "kdensity") || !strcmp(kind, "histogram") || !strcmp(kind, "hist");
-    if (uni && nvars != 1){ tea_err("%s: `%s' takes one variable\n", g_who, kind); return 198; }
-    if (!uni && nvars < 2){ tea_err("%s: a plot needs `%s yvar xvar'\n", g_who, kind[0]?kind:"scatter"); return 198; }
+    /* too few variables is 102 and too many 103, as in Stata */
+    if (uni && nvars != 1){ tea_err("%s: `%s' takes one variable\n", g_who, kind); return nvars < 1 ? 102 : 103; }
+    if (!uni && nvars < 2){ tea_err("%s: a plot needs `%s yvar xvar'\n", g_who, kind[0]?kind:"scatter"); return 102; }
 
     /* combine a global (top-level) if with the per-series if, and with
      * the panel of by() */
@@ -2109,6 +2122,10 @@ static int twoway_parse(Cmd *c, const char *first, GSpec *g, char *gopts, size_t
         int has_w = c->wtype >= 1 && c->wtype <= 4;
         int wplot = has_w ? first_weight_plot(c->args) : -2;
         int kplot = -1;
+        /* a weight after the plots is not twoway's syntax (198 in Stata,
+         * run 28; v1.6.101 and v1.6.102 gave it to every plot) */
+        if (has_w && wplot == -1){
+            tea_err("twoway: a weight belongs to a plot: (scatter y x [aweight=w]) (lfit y x [aweight=w])\n"); return 198; }
         while (*p){
             while (*p==' ') p++;
             if (!*p) break;
@@ -2518,13 +2535,17 @@ static int hist_panel(Cmd *c, void *ctx, const char *opts, GSpec *g, size_t *npt
 int graph_histogram(Cmd *c);
 int graph_histogram(Cmd *c){
     char vn[65]="", rest[8]="";
-    if (sscanf(c->varlist, "%64s %7s", vn, rest) != 1){
-        tea_err("syntax: histogram var [if] [in] [, bin(#) width(#) start(#) frequency options]\n"); return 198; }
+    { int nw = sscanf(c->varlist, "%64s %7s", vn, rest);
+      if (nw != 1){
+          tea_err("syntax: histogram var [if] [in] [, bin(#) width(#) start(#) frequency options]\n"); return nw < 1 ? 100 : 103; } }
     int nv0 = c->f->nvar;
     g_who = "histogram";
     g_undrawn[0] = 0;
+    /* Stata's histogram takes no time-series operator (101, run 28) */
+    if (var_find(c->f, vn) < 0 && strchr(vn, '.')){
+        tea_err("histogram: time-series operators not allowed (generate the variable first: generate d = %s)\n", vn); return 101; }
     int vi = gvar_num(c, vn, "histogram");
-    if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return 111; }
+    if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return g_gvar_rc; }
     GSpec *g = calloc(1, sizeof *g);
     #define HRET(RC) do{ gspec_free(g); free(g); tsop_drop_temps(c->f, c->f->nvar - nv0); return (RC); }while(0)
     HPlan h; long n = 0; double W = 0;
@@ -2566,6 +2587,75 @@ int graph_histogram(Cmd *c){
     #undef HRET
 }
 
+/* twoway__histogram_gen var [if] [in] [fweight] [, bin(#) width(#) start(#)
+ *     discrete density|fraction|frequency|percent gen(h x [, replace]) display]
+ * Stata's command for the bins of a histogram as numbers: the heights
+ * and the centers of the bins in two new variables, and r(N) r(bin)
+ * r(width) r(start) r(min) r(max) r(area).  Stata's histogram itself
+ * leaves nothing in r() (run 28), so this is where the two programs'
+ * bins can be compared. */
+int do_histogram_gen(Cmd *c){
+    char vn[65]="", rest[8]="";
+    { int nw = sscanf(c->varlist, "%64s %7s", vn, rest);
+      if (nw != 1){ tea_err("syntax: twoway__histogram_gen var [if] [in] [, bin(#) width(#) start(#) discrete frequency gen(h x) display]\n"); return nw < 1 ? 100 : 103; } }
+    g_who = "twoway__histogram_gen";
+    int vi = var_find(c->f, vn);
+    if (vi < 0){ tea_err("variable %s not found\n", vn); return 111; }
+    if (c->f->vars[vi].type != VT_NUM){ tea_err("%s is a string variable\n", vn); return 109; }
+    char ob[256], gen[2][64] = {"",""}; int ngen = 0, greplace = 0;
+    if (opt_find_nth(c->options,"generate",0,ob,sizeof ob) || opt_find_nth(c->options,"gen",0,ob,sizeof ob)){
+        char *cm = strchr(ob, ',');
+        if (cm){ *cm = 0; greplace = strstr(cm+1, "replace") != NULL; }
+        char extra[8]="";
+        ngen = sscanf(ob, "%63s %63s %7s", gen[0], gen[1], extra);
+        if (ngen != 2){ tea_err("twoway__histogram_gen: gen(heightvar xvar[, replace])\n"); return 198; }
+        if (!greplace) for (int k=0;k<2;k++) if (var_find(c->f, gen[k]) >= 0){ tea_err("variable %s already defined\n", gen[k]); return 110; }
+    }
+    USample u;
+    int rc = usample(c, vi, c->ifexp, c->in_lo, c->in_hi, c->wexp, 1, &u);
+    if (rc) return rc;
+    if (u.n == 0){ usample_free(&u); tea_err("no observations\n"); return 2000; }
+    HPlan h; rc = hist_plan(&u, c->options, &h);
+    if (rc){ usample_free(&u); return rc; }
+    GSeries S; hist_bars(&u, &h, &S);
+    double W = u.W;
+    usample_free(&u);
+    if (ngen && (size_t)h.nb > c->f->nobs){
+        free(S.x); free(S.y);
+        tea_err("twoway__histogram_gen: gen() needs %d rows for the bins, and the data has %zu\n", h.nb, c->f->nobs); return 198; }
+    { char bb[48];
+      #define RSET(NM, FMT, V) do{ snprintf(bb, sizeof bb, FMT, V); mac_set(&c->ip->rret, NM, bb); }while(0)
+      RSET("r(N)", "%.17g", W);
+      RSET("r(bin)", "%d", h.nb);
+      RSET("r(width)", "%.17g", h.width);
+      RSET("r(start)", "%.17g", h.start);
+      RSET("r(min)", "%.17g", h.dmin);
+      RSET("r(max)", "%.17g", h.dmax);
+      RSET("r(area)", "%.17g", hist_area(&h, W));
+      #undef RSET
+    }
+    if (opt_find_nth(c->options,"display",0,ob,sizeof ob)){
+        if (h.discrete) printf("(start=%.8g, width=%.8g)\n", h.start, h.width);
+        else printf("(bin=%d, start=%.8g, width=%.8g)\n", h.nb, h.start, h.width);
+    }
+    if (ngen){
+        for (int k=0;k<2;k++){
+            int gi = var_find(c->f, gen[k]);
+            Variable *v = gi >= 0 ? &c->f->vars[gi] : var_add(c->f, gen[k], VT_NUM);
+            if (v->type != VT_NUM){ free(S.x); free(S.y); tea_err("%s is a string variable\n", gen[k]); return 109; }
+            for (size_t r=0;r<c->f->nobs;r++) v->num[r] = SV_MISS;
+            /* the height of each bin, and its center */
+            for (int b=0;b<h.nb;b++) v->num[b] = k == 0 ? S.y[b] : S.x[b] + h.width/2;
+            if (gi < 0) snprintf(v->format, sizeof v->format, "%%10.0g");
+            if (k == 0) snprintf(v->vlabel, sizeof v->vlabel, "%s", hist_scale_name(h.scale));
+            else { char lb[81]; snprintf(lb, sizeof lb, "%.80s", c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn);
+                   v = &c->f->vars[var_find(c->f, gen[k])]; snprintf(v->vlabel, sizeof v->vlabel, "%s", lb); }
+        }
+    }
+    free(S.x); free(S.y);
+    return 0;
+}
+
 /* ---- kdensity ---------------------------------------------------------- *
  * kdensity var [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#)
  *     normal generate(newx newd) at(var) nograph] and the options of twoway.
@@ -2575,13 +2665,14 @@ int graph_histogram(Cmd *c){
 int graph_kdensity(Cmd *c);
 int graph_kdensity(Cmd *c){
     char vn[65]="", rest[8]="";
-    if (sscanf(c->varlist, "%64s %7s", vn, rest) != 1){
-        tea_err("syntax: kdensity var [if] [in] [, kernel() bwidth(#) n(#) normal generate(x d) at(var) nograph]\n"); return 198; }
+    { int nw = sscanf(c->varlist, "%64s %7s", vn, rest);
+      if (nw != 1){
+          tea_err("syntax: kdensity var [if] [in] [, kernel() bwidth(#) n(#) normal generate(x d) at(var) nograph]\n"); return nw < 1 ? 100 : 103; } }
     int nv0 = c->f->nvar;
     g_who = "kdensity";
     g_undrawn[0] = 0;
     int vi = gvar_num(c, vn, "kdensity");
-    if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return 111; }
+    if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return g_gvar_rc; }
     if (c->wtype == 3 || c->wtype == 4){ tsop_drop_temps(c->f, c->f->nvar - nv0); tea_err("kdensity: fweight and aweight\n"); return 101; }
     USample u; KPlan kp;
     GSpec *g = calloc(1, sizeof *g);
@@ -2591,7 +2682,9 @@ int graph_kdensity(Cmd *c){
     int made = 0;
     int rc = usample(c, vi, c->ifexp, c->in_lo, c->in_hi, c->wexp, c->wtype ? c->wtype : 2, &u);
     if (rc){ u.x = u.w = NULL; KRET(rc); }
-    if (u.n == 0){ tea_err("no observations\n"); KRET(2000); }
+    /* no observation: Stata returns 0 (run 28).  So does tea, and says
+     * that there is nothing to draw. */
+    if (u.n == 0){ tea_err("kdensity: no observations; nothing is drawn\n"); KRET(0); }
     rc = kde_plan(&u, c->options, &kp, "kdensity");
     if (rc) KRET(rc);
     char ob[256], gen[2][64] = {"",""}; int ngen = 0, ati = -1;
@@ -2607,8 +2700,12 @@ int graph_kdensity(Cmd *c){
         if (ngen < 1 || ngen > 2 || (ati >= 0 && ngen != 1) || (ati < 0 && ngen != 2)){
             tea_err("kdensity: generate(newx newd), or generate(newd) with at(var)\n"); KRET(198); }
         for (int k=0;k<ngen;k++) if (var_find(c->f, gen[k]) >= 0){ tea_err("variable %s already defined\n", gen[k]); KRET(110); }
+        /* more points than rows: Stata goes on (rc 0, run 28).  tea keeps
+         * as many points as the data has rows, and says so. */
         if (ati < 0 && (size_t)kp.m > c->f->nobs){
-            tea_err("kdensity: generate() needs %ld rows for the points, and the data has %zu (lower n())\n", kp.m, c->f->nobs); KRET(198); }
+            tea_err("note: kdensity: n(%ld) is more than the %zu rows of the data; generate() keeps %zu points\n", kp.m, c->f->nobs, c->f->nobs);
+            kp.m = (long)c->f->nobs;
+            if (kp.m < 2){ tea_err("kdensity: generate() needs two rows or more\n"); KRET(198); } }
     }
     GSeries *S = &g->s[0];
     if (ati >= 0){
@@ -2634,9 +2731,13 @@ int graph_kdensity(Cmd *c){
     }
     { char bb[48];
       #define RSET(NM, FMT, V) do{ snprintf(bb, sizeof bb, FMT, V); mac_set(&c->ip->rret, NM, bb); }while(0)
+      /* r(scale): one over the sum of the densities at the points, which
+       * is about the step between them (found from Stata's numbers, run
+       * 28; v1.6.102 had 1/(N h)) */
+      double dsum = 0; for (size_t j=0;j<g->s[0].n;j++) dsum += g->s[0].y[j];
       RSET("r(bwidth)", "%.17g", kp.h);
       RSET("r(n)", "%ld", kp.m);
-      RSET("r(scale)", "%.17g", 1.0/(u.W * kp.h));
+      RSET("r(scale)", "%.17g", dsum > 0 ? 1.0/dsum : 0.0);
       mac_set(&c->ip->rret, "r(kernel)", kernel_names[kp.kernel]);
       #undef RSET
     }
