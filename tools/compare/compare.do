@@ -3496,9 +3496,6 @@ capture twoway__histogram_gen invest, discrete bin(4)
 display "PIN w2.discretebin.rc " _rc
 capture twoway__histogram_gen invest if firm > 99
 display "PIN w2.noobs.rc " _rc
-* does histogram leave r() when the graph is drawn?  (with nodraw: nothing)
-capture histogram invest
-display "PIN w2.probe.draw " _rc " " r(bin)
 
 * ---- x1. kdensity ---------------------------------------------------------
 * The density at given points is a number two programs can be compared

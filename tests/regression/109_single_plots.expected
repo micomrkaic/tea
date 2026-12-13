@@ -65,6 +65,7 @@ the others of other sizes: 19
 (graph written to tea_graph.svg, n=22)
 line 123: twoway: a weight belongs to a plot: (scatter y x [aweight=w]) (lfit y x [aweight=w])
 rc = 198
+line 125: note: line: a weight has no effect on a line; it is drawn as without the weight
 (graph written to tea_graph.svg, n=20)
 rc = 0
 line 127: tsline: weights are not supported by `tsline'

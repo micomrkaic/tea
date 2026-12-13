@@ -108,9 +108,9 @@ A pin that differs is one of three things, and only the log can say which:
 ## What has been confirmed
 
 `stata19.pins` holds the results confirmed in Stata so far: 1800 of the
-1857 that `compare.do` prints, from twenty-eight runs in StataNow 19.5
+1856 that `compare.do` prints, from twenty-eight runs in StataNow 19.5
 between 2026-12-09 and 2026-12-13.  Not there: block w2 and twelve pins
-of w1 and x1 (49 pins, added in 1.6.103 and not yet run in Stata), six differences that
+of w1 and x1 (48 pins, added in 1.6.103 and not yet run in Stata), six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local
