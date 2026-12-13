@@ -242,6 +242,10 @@ static int cmp_rows(const void *pa,const void *pb){
  * means the rows were replaced altogether.  Set by commands.c. */
 void (*g_frame_rows_hook)(Frame *f, const size_t *from, size_t n) = NULL;
 
+/* Sorting puts every column into new storage of exactly N cells, and the
+ * column's capacity must say so (v->cap=N below).  Until v1.6.94 it kept
+ * the old, larger capacity: rows added after a sort (set obs, append,
+ * input) were then written past the end of the column's memory. */
 void frame_physical_sort(Frame *f,int *keys,int nkeys,const int *desc){
     size_t N=f->nobs; if(N<2){ frame_set_sort(f,keys,nkeys); return; }
     size_t *idx=malloc(N*sizeof(size_t));
@@ -252,9 +256,9 @@ void frame_physical_sort(Frame *f,int *keys,int nkeys,const int *desc){
     for(int vi=0;vi<f->nvar;vi++){
         Variable *v=&f->vars[vi];
         if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
-            for(size_t i=0;i<N;i++)t[i]=v->num[idx[i]]; free(v->num); v->num=t; }
+            for(size_t i=0;i<N;i++)t[i]=v->num[idx[i]]; free(v->num); v->num=t; v->cap=N; }
         else { char **t=malloc(N*sizeof(char*));
-            for(size_t i=0;i<N;i++)t[i]=v->str[idx[i]]; free(v->str); v->str=t; }
+            for(size_t i=0;i<N;i++)t[i]=v->str[idx[i]]; free(v->str); v->str=t; v->cap=N; }
     }
     free(idx);
     if(!desc) frame_set_sort(f,keys,nkeys); else { free(f->sortvars); f->sortvars=NULL; f->nsort=0; }
@@ -281,9 +285,9 @@ SortMemo *frame_sort_remember(Frame *f,int *keys,int nkeys){
         for(int vi=0;vi<f->nvar;vi++){
             Variable *v=&f->vars[vi];
             if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
-                for(size_t i=0;i<N;i++)t[i]=v->num[m->perm[i]]; free(v->num); v->num=t; }
+                for(size_t i=0;i<N;i++)t[i]=v->num[m->perm[i]]; free(v->num); v->num=t; v->cap=N; }
             else { char **t=malloc(N*sizeof(char*));
-                for(size_t i=0;i<N;i++)t[i]=v->str[m->perm[i]]; free(v->str); v->str=t; }
+                for(size_t i=0;i<N;i++)t[i]=v->str[m->perm[i]]; free(v->str); v->str=t; v->cap=N; }
         }
     }
     frame_set_sort(f,keys,nkeys);
@@ -302,9 +306,9 @@ void frame_sort_restore(Frame *f,SortMemo *m){
         for(int vi=0;vi<f->nvar;vi++){
             Variable *v=&f->vars[vi];
             if(v->type==VT_NUM){ double *t=malloc(N*sizeof(double));
-                for(size_t i=0;i<N;i++)t[m->perm[i]]=v->num[i]; free(v->num); v->num=t; }
+                for(size_t i=0;i<N;i++)t[m->perm[i]]=v->num[i]; free(v->num); v->num=t; v->cap=N; }
             else { char **t=malloc(N*sizeof(char*));
-                for(size_t i=0;i<N;i++)t[m->perm[i]]=v->str[i]; free(v->str); v->str=t; }
+                for(size_t i=0;i<N;i++)t[m->perm[i]]=v->str[i]; free(v->str); v->str=t; v->cap=N; }
         }
     }
     if(m->nsort>0) frame_set_sort(f,m->sortvars,m->nsort);

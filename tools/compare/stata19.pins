@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-one runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Twenty-two runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -129,6 +129,12 @@
 #     with the variance divided by T (found by trying the candidates
 #     on the same 20 numbers).  tea 1.6.94 estimates that; the three
 #     pins here are Stata's.
+#   Run 22, against tea 1.6.94: 1575 agreed, 21 differed: the 20 that
+#     stand and one of lpirf.  Confirmed: lpirf's covariance between
+#     two steps, e(N), and step(8) as the default.  The default of
+#     lags() is the lags 1 and 2 (the number is reproduced by 2 lags and
+#     by none of 1, 3, 4, 5); tea took 1 to 4.  tea 1.6.95 takes 1 and
+#     2; the pin here is Stata's.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1736,3 +1742,8 @@ PIN t2.irf.coirf      31.4351184690717
 PIN t2.irf.fevd.1      .574217960335809
 PIN t2.irf.fevd.4      .432574389998198
 PIN t2.irf.fevd.0                     0
+PIN t2.lpirf.V.12      .100577784746528
+PIN t2.lpirf.N 16
+PIN t2.lpirf.default.rc 0
+PIN t2.lpirf.default.steps 8
+PIN t2.lpirf.default.b1      .659869930776253

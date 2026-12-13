@@ -339,6 +339,37 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
   ds [varlist] [, has(type numeric|string) not(type ...)]   variable names, in r(varlist)
 ```
 
+## `expand`
+
+```
+  expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself
+```
+
+## `fillin`
+
+```
+  fillin varlist                                a row for every combination of the values; _fillin marks the rows added
+```
+
+## `tsfill`
+
+```
+  tsfill [, full]                               a row for every time the data skip (after tsset or xtset)
+```
+
+## `xtile`
+
+```
+  xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]   quantile groups
+```
+
+## `split`
+
+```
+  split strvar [if] [in] [, generate(stub) parse(strings) limit(#) notrim destring ignore("chars") force]
+      the parts of a string as new variables stub1, stub2, ...; r(nvars), r(varlist)
+```
+
 ## `tempvar`
 
 ```
@@ -367,6 +398,9 @@ Sort, reshape & combine
   reshape long|wide stubs , i(idvars) j(jvar)  pivot wide<->long (in-place)
   merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file
   append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below
+  expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself
+  fillin varlist                                a row for every combination of the values; _fillin marks the rows added
+  tsfill [, full]                               a row for every time the data skip (after tsset or xtset)
   collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups
 'help CMD' shows a command's full syntax line(s).
 ```

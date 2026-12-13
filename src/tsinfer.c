@@ -1157,8 +1157,10 @@ int do_lpirf(Cmd *c){
     /* lags(1/#): the lags 1 to #.  lags(1/4) was read as lags(1) until
      * v1.6.93.  lags(#) with # above 1 is lag # alone in Stata, a model
      * tea's lpirf does not have; tea read it as lags 1 to # until
-     * v1.6.93 and refuses it now. */
-    int p = 4;
+     * v1.6.93 and refuses it now.  With no lags(): the lags 1 and 2, as
+     * in Stata (run 22; tea took 1 to 4 until v1.6.94).  step() is 8
+     * unless given, in both. */
+    int p = 2;
     if(opt_value(c->options,"lags",lb,sizeof lb)){
         char *e1=NULL; long a1=strtol(lb,&e1,10), b1=a1;
         int bad = (e1==lb), range = 0;
