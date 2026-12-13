@@ -22,4 +22,5 @@ TeaMat *tea_mat_get(const char *name);       /* NULL if there is none */
 void    tea_mat_drop(const char *name);
 void    tea_mat_drop_family(char fam);       /* 'r' or 'e': the stored results */
 void    tea_mat_drop_all(void);
+TeaMat *tea_mat_first(void);                 /* to walk them: ->next */
 #endif

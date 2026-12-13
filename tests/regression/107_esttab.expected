@@ -1,0 +1,195 @@
+=== 1. a matrix and a number ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+ 0.115562  0.057781  0.346686   1.15562  0.028891 3 1
+.
+line 19: matrix: b: variable b not found
+        (tea multiplies or divides a matrix by a number; it has no other matrix arithmetic)
+rc = 198
+line 21: matrix: b - 1 is not something tea can make.  It has
+            matrix NAME = e(b) | e(V) | r(name) | e(name) | another matrix | (1,2\3,4)
+            matrix NAME = M * number | number * M | M / number
+        and no other matrix expressions
+rc = 198
+=== 2. estpost tabstat, estadd, eststo ===
+rc = 0
+
+             | e(mean)      e(sd)        e(count)    
+-------------+---------------------------------------
+      invest |    145.9583     216.8753          200 
+       value |    1081.681      1314.47          200 
+     capital |    276.0172     301.1039          200 
+
+scalars:
+                  e(N) =  200
+
+macros:
+                e(cmd) : "estpost"
+             e(subcmd) : "tabstat"
+              e(stats) : "mean sd count"
+               e(vars) : "invest value capital"
+
+m[1,3]
+                   invest        value      capital
+        mean     145.9583     1081.681     276.0172
+200 [estpost] [tabstat] [mean sd count] [invest value capital]
+predict: no estimates available
+rc = 301
+line 38: estadd matrix: e(count) already defined (the option replace replaces it)
+rc = 110
+
+added matrix:
+                e(count) :  1 x 3
+10 10
+
+             | e(mean)      e(sd)        e(count)    
+-------------+---------------------------------------
+      invest |     373.595     284.1266           60 
+       value |    2748.998     1274.758           60 
+     capital |    447.8167     422.3539           60 
+[count mean p50 min max range sum variance cv semean p25 p75 iqr skewness kurtosis]
+  538.350   817767.095  1.6846
+  all              estpost
+  big              estpost
+=== 3. esttab ===
+
+Table 1. Summary
+----------------------------------------------------------------------------------------------------------------------
+                                            All firms                            First three                          
+                                                 Mean           SD        Firms         Mean           SD        Firms
+----------------------------------------------------------------------------------------------------------------------
+Flows                                                                                                                 
+Gross investment (millions of 1947 dolla       145.96       216.88           10       373.60       284.13            3
+Stocks                                                                                                                
+Market value of the firm (millions)           1081.68      1314.47           10      2749.00      1274.76            3
+Capital stock (millions)                       276.02       301.10           10       447.82       422.35            3
+----------------------------------------------------------------------------------------------------------------------
+Observations                                      200                                     60                          
+----------------------------------------------------------------------------------------------------------------------
+Notes. One. Two.
+(output written to /tmp/tea_reg107.tsv)
+	All			Big		
+	Mean	SD	Firms	Mean	SD	Firms
+Flows						
+Gross investment (millions of 1947 dollars)	145.96	216.88	10	373.60	284.13	3
+Stocks						
+Market value of the firm (millions)	1081.68	1314.47	10	2749.00	1274.76	3
+Capital stock (millions)	276.02	301.10	10	447.82	422.35	3
+Observations	200			60		
+(output written to /tmp/tea_reg107.csv)
+="",="(1)",="",="",="(2)",="",=""
+="",="all",="",="",="big",="",=""
+="",="mean",="sd",="count",="mean",="sd",="count"
+="invest",="146.0",="216.8753",="10",="373.6",="284.1266",="3"
+="value",="1081.7",="1314.47",="10",="2749.0",="1274.758",="3"
+="capital",="276.0",="301.1039",="10",="447.8",="422.3539",="3"
+="N",="200",="",="",="60",="",=""
+
+-------------------------
+                      (1)
+                      all
+                     mean
+-------------------------
+invest              146.0
+                  216.875
+value              1081.7
+                 1314.470
+capital             276.0
+                  301.104
+-------------------------
+
+------------------------------------------------------------------
+                                              Average      Average
+------------------------------------------------------------------
+Gross investment (millions of 1947 dolla       145.96       373.60
+Market value of the firm (millions)           1081.68      2749.00
+Capital stock (millions)                       276.02       447.82
+------------------------------------------------------------------
+Observations                                      200           60
+------------------------------------------------------------------
+(output written to /tmp/tea_reg107.rtf)
+line 65: esttab: file /tmp/tea_reg107.tsv already exists (the option replace writes over it)
+rc = 602
+line 67: esttab: tea's esttab makes tables of posted statistics and needs cells():
+            esttab a b, cells("mean(fmt(2)) sd(fmt(2)) count(fmt(0))")
+        The table of regression coefficients is made by outreg2 or estout.
+rc = 198
+line 69: esttab: nosuch is not a set of results kept by eststo
+rc = 111
+line 71: esttab: none of the results kept has e(nosuch)
+rc = 111
+line 73: esttab: cells(): mean(star): tea's cells take fmt() and label()
+rc = 198
+line 75: esttab: tea's esttab writes tab-separated (tab), comma-separated (csv), fixed (fixed) and RTF (rtf) tables, not .tex
+rc = 198
+line 77: esttab: the option keep is not in tea's esttab
+rc = 198
+line 79: estadd: tea has  estadd matrix NAME = M [, replace]
+        (estadd scalar is not there)
+rc = 198
+line 81: estpost: tea has  estpost tabstat varlist [if] [in], statistics(...)
+         (estpost summarize is not there)
+rc = 198
+line 83: estpost tabstat: tea's has no by(); post each group with if and keep it with eststo
+rc = 198
+=== 4. the table read back: import delimited ===
+(7 vars, 8 obs)
+
+Dataset in memory
+  observations: 8
+  variables:    7
+-------------------------------------------------------------
+variable         type     format     label
+v1               str      %9s        
+v2               str      %9s        
+v3               str      %9s        
+v4               str      %9s        
+v5               str      %9s        
+v6               str      %9s        
+v7               str      %9s        
+-------------------------------------------------------------
++                                             +          +          +          +
+| v1                                          | v2       | v3       | v4       |
+|                                             | All      |          |          |
+|                                             | Mean     | SD       | Firms    |
+| Flows                                       |          |          |          |
+| Gross investment (millions of 1947 dollars) | 145.96   | 216.88   | 10       |
+(7 vars, 7 obs)
+
+Dataset in memory
+  observations: 7
+  variables:    7
+-------------------------------------------------------------
+variable         type     format     label
+v1               str      %9s        
+v2               str      %9s        
+v3               str      %9s        
+v4               str      %9s        
+v5               str      %9s        
+v6               str      %9s        
+v7               str      %9s        
+-------------------------------------------------------------
+line 92: import delimited: varnames() is varnames(1) or varnames(nonames) in tea
+        (for names in a later row, begin there with rowrange())
+rc = 198
+line 94: import delimited: stringcols() is stringcols(_all) in tea
+rc = 198
+line 96: import delimited: delimiter() takes one character or the word tab
+rc = 198
+=== 5. eststo with models ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(m1 stored)
+(est1 stored)
+  m1               regress
+  est1             regress
+  m3               regress
+
+Variable                     m1         est1           m3
+---------------------------------------------------------
+value                 0.1156    0.1414            .
+capital               0.2307            .    0.4772
+_cons                 -42.71    -6.976     14.24
+---------------------------------------------------------
+N                           200          200          200
+(no results kept by eststo)
+line 113: eststo: 9x is not a name
+rc = 198

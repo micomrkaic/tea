@@ -161,8 +161,9 @@ capture noisily split s in 2, notrim generate(t)
 display "rc = " _rc
 split s in 2, notrim parse(,) generate(t)
 display r(nvars) " [" t1[2] "]"
+* parse(" ") is not the default: an empty part between two blanks
 split s in 2, parse(" ") generate(pb)
-display r(nvars) " [" pb1[2] "|" pb2[2] "]"
+display r(nvars) " [" pb1[2] "|" pb2[2] "|" pb3[2] "]"
 capture noisily split k
 display "rc = " _rc
 capture noisily split s, generate(c)

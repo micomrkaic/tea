@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-three runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Twenty-four runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-13, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -145,6 +145,12 @@
 #     split at blanks: two blanks in a row are one break ("d  e" is d
 #     and e), and r(varlist) ends in a blank.  tea 1.6.96 does both;
 #     the two pins here are Stata's.
+#   Run 24, against tea 1.6.96: 1626 agreed, 21 differed: the 20 that
+#     stand and one of split.  Confirmed: notrim when splitting at
+#     blanks is an error in Stata too (198); notrim with parse(,).
+#     parse(" ") is not the default: two blanks in a row have an empty
+#     part between them ("d  e" is d, empty, e).  tea 1.6.97 does so;
+#     the pin here is Stata's.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1804,3 +1810,7 @@ PIN u1.split.two.parse [u|v]
 PIN u1.split.destring 0 3
 PIN u1.split.destring.sum 61
 PIN u1.split.exists.rc 110
+PIN u1.split.parse.blank 0 3
+PIN u1.split.parse.blank.row2 [d||e]
+PIN u1.split.notrim.blank.rc 198
+PIN u1.split.notrim.comma [<  d  e >]

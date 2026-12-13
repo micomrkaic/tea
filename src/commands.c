@@ -171,6 +171,9 @@ static int tea_fprintf(FILE *fp, const char *fmt, ...){
 #define CSVCASE_PRESERVE 1
 #define CSVCASE_UPPER    2
 static int load_csv_into(Frame *f,const char *fn,char delim,int mode,int casemode);
+/* import delimited, varnames(nonames) and stringcols(_all): set around
+ * the call (v1.6.97) */
+static int g_csv_noheader = 0, g_csv_alltext = 0;
 static int pst_write(Frame *f, const char *fn);
 
 /* Display width of a UTF-8 string = number of codepoints (continuation
@@ -3403,8 +3406,29 @@ static int do_import(Cmd *c){
     /* default: import delimited (uses the shared load_csv_into) */
     if(!strncmp(s,"using",5)){s+=5;while(*s==' ')s++;}
     scan_filename(&s, fn, sizeof fn);
-    char delim=','; char db[8]; if(opt_value(c->options,"delimiters",db,sizeof db))delim=db[0]=='\\'&&db[1]=='t'?'\t':db[0];
+    char delim=','; char db[16]="";
     if(strstr(fn,".tsv"))delim='\t';
+    /* delimiter(tab), delimiter(","), delimiters("\t"), ... */
+    if(opt_value(c->options,"delimiters",db,sizeof db) || opt_value(c->options,"delimiter",db,sizeof db) || opt_value(c->options,"delim",db,sizeof db)){
+        unquote_str(db);
+        if(!strcmp(db,"tab") || !strcmp(db,"\\t")) delim='\t';
+        else if(strlen(db)==1) delim=db[0];
+        else { tea_err("import delimited: delimiter() takes one character or the word tab\n"); return 198; }
+    }
+    /* varnames(nonames): the first row is data and the variables are
+     * v1, v2, ...; stringcols(_all): every column a string */
+    int o_nohdr=0, o_alltext=0;
+    { char vb[32]="";
+      if(opt_value(c->options,"varnames",vb,sizeof vb) || opt_value(c->options,"varn",vb,sizeof vb)){
+          unquote_str(vb);
+          if(!strcmp(vb,"nonames")) o_nohdr=1;
+          else if(strcmp(vb,"1")){ tea_err("import delimited: varnames() is varnames(1) or varnames(nonames) in tea\n"
+                                           "        (for names in a later row, begin there with rowrange())\n"); return 198; } }
+      vb[0]=0;
+      if(opt_value(c->options,"stringcols",vb,sizeof vb)){
+          unquote_str(vb);
+          if(!strcmp(vb,"_all")) o_alltext=1;
+          else { tea_err("import delimited: stringcols() is stringcols(_all) in tea\n"); return 198; } } }
     frame_clear(c->f);
     int csvcase = CSVCASE_LOWER;                 /* Stata default: lowercase */
     { char cb[24]=""; if(opt_value(c->options,"case",cb,sizeof cb)){
@@ -3452,7 +3476,9 @@ static int do_import(Cmd *c){
     char slicedrng[608]; slicedrng[0]=0;
     if(sliced[0]) snprintf(slicedrng,sizeof slicedrng,"%s.rng",sliced);
     const char *load_fn = sliced[0] ? slicedrng : fn;
+    g_csv_noheader=o_nohdr; g_csv_alltext=o_alltext;
     int rc2 = load_csv_into(c->f, load_fn, delim, CSV_DELIM, csvcase);
+    g_csv_noheader=0; g_csv_alltext=0;
     if(sliced[0]){ unlink(slicedrng); unlink(sliced); }
     if(rc2){ tea_err("import: cannot read %s (rc=%d)\n", fn, rc2); return rc2; }
     snprintf(c->f->source,sizeof c->f->source,"%s",fn);
@@ -4056,12 +4082,13 @@ static int load_csv_into(Frame *f,const char *fn,char delim,int mode,int casemod
             }
             if(row==0){
                 ncol=nf;
-                if(mode==CSV_XL_NOHEADER){
+                if(mode==CSV_XL_NOHEADER || (mode==CSV_DELIM && g_csv_noheader)){
                     /* Stata `import excel` WITHOUT firstrow: columns are named
                      * by their Excel letter and row 1 is DATA — fall through
-                     * to the data path below with this same record. */
+                     * to the data path below with this same record.
+                     * import delimited, varnames(nonames): v1, v2, ... */
                     for(int j=0;j<nf;j++){
-                        char nm[8]; excel_colletter(j,nm,sizeof nm);
+                        char nm[16]; if(mode==CSV_DELIM) snprintf(nm,sizeof nm,"v%d",j+1); else excel_colletter(j,nm,sizeof nm);
                         var_add(f,nm,(j < ntext && is_text[j]) ? VT_STR : VT_NUM);
                     }
                     row++;   /* row 1 = first data row; no continue */
@@ -4114,7 +4141,7 @@ static int load_csv_into(Frame *f,const char *fn,char delim,int mode,int casemod
                 Variable *v=&f->vars[j]; double x=0;
                 int empty=(flds[j][0]==0);
                 /* a quoted cell of a workbook is a text cell */
-                int text = !empty && ((mode!=CSV_DELIM && quoted) || !csv_cell_number(flds[j], &x));
+                int text = (mode==CSV_DELIM && g_csv_alltext) || (!empty && ((mode!=CSV_DELIM && quoted) || !csv_cell_number(flds[j], &x)));
                 if(v->type==VT_STR){ str_set(v,row-1,flds[j]); continue; }
                 if(empty){ v->num[row-1]=SV_MISS; continue; }
                 if(!text){ v->num[row-1]=x; COLFLAG(nnum, nnumcap, j, long); nnum[j]++; continue; }
@@ -5850,6 +5877,10 @@ static void append_drop_frame(Workspace *ws, Frame *U){
     frame_clear(U); free(U);
 }
 int do_matrix(Cmd *c);                /* matrix.c */
+int do_eststo(Cmd *c);                /* esttab.c */
+int do_estpost(Cmd *c);
+int do_estadd(Cmd *c);
+int do_esttab(Cmd *c);
 /* for the commands of other files: read a data file into a frame, and
  * take a frame made for the purpose away again */
 int  tea_load_file(Frame *f, Workspace *ws, const char *fn, const char **err){ return load_into(f,ws,fn,err); }
@@ -6383,10 +6414,11 @@ static int do_xtile(Cmd *c){
  * is trimmed of blanks at its ends first, unless notrim.  destring makes
  * a new variable numeric when all its parts are numbers.  r(nvars) and
  * r(varlist) tell what was made.
- * Splitting at blanks takes the words: any run of blanks is one break,
- * and there is no empty part (Stata, run 23: "d  e" is d and e; tea
- * 1.6.95 made an empty part between them).  At any other parse string
- * two in a row do have an empty part between them (confirmed too).     */
+ * With no parse(), splitting takes the words: any run of blanks is one
+ * break, and there is no empty part (Stata, run 23: "d  e" is d and e).
+ * With parse(), two parse strings in a row have an empty part between
+ * them -- also when the string is a blank, parse(" ") (run 24; tea
+ * 1.6.96 treated that as it treats no parse()).                        */
 static int do_split(Cmd *c){
     int *vv=NULL, nv=varlist_expand(c->f,c->varlist,&vv);
     if(nv!=1){ tea_err("split: one string variable\n"); free(vv); return nv<0?111:(nv==0?100:103); }
@@ -6401,7 +6433,7 @@ static int do_split(Cmd *c){
         if(opt_value(c->options,"limit",lb,sizeof lb)){ char *e=NULL; limit=strtol(lb,&e,10);
             if(e==lb || *e || limit<1){ tea_err("split: limit(#) is a whole number, 1 or more\n"); return 198; } } }
     /* the parse strings */
-    enum { MAXP=32 }; char ps[MAXP][64]; int np=0;
+    enum { MAXP=32 }; char ps[MAXP][64]; int np=0; bool words=false;
     { char pb[512]="";
       if(opt_value(c->options,"parse",pb,sizeof pb) || opt_value(c->options,"p",pb,sizeof pb)){
           const char *s=pb;
@@ -6414,9 +6446,8 @@ static int do_split(Cmd *c){
               ps[np][L]=0; if(L) np++;
           }
           if(!np){ tea_err("split: parse() names no string to split at\n"); return 198; }
-      } else { strcpy(ps[0]," "); np=1; }
+      } else { strcpy(ps[0]," "); np=1; words=true; }
     }
-    bool words = (np==1 && !strcmp(ps[0]," "));
     if(words && notrim){
         tea_err("split: notrim does not go with splitting at blanks, which leaves the blanks out;\n"
                 "       give parse() another string\n");
@@ -7695,7 +7726,7 @@ static int do_help(Cmd *c){
         {"statespace", "State-space models",
          "ucm sspace dfactor constraint"},
         {"postest",    "Post-estimation",
-         "predict margins test testparm lincom estimates est estout outreg2"},
+         "predict margins test testparm lincom estimates est estout eststo estpost estadd esttab outreg2"},
 #else
         {"declare",    "Panel & time declarations",
          "xtset xtdescribe xtsum tsset"},
@@ -8330,6 +8361,11 @@ Disp TABLE[]={
     {"collapse",do_collapse,1,
         "collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups\n"
         "      e.g.  collapse (mean) gdp pop, by(region year)"},
+    {"eststo",do_eststo,0,"eststo [NAME]   keep the current e() results under a name;   eststo clear;   eststo [NAME]: command"},
+    {"estpost",do_estpost,1,"estpost tabstat varlist [if] [in], statistics(mean sd count ...) [listwise]   post the statistics as e(mean), e(sd), ..."},
+    {"estadd",do_estadd,0,"estadd matrix NAME = M [, replace]   add a matrix to the current e() results"},
+    {"esttab",do_esttab,0,"esttab [NAMES] [using FILE], cells(\"mean(fmt(2)) sd(fmt(2))\") [label nonumbers mtitles() collabels() refcat() title() note() noobs replace tab csv rtf]\n"
+        "      a table of the statistics kept by eststo (tab-separated, comma-separated, fixed or RTF)"},
     {"matrix",do_matrix,0,"matrix NAME = e(b)|e(V)|r(name)|e(name)|OTHER|(1,2\\3,4);  matrix list NAME;  matrix dir;  matrix drop NAME|_all\n"
         "      a copy of a stored matrix; NAME[i,j], rowsof(NAME), colsof(NAME) in an expression (no matrix expressions)",1},
     {"append",do_append,0,"append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below"},
@@ -8571,6 +8607,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"predict",Q_ROWS},
     {"xtabond",0},{"hausman",0},{"margins",0},{"test",0},{"testparm",0},{"lincom",0},
     {"estimates",0},{"est",0},{"estout",0},{"outreg2",0},
+    {"eststo",0},{"estpost",Q_ROWS},{"estadd",0},{"esttab",0},
     {"arima",0},{"newey",0},{"dfuller",0},{"pperron",0},{"var",0},
     {"vargranger",0},{"irf",0},{"lpirf",0},{"vecrank",0},{"tsfilter",0},
     {"ucm",0},{"sspace",0},{"dfactor",0},
