@@ -39,6 +39,7 @@ typedef struct {
     char     varlist[2048];
     char     ifexp[2048];
     long     in_lo, in_hi;  /* 1-based; -1 if absent */
+    bool     in_bad;        /* the range of in is not within the data: 198 for a command that takes in */
     char     options[2048];
     char     wexp[256];     /* weight expression (var/expr), or "" */
     int      wtype;         /* 0 none, 1 fw, 2 aw, 3 pw, 4 iw */

@@ -3117,3 +3117,86 @@ horizontal`, weights and `by()` on `graph bar` and `graph box`,
 113 pins, none confirmed: w1 (69) the histogram's `r()` and the return
 codes of the graph commands, now with `fweight`, `by()`, bars and bar
 charts; x1 (32) `kdensity`; x2 (12) `in` and labels.
+
+## Run 28: in beyond the data, return codes, weights, kdensity (v1.6.103)
+
+Run 28, of 1.6.102: 1750 pins agreed and 68 differed, the 20 that stand
+and 48 in the blocks added by 1.6.101 and 1.6.102.
+
+### Confirmed
+
+65 new pins as they stood: the eight kernels of `kdensity` at given
+points, with and without weights; its default width and number of
+points; its points, from the smallest value less the width to the
+largest plus it (a guess in 1.6.102, now known); a negative number in
+an `in` range; the value labels after `import delimited, clear`; and
+the return codes of `by()`, of the plots of `twoway`, of `graph bar`
+and `graph hbar`, and of what `histogram` and `kdensity` refuse.
+
+### in beyond the data is an error
+
+`in 250/260` on 200 rows, `in 190/260`, `in 201`, `in 0/5` and
+`in 10/5` are code 198 in Stata, for `summarize`, `count`, `list`,
+`generate` and `regress` alike.  tea selected no row, or read another
+range (`in 0/5` as `in 1/5`), and went on with return code 0.  It is
+now the same error, `observation numbers out of range`, raised in the
+one place that reads the range, for every command that takes `in`.
+A do-file that relied on an empty selection now stops.
+
+### histogram leaves nothing in r(), in Stata
+
+All 26 pins that read `r(N)`, `r(bin)`, `r(width)`, `r(area)` after
+`histogram` were missing in Stata, with return code 0.  So the bins of
+1.6.101 are still not compared.  Two changes:
+
+- Those pins are now the return code alone.  They agree.
+- `twoway__histogram_gen` is new in tea: Stata's command for the bins
+  as numbers, with the same seven results in `r()` and, with `gen()`,
+  the heights and centers of the bins.  Block w2 (37 pins) compares the
+  two programs through it: the default number of bins at 20, 45, 74,
+  150 and 200 rows, `bin()`, `width()`, `start()`, `discrete`, the four
+  scales, `fweight`, the heights.  Not yet run in Stata.
+
+tea's `histogram` still leaves its seven results in `r()`.  That is
+more than Stata, not less.  One pin, `w2.probe.draw`, asks whether
+Stata does the same when the graph is drawn (the pins of run 28 all
+had `nodraw`).
+
+### Return codes, from Stata
+
+- too few variables for a plot, `scatter y`: 102 (tea had 198);
+- too many, `histogram x y`, `kdensity x y`, `(histogram x y)`: 103
+  (198);
+- a string variable in a plot or a histogram: 109 (111);
+- `histogram D.x`: 101, no time-series operator (tea drew it);
+- `kdensity` with no observation: 0 (2000).  tea says in a line that
+  nothing is drawn;
+- `kdensity, n(500) generate(a b)` on 200 rows: 0 (198).  tea keeps 200
+  points and says so; what Stata keeps is pinned for the next run.
+
+### Weights, from Stata
+
+- A weight after the plots of `twoway` is an error, 198.  1.6.101 and
+  1.6.102 gave it to every plot.
+- `line y x [aweight=w]` is taken, 0.  tea refused it (101).  The line
+  is drawn as without the weight: there is no marker for it to size.
+  The audit of qualifiers lists this case as one where Stata itself
+  does nothing with the qualifier.
+- `scatter y x [aweight=w]` with negative weights is drawn, 0.  tea
+  gave 402.  It now leaves those points out and names them in the
+  warning; what Stata draws for them is not known.
+- Still tea's, not pinned until the next run: `tsline`, `bar` and
+  `area` refuse a weight, `connected` sizes its markers, a fit with a
+  negative weight is 402.
+
+### kdensity's r(scale)
+
+Stata's is 3.776 where tea had 0.083, on five points.  It is one over
+the sum of the densities at the points: that reproduces Stata's number
+to the last digit printed on both data sets of block x1 (3.77615044
+and 31.3603878529).  tea had 1/(N h).
+
+### The comparison now
+
+1857 pins; 1800 confirmed.  Not confirmed: block w2 (37) and 12 more of
+w1 and x1 added here, and the 8 that stand.

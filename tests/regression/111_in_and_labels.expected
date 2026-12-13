@@ -15,8 +15,29 @@
  199.| 1953     |
  200.| 1954     |
 10 1935 1944
-  0
-  0
+line 23: observation numbers out of range
+rc = 198
+line 25: observation numbers out of range
+rc = 198
+line 27: observation numbers out of range
+rc = 198
+line 29: observation numbers out of range
+rc = 198
+line 31: observation numbers out of range
+rc = 198
+line 33: observation numbers out of range
+rc = 198
+line 35: observation numbers out of range
+rc = 198
+z was not made: 1
+line 39: observation numbers out of range
+rc = 198
+line 41: observation numbers out of range
+rc = 198
+  1
+invest 10
+value 10
+a word in a string
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 size:
           1 B
