@@ -1,0 +1,247 @@
+=== 1. expand ===
+(1 negative count: the observation is left as it is)
+(1 zero count: the observation is left as it is)
+(1 missing count: the observation is left as it is)
+(5 observations created)
++          +          +          +          +
+| name     | n        | w        | dup      |
+| a        | 2        | 1.5      | 0        |
+| b        | 0        | 2        | 0        |
+| c        | 3        | .        | 0        |
+| d        | -1       | 4        | 0        |
+| e        | .        | 5        | 0        |
+| f        | 2.6      | 6        | 0        |
+| a        | 2        | 1.5      | 1        |
+| c        | 3        | .        | 1        |
+| c        | 3        | .        | 1        |
+| f        | 2.6      | 6        | 1        |
+| f        | 2.6      | 6        | 1        |
+(1 observation created)
+12
+(0 observations created)
+12
+(1 observation created)
+13
+line 27: expand: how many copies?   expand 2     expand =n     expand n if x > 0
+rc = 198
+line 29: expand: variable dup already defined
+rc = 110
+line 31: expand: name is a string; a number is needed
+rc = 109
+line 33: expand: if: variable nosuch not found
+rc = 111
+=== 2. fillin ===
+(5 observations added)
++          +          +          +          +          +
+| id       | year     | x        | g        | _fillin  |
+| 1        | 2000     | 10       | p        | 0        |
+| 1        | 2001     | .        |          | 1        |
+| 1        | 2002     | 12       | q        | 0        |
+| 2        | 2000     | .        |          | 1        |
+| 2        | 2001     | 21       | p        | 0        |
+| 2        | 2002     | .        |          | 1        |
+| 3        | 2000     | 30       | q        | 0        |
+| 3        | 2001     | .        |          | 1        |
+| 3        | 2002     | .        |          | 1        |
+line 46: fillin: variable _fillin already defined
+rc = 110
+(observations now 4)
+(2 observations added)
++          +          +          +          +
+| g        | id       | x        | _fillin  |
+| p        | 1        | 10       | 0        |
+| p        | 2        | 21       | 0        |
+| p        | 3        | .        | 1        |
+| q        | 1        | 12       | 0        |
+| q        | 2        | .        | 1        |
+| q        | 3        | 30       | 0        |
+line 52: fillin: the variables whose combinations are to be completed:  fillin id year
+rc = 100
+line 54: fillin: the variables whose combinations are to be completed:  fillin id year
+rc = 111
+line 57: fillin: if is not supported by this command
+        (to run it on part of the data:  preserve / keep if ... / the command / restore)
+rc = 101
+=== 3. tsfill, and tsset with two names ===
+(observations now 4)
+panel id: id
+    time: year
+    step: 1 unit
+panel id: id
+    time: year
+(1 observation added)
++          +          +          +
+| id       | year     | x        |
+| 1        | 2000     | 10       |
+| 1        | 2001     | .        |
+| 1        | 2002     | 12       |
+| 2        | 2001     | 21       |
+| 3        | 2000     | 30       |
+(4 observations added)
++          +          +          +
+| id       | year     | x        |
+| 1        | 2000     | 10       |
+| 1        | 2001     | .        |
+| 1        | 2002     | 12       |
+| 2        | 2000     | .        |
+| 2        | 2001     | 21       |
+| 2        | 2002     | .        |
+| 3        | 2000     | 30       |
+| 3        | 2001     | .        |
+| 3        | 2002     | .        |
+(9 values changed)
++          +          +          +          +
+| id       | year     | x        | lx       |
+| 1        | 2000     | 10       | .        |
+| 1        | 2001     | .        | 10       |
+| 1        | 2002     | 12       | .        |
+line 78: tsfill: time variable not set (tsset or xtset the data first)
+rc = 111
+    time: t
+    step: 1 unit
+(3 observations added)
++          +          +
+| t        | y        |
+| 1        | 5        |
+| 2        | 6        |
+| 3        | .        |
+| 4        | .        |
+| 5        | 9        |
+| 6        | .        |
+| 7        | 11       |
+(0 observations added)
+line 84: tsfill: full is for panel data
+rc = 198
+line 86: tsfill: takes no variables (it fills the time variable of tsset or xtset)
+rc = 198
+(1 value changed)
+line 89: tsfill: repeated time values
+rc = 451
+=== 4. xtile ===
+(1 value changed)
+(1 value changed)
++          +          +          +          +          +          +          +          +          +
+| x        | w        | q2       | q4       | q3       | qw       | qi       | qc       | qe       |
+| 1        | 1        | 1        | 1        | 1        | 1        | .        | 1        | 1        |
+| 2        | 1        | 1        | 1        | 1        | 1        | .        | 1        | 1        |
+| 3        | 2        | 1        | 1        | 1        | 1        | 1        | 1        | 1        |
+| 4        | 1        | 1        | 2        | 2        | 2        | 1        | 2        | 2        |
+| 5        | 1        | 1        | 2        | 2        | 2        | 1        | 2        | 2        |
+| 6        | 3        | 2        | 3        | 2        | 3        | 1        | 2        | 2        |
+| 7        | 1        | 2        | 3        | 3        | 4        | 2        | 3        | 3        |
+| 8        | 1        | 2        | 4        | 3        | 4        | 2        | 3        | 3        |
+| 9        | 1        | 2        | 4        | 3        | 4        | 2        | 3        | 3        |
+| .        | 1        | .        | .        | .        | .        | .        | .        | .        |
+3 5 7
+line 119: xtile: variable q2 already defined
+rc = 110
+line 121: xtile: tea does not have altdef (the other definition of a quantile)
+rc = 198
+line 123: xtile: nquantiles(#) is a whole number, 2 or more
+rc = 198
+line 125: xtile: nquantiles() and cutpoints() are two ways to give the cut points; give one
+rc = 198
+line 127: xtile: newvar = expression is required:  xtile q = income, nquantiles(4)
+rc = 198
+line 129: xtile: iweight is not supported by this command
+rc = 101
+=== 5. split ===
+(3 variables created as string: s1 s2 s3)
+3 [s1 s2 s3]
++          +          +          +          +
+| s        | s1       | s2       | s3       |
+| a b c    | a        | b        | c        |
+|   d  e   | d        |          | e        |
+| f,g,,h   | f,g,,h   |          |          |
+|          |          |          |          |
+| 10 20 30 | 10       | 20       | 30       |
+| 1,2,x    | 1,2,x    |          |          |
+| solo     | solo     |          |          |
+| p, q     | p,       | q        |          |
+| u;v,w    | u;v,w    |          |          |
+(4 variables created as string: c1 c2 c3 c4)
++          +          +          +          +          +
+| s        | c1       | c2       | c3       | c4       |
+| a b c    | a b c    |          |          |          |
+|   d  e   | d  e     |          |          |          |
+| f,g,,h   | f        | g        |          | h        |
+|          |          |          |          |          |
+| 10 20 30 | 10 20 30 |          |          |          |
+| 1,2,x    | 1        | 2        | x        |          |
+| solo     | solo     |          |          |          |
+| p, q     | p        |  q       |          |          |
+| u;v,w    | u;v      | w        |          |          |
+(2 variables created as string: m1 m2)
++          +          +          +
+| s        | m1       | m2       |
+| a b c    | a b c    |          |
+|   d  e   | d  e     |          |
+| f,g,,h   | f        | g        |
+|          |          |          |
+| 10 20 30 | 10 20 30 |          |
+| 1,2,x    | 1        | 2        |
+| solo     | solo     |          |
+| p, q     | p        |  q       |
+| u;v,w    | u        | v        |
+(3 variables created, 3 as numbers: n1 n2 n3)
+
+Dataset in memory
+  observations: 9
+  variables:    3 (filtered)
+-------------------------------------------------------------
+variable         type     format     label
+n1               double   %9.0g      
+n2               double   %9.0g      
+n3               double   %9.0g      
+-------------------------------------------------------------
++          +          +          +          +
+| k        | n1       | n2       | n3       |
+| 4        | .        | .        | .        |
+| 5        | 10       | 20       | 30       |
+| 6        | .        | .        | .        |
+(3 variables created, 2 as numbers: kk1 kk2 kk3)
+
+Dataset in memory
+  observations: 9
+  variables:    3 (filtered)
+-------------------------------------------------------------
+variable         type     format     label
+kk1              double   %9.0g      
+kk2              double   %9.0g      
+kk3              str      %9s        
+-------------------------------------------------------------
+(3 variables created, 3 as numbers: kf1 kf2 kf3)
++          +          +          +          +
+| k        | kf1      | kf2      | kf3      |
+| 6        | 1        | 2        | .        |
+(6 variables created as string: t1 t2 t3 t4 t5 t6)
+6
+line 161: split: k is not a string variable
+rc = 109
+line 163: split: variable c1 already defined
+rc = 110
+line 165: split: force and ignore() go with destring
+rc = 198
+line 167: split: limit(#) is a whole number, 1 or more
+rc = 198
+line 169: split: one string variable
+rc = 103
+(no variable created: s is empty on the rows chosen)
+0 []
+=== 6. rows added after a sort ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+number of observations set to 230
+230 .93 1
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(40 observations created)
+240 1486.7 1486.7
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+panel id: firm
+    time: year
+    step: 1 unit
+(0 observations added)
+200
+=== 7. lpirf: the lags 1 and 2 unless lags() says otherwise ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+8 2 11  0.65987

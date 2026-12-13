@@ -2817,6 +2817,186 @@ display "PIN t2.irf.fevd.0 " %21.15g zzpin
 capture erase zzirf.irf
 capture matrix drop t2b t2V t2S t2m
 
+* U1. expand, fillin, tsfill, xtile, split (tea has them from v1.6.95).
+* Every one under capture; what they leave is read through scalars and
+* macros, so that a variable Stata did not make stops no line.
+clear
+input str5 u1name u1n u1w
+"a" 2 1.5
+"b" 0 2
+"c" 3 .
+"d" -1 4
+"e" . 5
+"f" 2.6 6
+end
+capture noisily expand u1n, generate(u1dup)
+display "PIN u1.expand.rc " _rc
+display "PIN u1.expand.N " _N
+* the copies stand below the data, those of the first row first
+local zs ""
+capture local zs = u1name[7] + u1name[8] + u1name[9] + u1name[10] + u1name[11]
+display "PIN u1.expand.order [`zs']"
+scalar zzpin = .
+capture scalar zzpin = u1dup[1] + 10*u1dup[6] + 100*u1dup[7] + 1000*u1dup[11]
+display "PIN u1.expand.gen " zzpin
+capture noisily expand 2 if u1name == "b"
+display "PIN u1.expand.if " _rc " " _N
+capture noisily expand =1.4 in 1
+display "PIN u1.expand.round.down " _rc " " _N
+capture noisily expand =1.6 in 1
+display "PIN u1.expand.round.up " _rc " " _N
+capture expand 2, generate(u1dup)
+display "PIN u1.expand.gen.exists.rc " _rc
+
+clear
+input u1id u1year u1x
+1 2000 10
+1 2002 12
+2 2001 21
+3 2000 30
+end
+capture noisily fillin u1id u1year
+display "PIN u1.fillin.rc " _rc
+display "PIN u1.fillin.N " _N
+scalar zzpin = .
+capture quietly summarize _fillin
+capture scalar zzpin = r(sum)
+display "PIN u1.fillin.sum " zzpin
+* sorted by the variables: row 2 is id 1, year 2001, added
+scalar zzpin = .
+capture scalar zzpin = u1id[2]*10000 + u1year[2] + 100000*_fillin[2]
+display "PIN u1.fillin.row2 " zzpin
+scalar zzpin = .
+capture scalar zzpin = u1id[9]*10000 + u1year[9] + 100000*_fillin[9]
+display "PIN u1.fillin.row9 " zzpin
+scalar zzpin = .
+capture scalar zzpin = missing(u1x[2]) + 10*(u1x[3] == 12)
+display "PIN u1.fillin.x " zzpin
+capture fillin u1id u1year
+display "PIN u1.fillin.again.rc " _rc
+
+capture drop _fillin
+keep if u1x < .
+capture noisily quietly tsset u1id u1year
+display "PIN u1.tsset.panel.rc " _rc
+capture noisily tsfill
+display "PIN u1.tsfill.rc " _rc
+display "PIN u1.tsfill.N " _N
+scalar zzpin = .
+capture scalar zzpin = u1id[2]*10000 + u1year[2] + 100000*missing(u1x[2])
+display "PIN u1.tsfill.row2 " zzpin
+capture noisily tsfill, full
+display "PIN u1.tsfill.full.rc " _rc
+display "PIN u1.tsfill.full.N " _N
+scalar zzpin = .
+capture scalar zzpin = u1id[4]*10000 + u1year[4] + 100000*missing(u1x[4])
+display "PIN u1.tsfill.full.row4 " zzpin
+clear
+input u1t u1y
+1 5
+2 6
+5 9
+7 11
+end
+capture noisily quietly tsset u1t
+capture noisily tsfill
+display "PIN u1.tsfill.ts " _rc " " _N
+scalar zzpin = .
+capture scalar zzpin = u1t[3] + 10*u1t[6] + 100*missing(u1y[4])
+display "PIN u1.tsfill.ts.rows " zzpin
+
+clear
+input u1v u1f
+1 1
+2 1
+3 2
+4 1
+5 1
+6 3
+7 1
+8 1
+9 1
+. 1
+end
+capture noisily xtile u1q2 = u1v
+display "PIN u1.xtile.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = u1q2[1] + 10*u1q2[5] + 100*u1q2[6] + 1000*u1q2[9] + 10000*missing(u1q2[10])
+display "PIN u1.xtile.q2 " zzpin
+capture noisily xtile u1q4 = u1v, nquantiles(4)
+scalar zzpin = .
+capture scalar zzpin = u1q4[3] + 10*u1q4[4] + 100*u1q4[5] + 1000*u1q4[6] + 10000*u1q4[7] + 100000*u1q4[8]
+display "PIN u1.xtile.q4 " zzpin
+capture noisily xtile u1q3 = u1v, nq(3)
+scalar zzpin = .
+capture scalar zzpin = u1q3[3] + 10*u1q3[4] + 100*u1q3[6] + 1000*u1q3[7]
+display "PIN u1.xtile.q3 " zzpin
+capture noisily xtile u1qw = u1v [fweight=u1f], nq(4)
+display "PIN u1.xtile.fw.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = u1qw[3] + 10*u1qw[4] + 100*u1qw[5] + 1000*u1qw[6] + 10000*u1qw[7]
+display "PIN u1.xtile.fw " zzpin
+capture noisily xtile u1qi = u1v if u1v > 2, nq(2)
+scalar zzpin = .
+capture scalar zzpin = missing(u1qi[2]) + 10*u1qi[3] + 100*u1qi[6] + 1000*u1qi[7]
+display "PIN u1.xtile.if " zzpin
+capture generate u1cp = 3 in 1
+capture replace u1cp = 6 in 2
+capture noisily xtile u1qc = u1v, cutpoints(u1cp)
+display "PIN u1.xtile.cut.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = u1qc[3] + 10*u1qc[4] + 100*u1qc[6] + 1000*u1qc[7]
+display "PIN u1.xtile.cut " zzpin
+capture xtile u1q2 = u1v
+display "PIN u1.xtile.exists.rc " _rc
+
+clear
+input str20 u1s
+"a b c"
+"  d  e "
+"f,g,,h"
+""
+"10 20 30"
+"1,2,x"
+"p, q"
+"u;v,w"
+end
+capture noisily split u1s
+display "PIN u1.split.rc " _rc
+display "PIN u1.split.nvars " r(nvars) " [`r(varlist)']"
+local zs ""
+capture local zs = u1s1[1] + "|" + u1s2[1] + "|" + u1s3[1]
+display "PIN u1.split.row1 [`zs']"
+* two blanks between two words: an empty part between them, or not?
+local zs ""
+capture local zs = u1s1[2] + "|" + u1s2[2] + "|" + u1s3[2]
+display "PIN u1.split.twoblanks [`zs']"
+capture noisily split u1s, parse(,) generate(u1c)
+display "PIN u1.split.comma " _rc " " r(nvars)
+local zs ""
+capture local zs = u1c1[3] + "|" + u1c2[3] + "|" + u1c3[3] + "|" + u1c4[3]
+display "PIN u1.split.comma.empty [`zs']"
+* the part after "p," keeps its blank
+local zs ""
+capture local zs = "<" + u1c1[7] + "><" + u1c2[7] + ">"
+display "PIN u1.split.comma.blank [`zs']"
+capture noisily split u1s, parse(, ";") generate(u1m) limit(2)
+display "PIN u1.split.limit " _rc " " r(nvars)
+* limit(2): is the second variable the second part, or all that is left?
+local zs ""
+capture local zs = u1m1[3] + "|" + u1m2[3]
+display "PIN u1.split.limit.row3 [`zs']"
+local zs ""
+capture local zs = u1m1[8] + "|" + u1m2[8]
+display "PIN u1.split.two.parse [`zs']"
+capture noisily split u1s in 5, generate(u1n) destring
+display "PIN u1.split.destring " _rc " " r(nvars)
+scalar zzpin = .
+capture scalar zzpin = u1n1[5] + u1n2[5] + u1n3[5] + missing(u1n1[1])
+display "PIN u1.split.destring.sum " zzpin
+capture split u1s, generate(u1c)
+display "PIN u1.split.exists.rc " _rc
+
 * S1. input, append, levelsof, ds, tempvar (tea has them from v1.6.91).
 * Kept near the end of the file: if Stata reads an input block
 * otherwise than tea, the lines after it are taken for commands and the

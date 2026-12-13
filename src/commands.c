@@ -2587,9 +2587,12 @@ static int do_tsset(Cmd *c,int xt){
         return 0;
     }
     int pv=-1,tv=-1;
-    if(xt){ pv=var_find(c->f,a); tv=k>1?var_find(c->f,b):-1; }
+    /* tsset panelvar timevar declares a panel, as xtset does.  Until
+     * v1.6.94 tsset took the first name for the time variable and
+     * dropped the second without a word. */
+    if(xt || k>1){ pv=var_find(c->f,a); tv=k>1?var_find(c->f,b):-1; }
     else  { tv=var_find(c->f,a); }
-    if(xt&&pv<0){tea_err("%sset: panel var?\n",xt?"xt":"ts");return 111;}
+    if((xt||k>1)&&pv<0){tea_err("%sset: panel variable %s not found\n",xt?"xt":"ts",a);return 111;}
     if(tv<0&&!(xt&&k==1)){tea_err("tsset: time var not found\n");return 111;}
     /* sort by panel,time so groups are contiguous */
     int keys[2],nk=0; if(pv>=0)keys[nk++]=pv; if(tv>=0)keys[nk++]=tv;
@@ -6038,6 +6041,443 @@ static int do_levelsof(Cmd *c){
     return 0;
 }
 
+/* ====================================================================
+ * expand, fillin, tsfill, xtile, split (v1.6.95)
+ * ==================================================================== */
+
+/* the rows a command's if and in select: 1 or 0 for each.  rc, 0 if fine. */
+static int dc_rows_selected(Cmd *c, const char *who, unsigned char **out){
+    Node *ifn=NULL; const char *pe=NULL;
+    if(c->ifexp[0]){ ifn=expr_parse(c->ifexp,c->f,&pe); if(!ifn){ tea_err("%s: if: %s\n", who, pe?pe:"error"); return 111; } }
+    size_t n=c->f->nobs;
+    unsigned char *sel=malloc(n?n:1);
+    EvalCtx ec={0}; ec.f=c->f;
+    for(size_t i=0;i<n;i++){
+        int ok=1;
+        if(c->in_lo>0&&(long)i+1<c->in_lo) ok=0;
+        if(c->in_hi>0&&(long)i+1>c->in_hi) ok=0;
+        if(ok && ifn){ ec.i=i; ec.n=(long)i+1; ec.N=(long)n; ok=expr_eval_bool(ifn,&ec); }
+        sel[i]=(unsigned char)ok;
+    }
+    node_free(ifn); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    *out=sel; return 0;
+}
+
+/* a numeric expression on every row (missing where it is a string) */
+static int dc_rows_eval(Cmd *c, const char *who, const char *src, double **out){
+    const char *pe=NULL; Node *nd=expr_parse(src,c->f,&pe);
+    if(!nd){ tea_err("%s: %s: %s\n", who, src, pe?pe:"error"); return 111; }
+    if(expr_type(nd,c->f)=='s'){ node_free(nd); tea_err("%s: %s is a string; a number is needed\n", who, src); return 109; }
+    size_t n=c->f->nobs; double *x=malloc((n?n:1)*sizeof(double));
+    EvalCtx ec={0}; ec.f=c->f;
+    for(size_t i=0;i<n;i++){
+        ec.i=i; ec.n=(long)i+1; ec.N=(long)n;
+        EVal v=expr_eval(nd,&ec);
+        x[i]= v.is_str ? SV_MISS : v.num;
+        eval_free(&v);
+    }
+    node_free(nd); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    *out=x; return 0;
+}
+
+/* copy row src of every variable into row dst (dst is a new row) */
+static void dc_row_copy(Frame *f, size_t src, size_t dst){
+    for(int j=0;j<f->nvar;j++){
+        Variable *v=&f->vars[j];
+        if(v->type==VT_NUM) v->num[dst]=v->num[src];
+        else { char *t=strdup(str_get(v,src)); str_set(v,dst,t); free(t); }
+    }
+}
+
+/* ---- expand ---------------------------------------------------------- *
+ * expand [=]exp [if] [in] [, generate(newvar)]
+ * Each row becomes n copies of itself, n the expression rounded to the
+ * nearest whole number.  The copies are added below the data, those of
+ * the first row first.  A count below 1, or missing, leaves the row as
+ * it is.  generate(): 0 for the rows that were there, 1 for the copies. */
+static int do_expand(Cmd *c){
+    const char *s=c->varlist; while(*s==' ')s++;
+    if(*s=='='){ s++; while(*s==' ')s++; }
+    if(!*s){ tea_err("expand: how many copies?   expand 2     expand =n     expand n if x > 0\n"); return 198; }
+    char gen[64]="";
+    int have_gen = opt_value(c->options,"generate",gen,sizeof gen) || opt_value(c->options,"gen",gen,sizeof gen);
+    if(have_gen){
+        int nrc=check_new_varname(gen,"expand"); if(nrc) return nrc;
+        if(var_find(c->f,gen)>=0){ tea_err("expand: variable %s already defined\n", gen); return 110; }
+    }
+    double *x=NULL; int rc=dc_rows_eval(c,"expand",s,&x); if(rc) return rc;
+    unsigned char *sel=NULL; rc=dc_rows_selected(c,"expand",&sel); if(rc){ free(x); return rc; }
+    size_t n0=c->f->nobs, add=0; long nneg=0, nzero=0, nmiss=0;
+    long *cnt=malloc((n0?n0:1)*sizeof(long));
+    for(size_t i=0;i<n0;i++){
+        cnt[i]=1;
+        if(!sel[i]) continue;
+        if(sv_is_miss(x[i]) || isnan(x[i])){ nmiss++; continue; }
+        double r=floor(x[i]+0.5);
+        if(r<0){ nneg++; continue; }
+        if(r<1){ nzero++; continue; }
+        if(r>1e9){ tea_err("expand: %g copies of observation %zu\n", r, i+1); free(x); free(sel); free(cnt); return 198; }
+        cnt[i]=(long)r; add+=(size_t)(cnt[i]-1);
+    }
+    if(add > 500000000u){ tea_err("expand: %zu new observations is more than tea will make\n", add); free(x); free(sel); free(cnt); return 901; }
+    if(have_gen){ Variable *gv=var_add(c->f,gen,VT_NUM); for(size_t i=0;i<n0;i++) gv->num[i]=0; }
+    if(add){
+        frame_set_nobs(c->f,n0+add);
+        size_t r=n0;
+        for(size_t i=0;i<n0;i++) for(long k=1;k<cnt[i];k++){
+            dc_row_copy(c->f,i,r);
+            if(have_gen) c->f->vars[var_find(c->f,gen)].num[r]=1;
+            r++;
+        }
+        frame_unsort(c->f);
+    }
+    if(!c->quiet){
+        if(nneg)  printf("(%ld negative count%s: the observation%s left as %s)\n", nneg, nneg==1?"":"s", nneg==1?" is":"s are", nneg==1?"it is":"they are");
+        if(nzero) printf("(%ld zero count%s: the observation%s left as %s)\n", nzero, nzero==1?"":"s", nzero==1?" is":"s are", nzero==1?"it is":"they are");
+        if(nmiss) printf("(%ld missing count%s: the observation%s left as %s)\n", nmiss, nmiss==1?"":"s", nmiss==1?" is":"s are", nmiss==1?"it is":"they are");
+        printf("(%zu observation%s created)\n", add, add==1?"":"s");
+    }
+    free(x); free(sel); free(cnt);
+    return 0;
+}
+
+/* ---- fillin ---------------------------------------------------------- *
+ * fillin varlist
+ * Adds a row for every combination of the values of the variables that
+ * the data do not have; the other variables are missing there.  _fillin
+ * is 1 on the rows added and 0 on the others.  The data are left sorted
+ * by the variables.                                                     */
+static int fillin_cmp_num(const void *a,const void *b){ return lv_cmp_num(a,b); }
+static int do_fillin(Cmd *c){
+    int *vv=NULL, nv=varlist_expand(c->f,c->varlist,&vv);
+    if(nv<1){ tea_err("fillin: the variables whose combinations are to be completed:  fillin id year\n"); free(vv); return nv<0?111:100; }
+    if(c->ifexp[0] || c->in_lo>0 || c->in_hi>0){ tea_err("fillin: if and in are not allowed\n"); free(vv); return 101; }
+    if(var_find(c->f,"_fillin")>=0){ tea_err("fillin: variable _fillin already defined\n"); free(vv); return 110; }
+    if(nv>16){ tea_err("fillin: more than 16 variables\n"); free(vv); return 103; }
+    Frame *f=c->f; size_t n0=f->nobs;
+    /* the levels of each variable, in order */
+    double **xl=calloc((size_t)nv,sizeof(double*)); char ***sl=calloc((size_t)nv,sizeof(char**));
+    size_t *nl=calloc((size_t)nv,sizeof(size_t));
+    double total=1;
+    for(int k=0;k<nv;k++){
+        Variable *v=&f->vars[vv[k]];
+        if(v->type==VT_NUM){
+            double *t=malloc((n0?n0:1)*sizeof(double)); memcpy(t,v->num,n0*sizeof(double));
+            qsort(t,n0,sizeof(double),fillin_cmp_num);
+            size_t m=0;
+            for(size_t i=0;i<n0;i++){
+                if(m && (t[i]==t[m-1] || (sv_is_miss(t[i]) && sv_is_miss(t[m-1]) && sv_miss_code(t[i])==sv_miss_code(t[m-1])))) continue;
+                t[m++]=t[i];
+            }
+            xl[k]=t; nl[k]=m;
+        } else {
+            char **t=malloc((n0?n0:1)*sizeof(char*));
+            for(size_t i=0;i<n0;i++) t[i]=(char*)str_get(v,i);
+            qsort(t,n0,sizeof(char*),lv_cmp_str);
+            size_t m=0;
+            for(size_t i=0;i<n0;i++){ if(m && !strcmp(t[i],t[m-1])) continue; t[m++]=t[i]; }
+            /* the cells may move when rows are added: keep copies */
+            for(size_t i=0;i<m;i++) t[i]=strdup(t[i]);
+            sl[k]=t; nl[k]=m;
+        }
+        total*=(double)nl[k];
+    }
+    int rc=0; size_t added=0;
+    if(total > 2e8){ tea_err("fillin: %.0f combinations is more than tea will make\n", total); rc=901; }
+    if(!rc){
+        KMap have; kmap_init(&have,n0);
+        char key[4096];
+        for(size_t i=0;i<n0;i++){ keystr(f,vv,nv,i,key,sizeof key); kmap_put(&have,key,(long)i); }
+        Variable *fv=var_add(f,"_fillin",VT_NUM);
+        for(size_t i=0;i<n0;i++) fv->num[i]=0;
+        size_t ntot=(size_t)total;
+        size_t *idx=calloc((size_t)nv,sizeof(size_t));
+        size_t r=n0; frame_set_nobs(f,n0+1);            /* a scratch row for the key */
+        for(size_t q=0;q<ntot;q++){
+            /* the combination idx, written into row r */
+            for(int k=0;k<nv;k++){
+                Variable *v=&f->vars[vv[k]];
+                if(v->type==VT_NUM) v->num[r]=xl[k][idx[k]]; else str_set(v,r,sl[k][idx[k]]);
+            }
+            keystr(f,vv,nv,r,key,sizeof key);
+            if(kmap_get(&have,key)<0){
+                f->vars[var_find(f,"_fillin")].num[r]=1;
+                r++; added++; frame_set_nobs(f,r+1);
+            }
+            for(int k=nv-1;k>=0;k--){ if(++idx[k]<nl[k]) break; idx[k]=0; }
+        }
+        frame_set_nobs(f,r);                             /* the scratch row goes */
+        free(idx); kmap_free(&have);
+        frame_unsort(f);
+        frame_physical_sort(f,vv,nv,NULL);
+        if(!c->quiet) printf("(%zu observation%s added)\n", added, added==1?"":"s");
+    }
+    for(int k=0;k<nv;k++){ free(xl[k]); if(sl[k]){ for(size_t i=0;i<nl[k];i++) free(sl[k][i]); free(sl[k]); } }
+    free(xl); free(sl); free(nl); free(vv);
+    return rc;
+}
+
+/* ---- tsfill ---------------------------------------------------------- *
+ * tsfill [, full]
+ * Adds a row for every time between the first and the last that the data
+ * skip; the other variables are missing there.  With panels each panel
+ * is filled between its own first and last time, and full fills every
+ * panel from the first time of any to the last.  The data are left in
+ * panel and time order.                                                 */
+static int do_tsfill(Cmd *c){
+    Frame *f=c->f;
+    { const char *a=c->varlist; while(*a==' ')a++; if(*a){ tea_err("tsfill: takes no variables (it fills the time variable of tsset or xtset)\n"); return 198; } }
+    if(c->ifexp[0] || c->in_lo>0 || c->in_hi>0){ tea_err("tsfill: if and in are not allowed\n"); return 101; }
+    if(f->ts_time<0){ tea_err("tsfill: time variable not set (tsset or xtset the data first)\n"); return 111; }
+    bool full=opt_present(c->options,"full");
+    int pv=f->ts_panel, tv=f->ts_time;
+    if(full && pv<0){ tea_err("tsfill: full is for panel data\n"); return 198; }
+    if(f->vars[tv].type!=VT_NUM || (pv>=0 && f->vars[pv].type!=VT_NUM)){ tea_err("tsfill: the panel and time variables are numbers\n"); return 109; }
+    double delta = f->ts_delta>0 ? (double)f->ts_delta : 1.0;
+    char pname[33]="", tname[33];
+    if(pv>=0) snprintf(pname,sizeof pname,"%s",f->vars[pv].name);
+    snprintf(tname,sizeof tname,"%s",f->vars[tv].name);
+    int keys[2], nk=0; if(pv>=0) keys[nk++]=pv; keys[nk++]=tv;
+    frame_physical_sort(f,keys,nk,NULL);
+    size_t n0=f->nobs;
+    double gmin=0, gmax=0; int gany=0;
+    for(size_t i=0;i<n0;i++){
+        double t=f->vars[tv].num[i]; if(sv_is_miss(t)) continue;
+        if(!gany || t<gmin) gmin=t;
+        if(!gany || t>gmax) gmax=t;
+        gany=1;
+    }
+    /* the rows to add: (panel, time) pairs */
+    size_t cap=64, na=0; double *ap=malloc(cap*sizeof(double)), *at=malloc(cap*sizeof(double));
+    int rc=0;
+    #define TSF_ADD(P,T) do{ if(na==cap){ cap*=2; ap=realloc(ap,cap*sizeof(double)); at=realloc(at,cap*sizeof(double)); } \
+                             if(na>200000000u){ rc=901; } else { ap[na]=(P); at[na]=(T); na++; } }while(0)
+    size_t i=0;
+    while(i<n0 && !rc){
+        size_t j=i;                                       /* the panel is rows i .. j-1 */
+        if(pv>=0){ double p=f->vars[pv].num[i];
+            while(j<n0 && (f->vars[pv].num[j]==p || (sv_is_miss(p) && sv_is_miss(f->vars[pv].num[j])))) j++; }
+        else j=n0;
+        double p = pv>=0 ? f->vars[pv].num[i] : 0;
+        /* rows with a time, in order (a missing time sorts last) */
+        size_t e=i; while(e<j && !sv_is_miss(f->vars[tv].num[e])) e++;
+        for(size_t r=i;r+1<e && !rc;r++){
+            double t0=f->vars[tv].num[r], t1=f->vars[tv].num[r+1];
+            if(t1==t0){ tea_err("tsfill: repeated time values%s\n", pv>=0?" within panel":""); rc=451; break; }
+            for(double t=t0+delta; t<t1-delta*1e-9 && !rc; t+=delta) TSF_ADD(p,t);
+        }
+        if(full && e>i && !rc){
+            double first=f->vars[tv].num[i], last=f->vars[tv].num[e-1];
+            for(double t=first-delta; t>gmin-delta*1e-9 && !rc; t-=delta) TSF_ADD(p,t);
+            for(double t=last+delta;  t<gmax+delta*1e-9 && !rc; t+=delta) TSF_ADD(p,t);
+        }
+        i=j;
+    }
+    #undef TSF_ADD
+    if(rc==901) tea_err("tsfill: more rows to add than tea will make\n");
+    if(!rc && na){
+        frame_set_nobs(f,n0+na);
+        for(size_t k=0;k<na;k++){
+            if(pv>=0) f->vars[var_find(f,pname)].num[n0+k]=ap[k];
+            f->vars[var_find(f,tname)].num[n0+k]=at[k];
+        }
+        frame_unsort(f);
+        nk=0; if(pv>=0) keys[nk++]=var_find(f,pname); keys[nk++]=var_find(f,tname);
+        frame_physical_sort(f,keys,nk,NULL);
+        frame_ts_sync(f);
+    }
+    if(!rc && !c->quiet) printf("(%zu observation%s added)\n", na, na==1?"":"s");
+    free(ap); free(at);
+    return rc;
+}
+
+/* ---- xtile ----------------------------------------------------------- *
+ * xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]
+ * The quantile group of each row: 1 below or at the first cut point, 2
+ * above it and below or at the second, ...  The cut points are the
+ * quantiles of the expression (Stata's rule: with P = W k / nq, the
+ * first value whose cumulated weight is above P, or its mean with the
+ * value before it when that one's cumulated weight is P), or, with
+ * cutpoints(), the values of a variable.                                */
+typedef struct { double x, w; } XtW;
+static int xtw_cmp(const void *a,const void *b){ double x=((const XtW*)a)->x, y=((const XtW*)b)->x; return x<y?-1:x>y; }
+static int xt_dcmp(const void *a,const void *b){ double x=*(const double*)a, y=*(const double*)b; return x<y?-1:x>y; }
+static int do_xtile(Cmd *c){
+    char *eq=strchr(c->varlist,'=');
+    if(!eq){ tea_err("xtile: newvar = expression is required:  xtile q = income, nquantiles(4)\n"); return 198; }
+    char lhs[128]; snprintf(lhs,sizeof lhs,"%.*s",(int)(eq-c->varlist),c->varlist);
+    char nm[64]="", a2[64]="";
+    int nw=sscanf(lhs,"%63s %63s",nm,a2);
+    if(nw==2 && (!strcmp(nm,"double")||!strcmp(nm,"float")||!strcmp(nm,"long")||!strcmp(nm,"int")||!strcmp(nm,"byte")))
+        snprintf(nm,sizeof nm,"%s",a2);
+    else if(nw!=1){ tea_err("xtile: one new variable before the = sign\n"); return 198; }
+    { int nrc=check_new_varname(nm,"xtile"); if(nrc) return nrc; }
+    if(var_find(c->f,nm)>=0){ tea_err("xtile: variable %s already defined\n", nm); return 110; }
+    const char *rhs=eq+1; while(*rhs==' ')rhs++;
+    if(!*rhs){ tea_err("xtile: an expression after the = sign\n"); return 198; }
+    if(opt_present(c->options,"altdef")){ tea_err("xtile: tea does not have altdef (the other definition of a quantile)\n"); return 198; }
+    char nb[32]="", cutv[64]="";
+    int nq=2;
+    if(opt_value(c->options,"nquantiles",nb,sizeof nb) || opt_value(c->options,"nq",nb,sizeof nb) || opt_value(c->options,"n",nb,sizeof nb)){
+        char *e=NULL; long t=strtol(nb,&e,10);
+        if(e==nb || *e || t<2){ tea_err("xtile: nquantiles(#) is a whole number, 2 or more\n"); return 198; }
+        nq=(int)t;
+    }
+    int have_cut = opt_value(c->options,"cutpoints",cutv,sizeof cutv) || opt_value(c->options,"c",cutv,sizeof cutv);
+    if(have_cut && nb[0]){ tea_err("xtile: nquantiles() and cutpoints() are two ways to give the cut points; give one\n"); return 198; }
+    int cvi=-1;
+    if(have_cut){ cvi=var_find_abbrev(c->f,cutv);
+        if(cvi<0 || c->f->vars[cvi].type!=VT_NUM){ tea_err("xtile: cutpoints(%s): a numeric variable\n", cutv); return 111; } }
+    double *x=NULL, *w=NULL; unsigned char *sel=NULL;
+    int rc=dc_rows_eval(c,"xtile",rhs,&x); if(rc) return rc;
+    rc=dc_rows_selected(c,"xtile",&sel); if(rc){ free(x); return rc; }
+    if(c->wexp[0]){
+        if(c->wtype==4){ tea_err("xtile: iweights are not allowed\n"); free(x); free(sel); return 101; }
+        rc=dc_rows_eval(c,"xtile",c->wexp,&w); if(rc){ free(x); free(sel); return rc; }
+    }
+    size_t n=c->f->nobs, m=0;
+    double *cut=NULL; int ncut=0;
+    if(have_cut){
+        cut=malloc((n?n:1)*sizeof(double));
+        for(size_t i=0;i<n;i++){ double t=c->f->vars[cvi].num[i]; if(!sv_is_miss(t)) cut[ncut++]=t; }
+        qsort(cut,(size_t)ncut,sizeof(double),xt_dcmp);
+    } else {
+        XtW *s=malloc((n?n:1)*sizeof(XtW)); double W=0;
+        for(size_t i=0;i<n;i++){
+            if(!sel[i] || sv_is_miss(x[i]) || isnan(x[i])) continue;
+            double wi=1;
+            if(w){ wi=w[i]; if(sv_is_miss(wi) || isnan(wi) || wi<=0) continue; }
+            s[m].x=x[i]; s[m].w=wi; m++; W+=wi;
+        }
+        qsort(s,m,sizeof(XtW),xtw_cmp);
+        ncut=nq-1; cut=malloc((size_t)(ncut?ncut:1)*sizeof(double));
+        for(int k=1;k<nq;k++){
+            double P=W*(double)k/(double)nq, cw=0, q=SV_MISS;
+            for(size_t i=0;i<m;i++){
+                double before=cw; cw+=s[i].w;
+                if(cw>P){ q = (i>0 && before==P) ? (s[i-1].x+s[i].x)/2.0 : s[i].x; break; }
+            }
+            if(sv_is_miss(q) && m) q=s[m-1].x;
+            cut[k-1]=q;
+        }
+        free(s);
+    }
+    Variable *nv=var_add(c->f,nm,VT_NUM);
+    for(size_t i=0;i<n;i++){
+        nv->num[i]=SV_MISS;
+        if(!sel[i] || sv_is_miss(x[i]) || isnan(x[i])) continue;
+        if(!have_cut && m==0) continue;
+        int g=1; for(int k=0;k<ncut;k++) if(!sv_is_miss(cut[k]) && cut[k]<x[i]) g=k+2;
+        nv->num[i]=g;
+    }
+    free(x); free(w); free(sel); free(cut);
+    return 0;
+}
+
+/* ---- split ----------------------------------------------------------- *
+ * split strvar [if] [in] [, generate(stub) parse(strings) limit(#)
+ *                           notrim destring ignore("chars") force]
+ * The parts of a string between the parse strings (a blank, unless
+ * parse() gives others) become new variables stub1, stub2, ...; stub is
+ * the variable's own name unless generate() gives another.  The string
+ * is trimmed of blanks at its ends first, unless notrim.  destring makes
+ * a new variable numeric when all its parts are numbers.  r(nvars) and
+ * r(varlist) tell what was made.                                        */
+static int do_split(Cmd *c){
+    int *vv=NULL, nv=varlist_expand(c->f,c->varlist,&vv);
+    if(nv!=1){ tea_err("split: one string variable\n"); free(vv); return nv<0?111:(nv==0?100:103); }
+    int vi=vv[0]; free(vv);
+    if(c->f->vars[vi].type!=VT_STR){ tea_err("split: %s is not a string variable\n", c->f->vars[vi].name); return 109; }
+    char stub[64]; snprintf(stub,sizeof stub,"%.60s",c->f->vars[vi].name);
+    { char g[64]=""; if(opt_value(c->options,"generate",g,sizeof g) || opt_value(c->options,"gen",g,sizeof g)) snprintf(stub,sizeof stub,"%.60s",g); }
+    bool notrim=opt_present(c->options,"notrim"), destr=opt_present(c->options,"destring"), force=opt_present(c->options,"force");
+    char ignore[64]=""; if(opt_value(c->options,"ignore",ignore,sizeof ignore)) unquote_str(ignore);
+    if((force || ignore[0]) && !destr){ tea_err("split: force and ignore() go with destring\n"); return 198; }
+    long limit=0; { char lb[32]="";
+        if(opt_value(c->options,"limit",lb,sizeof lb)){ char *e=NULL; limit=strtol(lb,&e,10);
+            if(e==lb || *e || limit<1){ tea_err("split: limit(#) is a whole number, 1 or more\n"); return 198; } } }
+    /* the parse strings */
+    enum { MAXP=32 }; char ps[MAXP][64]; int np=0;
+    { char pb[512]="";
+      if(opt_value(c->options,"parse",pb,sizeof pb) || opt_value(c->options,"p",pb,sizeof pb)){
+          const char *s=pb;
+          while(*s && np<MAXP){
+              while(*s==' ') s++;
+              if(!*s) break;
+              size_t L=0;
+              if(*s=='"'){ s++; while(*s && *s!='"' && L<63) ps[np][L++]=*s++; if(*s=='"') s++; }
+              else { while(*s && *s!=' ' && L<63) ps[np][L++]=*s++; }
+              ps[np][L]=0; if(L) np++;
+          }
+          if(!np){ tea_err("split: parse() names no string to split at\n"); return 198; }
+      } else { strcpy(ps[0]," "); np=1; }
+    }
+    unsigned char *sel=NULL; int rc=dc_rows_selected(c,"split",&sel); if(rc) return rc;
+    Frame *f=c->f; size_t n=f->nobs;
+    /* the parts of each row */
+    char ***parts=calloc(n?n:1,sizeof(char**)); int *npart=calloc(n?n:1,sizeof(int)); int maxp=0;
+    for(size_t i=0;i<n;i++){
+        if(!sel[i]) continue;
+        const char *src=str_get(&f->vars[vi],i);
+        char *buf=strdup(src), *s=buf;
+        if(!notrim){ while(*s==' ') s++; size_t L=strlen(s); while(L && s[L-1]==' ') s[--L]=0; }
+        if(!*s){ free(buf); continue; }
+        int cap=4; parts[i]=malloc((size_t)cap*sizeof(char*));
+        for(;;){
+            /* the nearest parse string; of two at one place, the one named first */
+            char *best=NULL; size_t blen=0;
+            for(int k=0;k<np;k++){ char *h=strstr(s,ps[k]); if(h && (!best || h<best)){ best=h; blen=strlen(ps[k]); } }
+            if(npart[i]==cap){ cap*=2; parts[i]=realloc(parts[i],(size_t)cap*sizeof(char*)); }
+            if(!best || (limit && npart[i]+1==limit)){
+                /* the last part: what is left, up to the next parse string */
+                if(best) *best=0;
+                parts[i][npart[i]++]=strdup(s); break; }
+            *best=0; parts[i][npart[i]++]=strdup(s); s=best+blen;
+        }
+        if(npart[i]>maxp) maxp=npart[i];
+        free(buf);
+    }
+    /* the names must be free */
+    for(int k=1;k<=maxp && !rc;k++){
+        char nm[80]; snprintf(nm,sizeof nm,"%s%d",stub,k);
+        rc=check_new_varname(nm,"split");
+        if(!rc && var_find(f,nm)>=0){ tea_err("split: variable %s already defined\n", nm); rc=110; }
+    }
+    char made[2048]=""; size_t mp=0; int nstr=0, nnum=0;
+    for(int k=1;k<=maxp && !rc;k++){
+        char nm[80]; snprintf(nm,sizeof nm,"%s%d",stub,k);
+        int numeric=0;
+        if(destr){
+            numeric=1; int any=0;
+            for(size_t i=0;i<n && numeric;i++){
+                if(npart[i]<k || !parts[i][k-1][0]) continue;
+                double t; any=1;
+                if(!parse_destring(parts[i][k-1], ignore[0]?ignore:NULL, &t) && !force) numeric=0;
+            }
+            if(!any) numeric=0;
+        }
+        Variable *v=var_add(f,nm,numeric?VT_NUM:VT_STR);
+        for(size_t i=0;i<n;i++){
+            const char *t = npart[i]>=k ? parts[i][k-1] : "";
+            if(numeric){ double d=SV_MISS; if(t[0] && !parse_destring(t, ignore[0]?ignore:NULL, &d)) d=SV_MISS; v->num[i]=d; }
+            else str_set(v,i,t);
+        }
+        if(numeric) nnum++; else nstr++;
+        if(mp+strlen(nm)+2<sizeof made) mp+=(size_t)snprintf(made+mp,sizeof made-mp,"%s%s",mp?" ":"",nm);
+    }
+    for(size_t i=0;i<n;i++){ for(int k=0;k<npart[i];k++) free(parts[i][k]); free(parts[i]); }
+    free(parts); free(npart); free(sel);
+    if(rc) return rc;
+    { char nb[32]; snprintf(nb,sizeof nb,"%d",maxp); mac_set(&c->ip->rret,"r(nvars)",nb); }
+    mac_set(&c->ip->rret,"r(varlist)",made);
+    if(!c->quiet){
+        if(!maxp) printf("(no variable created: %s is empty on the rows chosen)\n", f->vars[vi].name);
+        else if(destr) printf("(%d variable%s created, %d as number%s: %s)\n", maxp, maxp==1?"":"s", nnum, nnum==1?"":"s", made);
+        else printf("(%d variable%s created as string: %s)\n", maxp, maxp==1?"":"s", made);
+    }
+    return 0;
+}
+
 /* ---- ds -------------------------------------------------------------- *
  * ds [varlist] [, has(type numeric|string) not(type numeric|string)]
  * The names of the variables, in the order of the data, shown and left
@@ -7220,7 +7660,7 @@ static int do_help(Cmd *c){
          "use save sysuse import export input clear preserve restore frame compress"},
         {"create",     "Create & modify variables",
          "generate replace egen drop keep rename order aorder recode encode "
-         "decode destring tostring label format ipolate"},
+         "decode destring tostring split xtile label format ipolate"},
         {"explore",    "Explore & summarize",
          "describe ds list summarize tabstat tabulate tab1 levelsof codebook count correlate "
 #ifndef TEA_DECAF
@@ -7229,7 +7669,7 @@ static int do_help(Cmd *c){
          "corr pwcorr isid duplicates"},
 #endif
         {"reshape",    "Sort, reshape & combine",
-         "sort gsort reshape merge append collapse"},
+         "sort gsort reshape merge append expand fillin tsfill collapse"},
         {"graphics",   "Graphics",
          "twoway graph scatter line histogram"},
 #ifndef TEA_DECAF
@@ -7883,6 +8323,12 @@ Disp TABLE[]={
     {"append",do_append,0,"append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below"},
     {"levelsof",do_levelsof,1,"levelsof var [if] [in] [, local(name) clean separate(text) missing]   the distinct values, in r(levels)"},
     {"ds",do_ds,0,"ds [varlist] [, has(type numeric|string) not(type ...)]   variable names, in r(varlist)"},
+    {"expand",do_expand,1,"expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself"},
+    {"fillin",do_fillin,1,"fillin varlist                                a row for every combination of the values; _fillin marks the rows added"},
+    {"tsfill",do_tsfill,1,"tsfill [, full]                               a row for every time the data skip (after tsset or xtset)"},
+    {"xtile",do_xtile,1,"xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]   quantile groups"},
+    {"split",do_split,1,"split strvar [if] [in] [, generate(stub) parse(strings) limit(#) notrim destring ignore(\"chars\") force]\n"
+        "      the parts of a string as new variables stub1, stub2, ...; r(nvars), r(varlist)"},
     {"tempvar",do_tempvar,0,"tempvar name [name ...]                       local macros holding unused variable names; dropped when the do-file ends"},
     {"input",do_input_misplaced,0,"input [type] var [[type] var ...] / rows / end   type in rows of data"},
     {"merge",do_merge,1,
@@ -8104,6 +8550,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
     {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",Q_ROWS},{"xtsum",Q_ROWS},
     {"reshape",0},{"merge",0},{"append",0},{"ds",0},{"levelsof",Q_ROWS},
+    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"split",Q_ROWS},
 #ifndef TEA_DECAF
     /* estimation */
     {"regress",Q_ROWS|Q_W},{"reg",Q_ROWS|Q_W},

@@ -2664,3 +2664,55 @@ of "Stricter than Stata, on purpose".
 ### State of the comparison
 
 `stata19.pins`: 1582 of the 1595 results `compare.do` prints.
+
+## Five more data commands; three faults (v1.6.95)
+
+Run 22, against tea 1.6.94: 1575 agreed, 21 differed: the 20 that
+stand, and one of `lpirf`.
+
+### Confirmed
+
+`lpirf`: the covariance between two steps in `e(V)`, `e(N)`, and 8
+steps when `step()` is not given.
+
+### What the run showed
+
+`lpirf` with no `lags()`: Stata's number is reproduced by the lags 1
+and 2, and by none of 1, 3, 4 or 5 lags.  tea took the lags 1 to 4.
+It takes 1 and 2 now.
+
+### New commands
+
+- `expand [=]exp [if] [in] [, generate(newvar)]`
+- `fillin varlist`
+- `tsfill [, full]`
+- `xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]`
+  (no `altdef`)
+- `split strvar [if] [in] [, generate(stub) parse(strings) limit(#)
+  notrim destring ignore("chars") force]`
+
+Written from Stata's documented behavior, not yet compared.  Block u1
+(47 pins) asks, among other things: whether `expand` rounds; where the
+copies stand; whether `fillin` leaves the data sorted; whether two
+blanks in a row give `split` an empty part; and what `limit()` does
+with the rest of the string.
+
+### Three faults found on the way
+
+- **Rows added after a sort went past the end of a column's memory.**
+  Sorting put each column into new storage of exactly N cells and left
+  its recorded capacity at the old, larger figure.  `sort` (or `gsort`,
+  `xtset`, `bysort`), then `set obs`, `append`, `input` or anything
+  else that adds rows, wrote the new cells outside the allocation
+  whenever N was below that capacity: memory corruption, with no
+  message, and whatever followed from it.  Old; found when `tsfill`
+  did exactly that under the sanitizer build.  Fixed in the sort
+  itself.
+- **`tsset panelvar timevar`** took the first name for the time
+  variable and dropped the second.  It declares a panel now, as in
+  Stata and as `xtset` does.
+- The `lpirf` default above.
+
+### State of the comparison
+
+`stata19.pins`: 1587 of the 1642 results `compare.do` prints.

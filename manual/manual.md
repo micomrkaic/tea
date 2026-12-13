@@ -878,6 +878,63 @@ file is read and checked before anything in memory changes.
 Available aggregators: `mean`, `median`, `sum`, `min`, `max`, `sd`,
 `count`, `first`, `last`, `p25`, `p50`, `p75`, `p10`, `p90`.
 
+## Adding rows: `expand`, `fillin`, `tsfill`
+
+    expand 2                          // every row twice
+    expand n if n > 1, generate(copy) // n copies of a row; copy is 1 on the new ones
+    fillin country year               // a row for every country-year pair
+    tsfill                            // a row for every year the data skip
+    tsfill, full                      // every panel from the first year of any to the last
+
+`expand` makes each row into as many copies as the expression says,
+rounded to the nearest whole number; the copies are added below the
+data, those of the first row first.  A count below 1, or missing,
+leaves the row as it is.  `generate()` makes a variable that is 0 on
+the rows that were there and 1 on the copies.
+
+`fillin` adds a row for every combination of the values of its
+variables that the data do not have.  The other variables are missing
+on those rows, `_fillin` is 1 there and 0 elsewhere, and the data are
+left sorted by the variables.
+
+`tsfill` works on data declared with `tsset` or `xtset`: it adds a row
+for every time between the first and the last that is not there, with
+the other variables missing.  In a panel each unit is filled between
+its own first and last time; `full` fills every unit from the first
+time of any to the last.  Lags and differences then mean one period,
+not one row.
+
+## Quantile groups: `xtile`
+
+    xtile q = income, nquantiles(5)           // quintile of income: 1 to 5
+    xtile q = income [fweight=n], nq(4)
+    xtile g = age, cutpoints(cut)             // groups at the values of cut
+
+The new variable is 1 where the expression is at or below the first
+cut point, 2 above it and at or below the second, and so on; it is
+missing where the expression is.  The cut points are the quantiles of
+the expression on the rows of `if` and `in` (those `summarize, detail`
+reports; `nquantiles(2)`, the median, is the default), or
+the values of the variable `cutpoints()` names.  `altdef` is not there.
+
+## Parts of a string: `split`
+
+    split name                                // at blanks: name1, name2, ...
+    split date, parse(/) generate(d) destring // d1 d2 d3, as numbers
+    split s, parse(, ";") limit(2)
+
+The parts of the string between the parse strings become new variables
+`stub1`, `stub2`, ...; the stub is the variable's name unless
+`generate()` gives one, and the parse string is a blank unless
+`parse()` gives others (a blank inside `parse()` is written `" "`).
+The string is trimmed of blanks at its ends first, unless `notrim`.
+Two parse strings in a row have an empty part between them.
+`limit(#)` makes at most that many variables, and what follows the
+last part made is left out.  `destring` makes a new variable numeric
+when all its parts are numbers (`force`: the others become missing;
+`ignore("$,")`: these characters are taken out first).  `r(nvars)` and
+`r(varlist)` say what was made.
+
 ## Frames
 
 A frame is a named in-memory dataset. Multiple frames let you keep
@@ -899,6 +956,7 @@ several datasets loaded at once.
 
     tsset year                        // pure time series
     xtset country year                 // panel
+    tsset country year                 // the same
     xtset country year, yearly         // explicit time unit
 
 After this, time-series operators are valid:
@@ -1482,7 +1540,9 @@ that have the furthest lead), and the variance divides by $T$.  It
 leaves `e(b)`, the responses at steps 1 to `step()`, `e(V)`, with the
 covariances between steps, and `e(N)`.  `lags(#)` with # above 1 is lag
 # alone in Stata, a model tea's `lpirf` does not have: it is refused,
-and `lags(1/#)` is the way to write the lags 1 to #.  `newey` is tea's
+and `lags(1/#)` is the way to write the lags 1 to #.  With no
+`lags()` the lags are 1 and 2, and with no `step()` there are 8 steps,
+as in Stata.  `newey` is tea's
 own option: Newey-West errors at lag $h$ (what tea reported until
 v1.6.93), with no covariance between steps (those elements of `e(V)`
 are missing).
@@ -2430,8 +2490,8 @@ A quick reference for Stata users adapting to `tea`.
 
 ## Stata commands that don’t exist in tea
 
-- Data management: `expand`, `fillin`, `tsfill`, `xtile`, `split`,
-  `joinby`.  Programming: matrix expressions (`matrix` copies and
+- Data management: `joinby`, `cross`, `stack`, `xpose`, `pctile`.
+  Programming: matrix expressions (`matrix` copies and
   lists stored matrices and reads their elements; it computes nothing).
 
 - GMM beyond `xtabond`: `gmm`, `xtdpd`, `xtdpdsys`.
