@@ -928,7 +928,9 @@ The parts of the string between the parse strings become new variables
 `generate()` gives one, and the parse string is a blank unless
 `parse()` gives others (a blank inside `parse()` is written `" "`).
 The string is trimmed of blanks at its ends first, unless `notrim`.
-Two parse strings in a row have an empty part between them.
+Splitting at blanks takes the words: a run of blanks is one break, and
+`notrim` does not go with it.  At any other parse string, two in a row
+have an empty part between them.
 `limit(#)` makes at most that many variables, and what follows the
 last part made is left out.  `destring` makes a new variable numeric
 when all its parts are numbers (`force`: the others become missing;

@@ -2716,3 +2716,32 @@ with the rest of the string.
 ### State of the comparison
 
 `stata19.pins`: 1587 of the 1642 results `compare.do` prints.
+
+## `split` at blanks (v1.6.96)
+
+Run 23, against tea 1.6.95: 1621 agreed, 22 differed: the 20 that
+stand, and two of `split`.
+
+### Confirmed
+
+Block u1, 45 of 47: `expand` (it rounds; the copies stand below the
+data in the order of the rows; `generate()`), `fillin` (the data are
+left sorted; `_fillin`), `tsfill` and `tsfill, full`, `tsset` with two
+names, `xtile` (with fweights, `if`, `cutpoints()`), `split` at a comma
+(an empty part between two commas), `limit()` (what follows is left
+out), two parse strings, `destring`.
+
+### What the run showed
+
+- `split` at blanks: two blanks in a row are one break.  `"d  e"` is
+  `d` and `e` in Stata; tea 1.6.95 put an empty part between them.
+  Fixed: at blanks `split` takes the words.
+- `r(varlist)` of `split` ends in a blank in Stata.  tea's does now.
+
+Two cases of the same kind are tea's reading until the next run says
+otherwise: the blank named in `parse(" ")` is treated as the default
+is, and `notrim` when splitting at blanks is an error (198).
+
+### State of the comparison
+
+`stata19.pins`: 1634 of the 1646 results `compare.do` prints.

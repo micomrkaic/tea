@@ -156,8 +156,13 @@ split s if k == 6, parse(",") generate(kk) destring
 describe kk1 kk2 kk3
 split s if k == 6, parse(",") generate(kf) destring force
 list k kf1 kf2 kf3 if k == 6, noobs
-split s in 2, notrim generate(t)
-display r(nvars)
+* at blanks a run of them is one break; notrim does not go with that
+capture noisily split s in 2, notrim generate(t)
+display "rc = " _rc
+split s in 2, notrim parse(,) generate(t)
+display r(nvars) " [" t1[2] "]"
+split s in 2, parse(" ") generate(pb)
+display r(nvars) " [" pb1[2] "|" pb2[2] "]"
 capture noisily split k
 display "rc = " _rc
 capture noisily split s, generate(c)
