@@ -370,7 +370,8 @@ value.  `if` and `in` are taken.
 
 **Stored matrices.**  Some results are matrices: the coefficients and
 their covariance matrix after any estimation (`e(b)`, `e(V)`), the
-table of `vargranger` (`r(gstats)`).  `matrix` copies one under a name,
+table of `vargranger` (`r(gstats)`), `e(Sigma)` of `var`, the vectors
+of `vecrank` (`e(trace)`, `e(max)`, `e(lambda)`, ...).  `matrix` copies one under a name,
 and an element is read as `NAME[i,j]`:
 
     regress y x1 x2
@@ -1433,9 +1434,11 @@ creates the cyclical component under the new name.
 
     var y1 y2 [y3 ...], lags(numlist) [dfk small]
     vargranger
+    irf create NAME, set(FILE[, replace]) [step(#) replace]
+    irf set FILE[, replace]
     irf create, step(#)
     irf table [irf|oirf]
-    lpirf y1 y2, step(#) [lags(#)]
+    lpirf y, step(#) [lags(#)]
 
 `lags()` takes the lags in the model: `lags(2)` is lag 2 alone,
 `lags(1/2)` lags 1 and 2 (the default), `lags(1 3)` lags 1 and 3.
@@ -1445,7 +1448,36 @@ Stored: `e(N)`, `e(ll)`, `e(aic)`, `e(hqic)`, `e(sbic)`, `e(fpe)`,
 `e(detsig)`, `e(detsig_ml)`, `e(neqs)`, `e(mlag)`, `e(tmin)`, `e(tmax)`,
 per equation `e(rmse_#)`, `e(r2_#)`, `e(ll_#)`, `e(chi2_#)`, `e(k_#)`,
 `e(obs_#)`, and the coefficients as `_b[y1:L.y2]`, `_b[y1:L2.y1]`,
-`_b[y1:_cons]` with their `_se[]`.
+`_b[y1:_cons]` with their `_se[]`.  As matrices (see "Stored matrices"):
+`e(b)`, in which the coefficients of an equation stand as Stata lists
+them (the lags of the first variable, the lags of the second, ..., the
+constant), `e(V)`, and `e(Sigma)`.
+
+`var` leaves no estimate that `predict`, `test` or `estimates store`
+can use, and it replaces the `e()` results: after `regress`, then
+`var`, those commands say that there are no estimates.  (Until v1.6.93
+they went on with the regression.)  In the same way `vargranger` and
+`irf create` ask that the `var` be the last estimation.
+
+`irf create NAME, set(FILE)` writes the responses to an irf file under
+that name, as Stata does: a Stata dataset, `FILE.irf`, with a row for
+each step, impulse and response and the variables `irfname`, `step`,
+`impulse`, `response`, `irf`, `oirf`, `cirf`, `coirf` (the two
+cumulated) and `fevd` (the share of the impulse in the variance of the
+forecast error of the response).  `use FILE.irf` reads it.  A second
+`irf create` adds its results to the file; a name that is there is an
+error unless `replace` is given; `set(FILE, replace)` starts the file
+anew.  `irf set FILE` names the file once for the `irf create` lines
+after it.  tea computes no standard errors of the responses, and the
+file has no `stdirf`, `stdoirf`, ... .  `irf create, step(#)` with no
+name keeps the responses in memory for `irf table`.
+
+`lpirf` takes one variable and estimates the response to its own
+shock; `lags(#)` or `lags(1/#)` gives the lags in the control set.  It
+leaves `e(b)`, the responses at steps 1 to `step()`, and `e(V)`, with
+their variances on the diagonal: the projections are separate
+regressions, tea estimates no covariance between two steps, and those
+elements are missing.
 
 `var` estimates a reduced-form VAR by per-equation OLS;
 `vargranger` reports the Granger exclusion Wald tests; `irf`
@@ -1460,6 +1492,10 @@ matrix; see COMPATIBILITY.md for the small-sample discussion).
     vecrank y1 y2 [y3 ...], lags(#)
 
 Johansen trace statistics with the standard critical-value table.
+Stored: `e(N)`, `e(k_eq)`, `e(n_lags)`, `e(k_ce95)` (the rank the trace
+test selects at 5%), `e(k_cesbic)`, `e(k_cehqic)`, and the vectors
+`e(trace)`, `e(max)`, `e(lambda)` (ranks 0 to $m-1$) and `e(k_rank)`,
+`e(ll)`, `e(aic)`, `e(hqic)`, `e(sbic)` (ranks 0 to $m$).
 Full VECM estimation is not implemented; `vecrank` answers the rank
 question and the "Escape hatches" chapter covers the rest.
 
@@ -2964,19 +3000,20 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `irf`
 
 ```
-  irf create[, step(#)] | irf table [irf|oirf] impulse responses after var
+  irf create NAME, set(FILE[, replace]) [step(#) replace]   impulse responses after var, to an irf file
+  irf set FILE[, replace];  irf create[, step(#)] | irf table [irf|oirf]   (in memory, for irf table)
 ```
 
 ## `lpirf`
 
 ```
-  lpirf VAR[, step(#) lags(#)]                local-projection IRFs (Newey SEs)
+  lpirf VAR[, step(#) lags(#)]                local-projection IRFs of one variable (Newey SEs); e(b), e(V)
 ```
 
 ## `vecrank`
 
 ```
-  vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test
+  vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test; e(trace), e(max), e(lambda), e(ll), e(k_ce95)
 ```
 
 ## `newey`

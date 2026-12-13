@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Nineteen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Twenty runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -107,6 +107,16 @@
 #     are there: after one row for each, by itself; the `end' tea
 #     1.6.91 asked for was then a command Stata does not have.  tea
 #     1.6.92 does as Stata does.
+#   Run 20, against tea 1.6.92: 1520 agreed, 21 differed: the 19 that
+#     stand, and two new ones.
+#     - s1.ds.all: append's generate() variable stands before the
+#       variables the files bring, not after them.  tea 1.6.93 does so;
+#       the pin here is Stata's.
+#     - t1.range.rc: a subscript past the size of a matrix is a missing
+#       value in Stata (rc 0) and an error in tea (503).  Not in this
+#       file until it is decided.
+#     Blocks s1 (input, append, levelsof, ds, tempvar) and t1 (matrix,
+#     r(gstats)) are confirmed otherwise.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1625,3 +1635,42 @@ PIN p1.loop.code 9 1 0
 PIN p1.quietly 1 0 0
 PIN p1.loop.dofile 3 3 3
 PIN s1.input.new 3 [bob b] . 2.25
+PIN t1.b.dim 1 3
+PIN t1.b.1      .115562156360552
+PIN t1.b.3     -42.7143694365593
+PIN t1.V.22   .000649016460870496
+PIN t1.V.13    -.0167830082386874
+PIN t1.V.dim 3 3
+PIN t1.b.sum     -42.3681287914668
+PIN t1.b.scalar      .461356977463939
+PIN t1.lit 3 2 3 .
+PIN t1.copy 5
+PIN t1.var.rc 0
+PIN t1.granger.rc 0
+PIN t1.granger.dim 4 3
+PIN t1.granger.chi2      3.86548694148987
+PIN t1.granger.df 2
+PIN t1.granger.p      .144750534386734
+PIN t1.granger.eq2      2.77047340355541
+PIN t1.granger.all2      2.77047340355541
+PIN s1.input.beside 2 2 [aa]
+PIN s1.input.below 3 [frank] 70 [cc]
+PIN s1.append.N 5
+PIN s1.append.src 2 5
+PIN s1.append.row4 [dave] 50 . [m] []
+PIN s1.ds.all [s1name s1age s1w s1src s1sex]
+PIN s1.ds.str [s1name s1sex]
+PIN s1.ds.num [s1age s1w s1src]
+PIN s1.levelsof.num 4 [30 41 50 61]
+PIN s1.levelsof.str [`"alice"' `"bob b"' `"carol"' `"dave"' `"erin"']
+PIN s1.levelsof.clean [alice bob b carol dave erin]
+PIN s1.levelsof.missing [`""' `"f"' `"m"']
+PIN s1.levelsof.nummiss [1.5 2.25 .]
+PIN s1.levelsof.loop 152
+PIN s1.levelsof.real [10 13.66666666666667 16.66666666666667 20.33333333333333]
+PIN s1.tempvar.sum 364
+PIN s1.append.two 8
+PIN s1.append.empty 3
+PIN s1.append.keep 111 5
+PIN s1.append.clash.rc 106 1
+PIN s1.append.force 0 3 7 .

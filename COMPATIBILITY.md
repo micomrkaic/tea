@@ -2558,3 +2558,59 @@ they are next.
 ### State of the comparison
 
 `stata19.pins`: 1493 of the 1540 results `compare.do` prints.
+
+## The VAR follow-ups; an old estimate is retired (v1.6.93)
+
+Run 20, against tea 1.6.92: 1520 agreed, 21 differed: the 19 that
+stand, and two new ones.  Blocks s1 (`input`, `append`, `levelsof`,
+`ds`, `tempvar`) and t1 (`matrix`, `r(gstats)`) are confirmed
+otherwise.
+
+### What the run showed
+
+- **`append, generate()`**: the new variable stands after the variables
+  in memory and before those the files bring.  tea 1.6.92 put it last.
+  Fixed.
+- **A matrix subscript out of range** (`b[1,4]` on a 1 by 3): Stata
+  gives a missing value and no error; tea gives an error (503).  Not
+  decided: until it is, tea keeps the error.
+
+### A fault found on the way: the estimate of an earlier command
+
+After `regress`, then `var` (or any command that leaves `e()` results
+of its own and no estimate), tea kept the regression as "the last
+estimation": `predict` made its fitted values, `test` tested its
+coefficients, `estimates store` stored it, and from 1.6.92
+`matrix b = e(b)` copied its coefficients.  No message.  Now such a
+command retires the old estimate, and those commands say that there are
+no estimates.  For the same reason `vargranger` and `irf create` now
+ask that the `var` be the last estimation; they used to run on a VAR
+from before a later `regress`.
+
+Two more of the kind, in `lpirf`: a second variable was ignored, and
+`lags(1/4)` was read as `lags(1)`.  The first is refused now, the
+second is read.
+
+### The VAR follow-ups store their results
+
+- `var`: `e(b)`, `e(V)` (with the covariances between equations),
+  `e(Sigma)`.
+- `vecrank`: `e(N)`, `e(k_eq)`, `e(n_lags)`, `e(k_ce95)`,
+  `e(k_cesbic)`, `e(k_cehqic)`; the vectors `e(trace)`, `e(max)`,
+  `e(lambda)`, `e(k_rank)`, `e(ll)`, `e(aic)`, `e(hqic)`, `e(sbic)`.
+- `irf create NAME, set(FILE[, replace])` and `irf set FILE`: an irf
+  file, a Stata dataset with `irfname`, `step`, `impulse`, `response`,
+  `irf`, `oirf`, `cirf`, `coirf`, `fevd`.  No standard errors.
+  `use FILE.irf` and `save FILE.irf` read and write it as a dataset.
+- `lpirf`: `e(b)`, `e(V)` (the diagonal; the rest missing).
+
+None of this has been compared with Stata yet.  The names are Stata's
+as its documentation gives them; how its vectors lie, the order within
+`e(b)`, the variables of its irf file and what its `lpirf` estimates
+are what block t2 (50 pins) asks.  `lpirf` is the likeliest to differ:
+tea's is one variable with Newey-West errors, and its control set may
+be one lag longer than Stata's for the same `lags()`.
+
+### State of the comparison
+
+`stata19.pins`: 1532 of the 1590 results `compare.do` prints.

@@ -28,6 +28,7 @@
 #include "estimates.h"
 #include "interp.h"
 #include "matrix.h"
+#include "dta.h"
 extern void store_coef_macros(Estimates *e, MacroKV **tbl);
 
 #include "value.h"
@@ -805,6 +806,36 @@ int do_var(Cmd *c){
             }
         }
         #undef VSET
+        /* e(b), e(V), e(Sigma) (v1.6.93).  The coefficients of an equation
+         * stand as Stata lists them: the lags of the first variable, the
+         * lags of the second, ..., the constant.  The covariance between
+         * two equations is Sigma[i,j] (X'X)^-1. */
+        {
+            int nl = nlag, KK = m*K;
+            int *perm = malloc((size_t)K*sizeof(int));      /* Stata's place -> tea's column */
+            { int q=0; for(int j=0;j<m;j++) for(int li=0;li<nl;li++) perm[q++] = li*m + j; perm[q] = K-1; }
+            double *bv = malloc((size_t)KK*sizeof(double));
+            double *Vv = malloc((size_t)KK*KK*sizeof(double));
+            char (*cn)[33] = calloc((size_t)KK, 33);
+            double sc = o_dfk ? (double)T/(double)(T-K) : 1.0;
+            for(int i=0;i<m;i++) for(int a=0;a<K;a++){
+                int col = perm[a];
+                bv[i*K+a] = g_var.beq[(size_t)i*K + col];
+                if(col==K-1) snprintf(cn[i*K+a],33,"%.20s:_cons",g_var.names[i]);
+                else if(lagv[col/m]==1) snprintf(cn[i*K+a],33,"%.14s:L.%.14s",g_var.names[i],g_var.names[col%m]);
+                else snprintf(cn[i*K+a],33,"%.13s:L%d.%.13s",g_var.names[i],lagv[col/m],g_var.names[col%m]);
+                for(int i2=0;i2<m;i2++) for(int a2=0;a2<K;a2++)
+                    Vv[(size_t)(i*K+a)*KK + (i2*K+a2)] =
+                        sc * g_var.Sigma[i + m*i2] * Binv[(size_t)col*K + perm[a2]];
+            }
+            char rn1[1][33]; snprintf(rn1[0],33,"y1");
+            tea_mat_set("e(b)", 1, KK, bv, (const char(*)[33])rn1, (const char(*)[33])cn);
+            tea_mat_set("e(V)", KK, KK, Vv, (const char(*)[33])cn, (const char(*)[33])cn);
+            double *Sg = malloc((size_t)m*m*sizeof(double));
+            for(int i=0;i<m;i++) for(int j=0;j<m;j++) Sg[i*m+j] = sc * g_var.Sigma[i + m*j];
+            tea_mat_set("e(Sigma)", m, m, Sg, (const char(*)[33])g_var.names, (const char(*)[33])g_var.names);
+            free(perm); free(bv); free(Vv); free(cn); free(Sg);
+        }
     }
     g_var.valid = 1;
     free(X); free(E); free(Binv); free(vs); free(rows); free(r2); free(rmse); free(rssv);
@@ -812,10 +843,17 @@ int do_var(Cmd *c){
     return 0;
 }
 
+/* The VAR is kept for vargranger and irf create.  It is theirs to use
+ * while it is the current estimation: after  var / regress / vargranger
+ * Stata has no VAR to test, and tea (until v1.6.93) tested the old one. */
+static int var_current(Cmd *c){
+    const char *ec = mac_get(c->ip->rret, "e(cmd)");
+    return g_var.valid && ec && !strcmp(ec, "var");
+}
+
 int do_vargranger(Cmd *c);
 int do_vargranger(Cmd *c){
-    (void)c;
-    if(!g_var.valid){ tea_err("vargranger: run var first\n"); return 301; }
+    if(!var_current(c)){ tea_err("vargranger: the last estimation is not a var (run var first)\n"); return 301; }
     int m=g_var.m, p=g_var.nl, K=g_var.Keq;    /* p: the number of lags in the model */
     printf("Granger causality Wald tests\n");
     printf("------------------------------------------------------------------\n");
@@ -891,14 +929,154 @@ int do_vargranger(Cmd *c){
     return 0;
 }
 
+/* The active irf file (irf set, or set() of irf create). */
+static char g_irf_file[1024] = "";
+
+/* FILE[, replace] -> the file name with .irf, and whether to replace */
+static void irf_file_arg(const char *arg, char *fn, size_t n, int *replace){
+    char buf[1024]; snprintf(buf,sizeof buf,"%s",arg);
+    *replace = 0;
+    char *cm = strchr(buf,',');
+    if(cm){ *cm = 0; if(strstr(cm+1,"replace")) *replace = 1; }
+    char *s = buf; while(*s==' ') s++;
+    size_t L = strlen(s); while(L && s[L-1]==' ') s[--L] = 0;
+    if(L>=2 && s[0]=='"' && s[L-1]=='"'){ s[L-1]=0; s++; }
+    snprintf(fn,n,"%s",s);
+    const char *sl = strrchr(fn,'/');
+    if(fn[0] && !strchr(sl?sl:fn,'.') && strlen(fn)+5<n) strcat(fn,".irf");
+}
+
+/* Write the responses under the name nm into the irf file: a Stata
+ * dataset with a row for each step, impulse and response, and the
+ * variables irfname, step, impulse, response, irf, oirf, cirf, coirf,
+ * fevd -- the names Stata's irf file has for them.  The standard errors
+ * (stdirf, ...) are not there: tea does not compute them.  Returns rc. */
+static int irf_write(Cmd *c, const char *nm, const char *fn, int file_replace, int name_replace){
+    int m=g_var.m, H=g_var.steps;
+    Frame *u = frame_create(c->ws, "__irf_file");
+    FILE *fp = file_replace ? NULL : fopen(fn,"rb");
+    if(fp){
+        fclose(fp);
+        const char *err=NULL;
+        int lrc = tea_load_file(u, c->ws, fn, &err);
+        if(lrc){ tea_err("irf create: %s is not an irf file tea can read%s%s\n", fn, err?": ":"", err?err:"");
+                 tea_drop_frame(c->ws,u); return lrc; }
+        static const char *need[] = {"irfname","step","impulse","response","irf","oirf","cirf","coirf","fevd"};
+        for(int k=0;k<9;k++){
+            int vi = var_find(u,need[k]);
+            if(vi<0 || (u->vars[vi].type==VT_STR) != (k==0||k==2||k==3)){
+                tea_err("irf create: %s holds no variable %s as an irf file of tea has it;\n"
+                        "            set(%s, replace) starts the file anew\n", fn, need[k], fn);
+                tea_drop_frame(c->ws,u); return 198; }
+        }
+        /* results of that name: an error, or replaced */
+        Variable *nv = &u->vars[var_find(u,"irfname")];
+        size_t keep=0, had=0;
+        for(size_t r=0;r<u->nobs;r++) if(!strcmp(str_get(nv,r),nm)) had++;
+        if(had && !name_replace){
+            tea_err("irf create: irfname %s is already in %s (the option replace replaces it)\n", nm, fn);
+            tea_drop_frame(c->ws,u); return 110; }
+        if(had){
+            for(size_t r=0;r<u->nobs;r++){
+                nv = &u->vars[var_find(u,"irfname")];
+                if(!strcmp(str_get(nv,r),nm)) continue;
+                if(keep!=r) for(int j=0;j<u->nvar;j++){
+                    Variable *v=&u->vars[j];
+                    if(v->type==VT_NUM) v->num[keep]=v->num[r];
+                    else { char *t=strdup(str_get(v,r)); str_set(v,keep,t); free(t); }
+                }
+                keep++;
+            }
+            frame_set_nobs(u,keep);
+        }
+    } else {
+        var_add(u,"irfname",VT_STR); var_add(u,"step",VT_NUM);
+        var_add(u,"impulse",VT_STR); var_add(u,"response",VT_STR);
+        var_add(u,"irf",VT_NUM); var_add(u,"oirf",VT_NUM);
+        var_add(u,"cirf",VT_NUM); var_add(u,"coirf",VT_NUM); var_add(u,"fevd",VT_NUM);
+    }
+    size_t r0 = u->nobs;
+    frame_set_nobs(u, r0 + (size_t)(H+1)*m*m);
+    /* variables an older file has and this one does not fill stay missing */
+    size_t r = r0;
+    for(int imp=0;imp<m;imp++) for(int res=0;res<m;res++){
+        double ci=0, co=0, num=0;
+        for(int h=0;h<=H;h++, r++){
+            double x = g_var.irf [(size_t)h*m*m + res + m*imp];
+            double o = g_var.oirf[(size_t)h*m*m + res + m*imp];
+            ci += x; co += o;
+            /* fevd at step h: the share of the impulse in the variance
+             * of the h-step forecast error of the response (0 at step 0) */
+            double fe = 0;
+            if(h>0){
+                double mse=0;
+                for(int k=0;k<m;k++) for(int i=0;i<h;i++){
+                    double t2 = g_var.oirf[(size_t)i*m*m + res + m*k]; mse += t2*t2; }
+                fe = mse>0 ? num/mse : 0;
+            }
+            num += o*o;
+            str_set(&u->vars[var_find(u,"irfname")], r, nm);
+            u->vars[var_find(u,"step")].num[r] = h;
+            str_set(&u->vars[var_find(u,"impulse")], r, g_var.names[imp]);
+            str_set(&u->vars[var_find(u,"response")], r, g_var.names[res]);
+            u->vars[var_find(u,"irf")].num[r] = x;
+            u->vars[var_find(u,"oirf")].num[r] = o;
+            u->vars[var_find(u,"cirf")].num[r] = ci;
+            u->vars[var_find(u,"coirf")].num[r] = co;
+            u->vars[var_find(u,"fevd")].num[r] = fe;
+        }
+    }
+    const char *err=NULL;
+    int wrc = dta_write(u, c->ws, fn, 118, &err);
+    tea_drop_frame(c->ws,u);
+    if(wrc){ tea_err("irf create: cannot write %s%s%s\n", fn, err?": ":"", err?err:""); return wrc; }
+    return 0;
+}
+
 int do_irf(Cmd *c);
 int do_irf(Cmd *c){
     char sub[16]=""; sscanf(c->args,"%15[a-z]",sub);
+    if(!strcmp(sub,"set")){
+        /* irf set FILE[, replace]: the file irf create writes to.  The
+         * comma and replace are options to the parser. */
+        const char *a = c->args; while(*a==' ') a++;
+        a += 3; while(*a==' ') a++;
+        if(!*a || *a==','){
+            if(g_irf_file[0]) printf("(the active irf file is %s)\n", g_irf_file);
+            else printf("(no irf file is active)\n");
+            return 0;
+        }
+        int rpl=0; char fn[1024];
+        irf_file_arg(a, fn, sizeof fn, &rpl);
+        if(opt_present(c->options,"replace")) rpl = 1;
+        if(rpl) remove(fn);
+        snprintf(g_irf_file,sizeof g_irf_file,"%s",fn);
+        if(!c->quiet) printf("(file %s now active)\n", fn);
+        return 0;
+    }
     if(!strcmp(sub,"create")){
-        if(!g_var.valid){ tea_err("irf create: run var first\n"); return 301; }
+        if(!var_current(c)){ tea_err("irf create: the last estimation is not a var (run var first)\n"); return 301; }
         char sb[16]="";
         int steps = opt_value(c->options,"step",sb,sizeof sb)? atoi(sb) : 8;
         if(steps<1 || steps>64){ tea_err("irf: step(#) out of range\n"); return 198; }
+        /* irf create NAME [, set(FILE[, replace]) replace]: the responses
+         * go to an irf file under that name, as in Stata.  With no name
+         * (tea's older form) they are kept in memory for irf table. */
+        char nm[64]="";
+        { const char *a = c->args; while(*a==' ') a++;
+          a += strcspn(a," ,");                 /* past the word create */
+          while(*a==' ') a++;
+          if(*a && *a!=',') sscanf(a,"%63[^ ,]",nm); }
+        char setb[1024]=""; int have_set = opt_value(c->options,"set",setb,sizeof setb);
+        int name_replace = opt_present(c->options,"replace");
+        char fn[1024]=""; int file_replace=0;
+        if(have_set) irf_file_arg(setb, fn, sizeof fn, &file_replace);
+        else snprintf(fn,sizeof fn,"%s",g_irf_file);
+        if(have_set && !nm[0]){ tea_err("irf create: set() names the file; the results need a name too:\n"
+                                        "            irf create NAME, set(FILE)\n"); return 198; }
+        if(nm[0] && !fn[0]){ tea_err("irf create: no irf file is active.  Name one:\n"
+                                     "            irf create %s, set(FILE)      or      irf set FILE\n", nm); return 198; }
+        if(have_set && !fn[0]){ tea_err("irf create: set() names no file\n"); return 198; }
         int m=g_var.m, p=g_var.p;
         free(g_var.irf); free(g_var.oirf);
         g_var.irf  = calloc((size_t)(steps+1)*m*m, sizeof(double));
@@ -920,15 +1098,21 @@ int do_irf(Cmd *c){
         double *P = malloc((size_t)m*m*sizeof(double));
         memcpy(P,g_var.Sigma,(size_t)m*m*sizeof(double));
         if(LAPACKE_dpotrf(LAPACK_COL_MAJOR,'L',m,P,m)!=0){
-            tea_err("irf: Sigma not positive definite\n"); return 2000; }
+            free(P); tea_err("irf: Sigma not positive definite\n"); return 2000; }
         for(int i=0;i<m;i++) for(int j=i+1;j<m;j++) P[(size_t)j*m+i]=0.0;
         for(int h=0;h<=steps;h++)
             cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,
                         1.0,g_var.irf+(size_t)h*m*m,m,P,m,0.0,
                         g_var.oirf+(size_t)h*m*m,m);
         free(P);
-        printf("(irfs computed: %d steps, %d variables, Cholesky order as given)\n",
-               steps, m);
+        if(nm[0]){
+            int wrc = irf_write(c, nm, fn, file_replace, name_replace);
+            if(wrc) return wrc;
+            if(have_set) snprintf(g_irf_file,sizeof g_irf_file,"%s",fn);
+            if(!c->quiet) printf("(file %s updated: irfname %s, %d steps, %d variables)\n", fn, nm, steps, m);
+        } else if(!c->quiet)
+            printf("(irfs computed: %d steps, %d variables, Cholesky order as given)\n",
+                   steps, m);
         return 0;
     }
     if(!strcmp(sub,"table")){
@@ -951,33 +1135,56 @@ int do_irf(Cmd *c){
         }
         return 0;
     }
-    tea_err("irf: subcommands are  irf create[, step(#)]  |  irf table [irf|oirf]\n");
+    tea_err("irf: tea has  irf set FILE[, replace]  |  irf create [NAME] [, set(FILE[, replace]) step(#) replace]\n"
+            "              |  irf table [irf|oirf]\n");
     return 198;
 }
 
 /* ================= lpirf ============================================= */
 int do_lpirf(Cmd *c);
 int do_lpirf(Cmd *c){
-    char v[65]=""; sscanf(c->varlist,"%64s",v);
+    /* one variable: the response to its own shock.  A second name was
+     * ignored without a word until v1.6.93. */
+    char v[65]="", v2[65]="";
+    int nvn = sscanf(c->varlist,"%64s %64s",v,v2);
+    if(nvn<1){ tea_err("lpirf: a variable is required\n"); return 100; }
+    if(nvn>1){ tea_err("lpirf: tea's lpirf takes one variable (the response to its own shock);\n"
+                       "       it has no local projections between several variables\n"); return 103; }
     int yi = var_find(c->f, v);
     if(yi<0 || c->f->vars[yi].type!=VT_NUM){ tea_err("lpirf: numeric variable required\n"); return 111; }
-    char sb[16]="", lb[16]="";
+    char sb[16]="", lb[32]="";
     int H = opt_value(c->options,"step",sb,sizeof sb)? atoi(sb) : 8;
-    int p = opt_value(c->options,"lags",lb,sizeof lb)? atoi(lb) : 4;
+    /* lags(#) or lags(1/#): that many lags as controls.  lags(1/4) was
+     * read as lags(1) until v1.6.93. */
+    int p = 4;
+    if(opt_value(c->options,"lags",lb,sizeof lb)){
+        char *e1=NULL; long a1=strtol(lb,&e1,10), b1=a1;
+        int bad = (e1==lb);
+        if(!bad && *e1=='/'){ char *e2=NULL; b1=strtol(e1+1,&e2,10); if(e2==e1+1 || *e2 || a1!=1) bad=1; }
+        else if(!bad && *e1) bad=1;
+        if(bad){ tea_err("lpirf: lags() is lags(#) or lags(1/#): the lags 1 to #\n"); return 198; }
+        p = (int)b1;
+    }
     if(H<1||H>64||p<0||p>24){ tea_err("lpirf: step/lags out of range\n"); return 198; }
     size_t *rows = malloc(c->f->nobs*sizeof(size_t));
     long n = ts_sample(c->f,&yi,1,rows);
     if(n<0){ free(rows); return 111; }
+    if(!c->quiet){
     printf("Local-projection impulse responses of %s to its own shock\n", v);
     printf("(Jorda 2005; Newey-West SEs, lag = horizon)\n\n");
     printf("  step      estimate   std. error        z     lower 95%%   upper 95%%\n");
     printf("---------------------------------------------------------------------\n");
+    }
     Variable *yv=&c->f->vars[yi];
     double zc = gsl_cdf_ugaussian_Pinv(0.975);
+    double *bst = calloc((size_t)H, sizeof(double));
+    double *vst = malloc((size_t)H*H*sizeof(double));
+    for(int k=0;k<H*H;k++) vst[k] = NAN;
+    int done = 0, rc = 0; long Tlast = 0;
     for(int h=1;h<=H;h++){
         long T = n - h - p;
         int K = 1 + p + 1;
-        if(T <= K+1){ tea_err("lpirf: insufficient observations at step %d\n",h); break; }
+        if(T <= K+1){ tea_err("lpirf: insufficient observations at step %d\n",h); rc = 2001; break; }
         double *X=malloc((size_t)T*K*sizeof(double));
         double *yy=malloc((size_t)T*sizeof(double));
         for(long t=0;t<T;t++){
@@ -990,18 +1197,40 @@ int do_lpirf(Cmd *c){
         double *b=calloc(K,sizeof(double)), *e=malloc((size_t)T*sizeof(double));
         double *Binv=calloc((size_t)K*K,sizeof(double));
         if(ts_ols(X,yy,T,K,b,e,Binv)){ tea_err("lpirf: singular at step %d\n",h);
-            free(X);free(yy);free(b);free(e);free(Binv); break; }
+            free(X);free(yy);free(b);free(e);free(Binv); rc = 2000; break; }
         double *S=malloc((size_t)T*K*sizeof(double));
         for(int j=0;j<K;j++) for(long t=0;t<T;t++) S[(size_t)j*T+t]=e[t]*X[(size_t)j*T+t];
         double *V=vce_hac(Binv,S,T,K,h,vce_adj_ls_robust(T,K));
         double se=sqrt(V[0]);
+        if(!c->quiet)
         printf("  %4d   %11.6g  %11.6g  %7.2f    %10.6g  %10.6g\n",
                h, b[0], se, b[0]/se, b[0]-zc*se, b[0]+zc*se);
+        bst[h-1] = b[0]; vst[(size_t)(h-1)*H + (h-1)] = V[0]; done = h; Tlast = T;
         free(X);free(yy);free(b);free(e);free(Binv);free(S);free(V);
     }
+    if(!c->quiet)
     printf("---------------------------------------------------------------------\n");
     free(rows);
-    return 0;
+    /* stored results (v1.6.93): e(b), the responses at steps 1 .. H, and
+     * e(V), their variances on the diagonal.  The projections are
+     * separate regressions, and tea estimates no covariance between two
+     * steps: those elements are missing, not zero. */
+    if(!rc && done==H){
+        char bb[48];
+        char (*cn)[33] = calloc((size_t)H, 33);
+        for(int h=1;h<=H;h++) snprintf(cn[h-1],33,"F%d.%.24s",h,v);
+        char rn1[1][33]; snprintf(rn1[0],33,"y1");
+        mac_set(&c->ip->rret, "e(cmd)", "lpirf");
+        mac_set(&c->ip->rret, "e(depvar)", v);
+        snprintf(bb,sizeof bb,"%d",H);  mac_set(&c->ip->rret, "e(step)", bb);
+        snprintf(bb,sizeof bb,"%d",p);  mac_set(&c->ip->rret, "e(lags)", bb);
+        snprintf(bb,sizeof bb,"%ld",Tlast); mac_set(&c->ip->rret, "e(N)", bb);
+        tea_mat_set("e(b)", 1, H, bst, (const char(*)[33])rn1, (const char(*)[33])cn);
+        tea_mat_set("e(V)", H, H, vst, (const char(*)[33])cn, (const char(*)[33])cn);
+        free(cn);
+    }
+    free(bst); free(vst);
+    return rc;
 }
 
 /* ================= vecrank =========================================== */
@@ -1105,6 +1334,59 @@ int do_vecrank(Cmd *c){
     }
     printf("---------------------------------------------------------------\n");
     printf("* selected rank (trace test, 5%% level): %d\n", sel);
+    /* stored results (v1.6.93), under Stata's names: the vectors
+     * e(trace), e(max), e(lambda) (ranks 0 .. m-1) and e(k_rank), e(ll),
+     * e(aic), e(hqic), e(sbic) (ranks 0 .. m), and the rank the trace
+     * test selects at 5%, e(k_ce95).
+     *   ll(r) = -T/2 [ m (1 + ln 2 pi) + ln|S00| + sum_{i<=r} ln(1 - lambda_i) ] */
+    {
+        double ld00 = 0;
+        { double Ch[36]; memcpy(Ch,S00,(size_t)m*m*sizeof(double));
+          if(LAPACKE_dpotrf(LAPACK_COL_MAJOR,'U',m,Ch,m)==0)
+              for(int i=0;i<m;i++) ld00 += 2.0*log(Ch[(size_t)i*m+i]);
+          else ld00 = NAN; }
+        double trv[6], mxv[6], kr[7], llv[7], aicv[7], hqv[7], sbv[7];
+        int best_sb=0, best_hq=0;
+        for(int r=0;r<=m;r++){
+            double s=0; for(int i=0;i<r;i++) s += log(1.0-lam[i]);
+            llv[r] = -0.5*(double)T*(m*(1.0+log(2*M_PI)) + ld00 + s);
+            kr[r]  = m*(m*(p-1)+1) + r*(2*m-r);
+            aicv[r] = (-2.0*llv[r] + 2.0*kr[r])/T;
+            hqv[r]  = (-2.0*llv[r] + 2.0*log(log((double)T))*kr[r])/T;
+            sbv[r]  = (-2.0*llv[r] + log((double)T)*kr[r])/T;
+            if(sbv[r] < sbv[best_sb]) best_sb = r;
+            if(hqv[r] < hqv[best_hq]) best_hq = r;
+            if(r<m){
+                double tr=0; for(int i=r;i<m;i++) tr += log(1.0-lam[i]);
+                trv[r] = -(double)T*tr;
+                mxv[r] = -(double)T*log(1.0-lam[r]);
+            }
+        }
+        char bb[48];
+        #define VSET(name, fmt_, val) do{ snprintf(bb, sizeof bb, fmt_, val); mac_set(&c->ip->rret, name, bb); }while(0)
+        mac_set(&c->ip->rret, "e(cmd)", "vecrank");
+        mac_set(&c->ip->rret, "e(trend)", "constant");
+        VSET("e(N)", "%ld", T);
+        VSET("e(k_eq)", "%d", m);
+        VSET("e(k_dv)", "%d", m);
+        VSET("e(n_lags)", "%d", p);
+        VSET("e(k_ce95)", "%d", sel);
+        VSET("e(k_cesbic)", "%d", best_sb);
+        VSET("e(k_cehqic)", "%d", best_hq);
+        if(c->f->ts_time >= 0){
+            VSET("e(tmin)", "%.17g", c->f->vars[c->f->ts_time].num[rows[p]]);
+            VSET("e(tmax)", "%.17g", c->f->vars[c->f->ts_time].num[rows[n-1]]);
+        }
+        #undef VSET
+        tea_mat_set("e(trace)",  1, m,   trv,  NULL, NULL);
+        tea_mat_set("e(max)",    1, m,   mxv,  NULL, NULL);
+        tea_mat_set("e(lambda)", 1, m,   lam,  NULL, NULL);
+        tea_mat_set("e(k_rank)", 1, m+1, kr,   NULL, NULL);
+        tea_mat_set("e(ll)",     1, m+1, llv,  NULL, NULL);
+        tea_mat_set("e(aic)",    1, m+1, aicv, NULL, NULL);
+        tea_mat_set("e(hqic)",   1, m+1, hqv,  NULL, NULL);
+        tea_mat_set("e(sbic)",   1, m+1, sbv,  NULL, NULL);
+    }
     free(Z0);free(Z1);free(Z2);free(R0);free(R1);free(vs);free(rows);
     tsop_drop_temps(c->f,n_temps);
     return 0;

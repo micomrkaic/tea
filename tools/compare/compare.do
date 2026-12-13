@@ -2608,6 +2608,197 @@ display "PIN t1.granger.eq2 " %21.15g t1g[3,1]
 display "PIN t1.granger.all2 " %21.15g t1g[4,1]
 matrix drop t1b t1V t1A t1C t1g
 
+* T2. What the VAR follow-ups leave (tea stores these from v1.6.93):
+* e(b), e(V), e(Sigma) of var; the vectors of vecrank; e(b) of lpirf;
+* the irf file of irf create.  Which of the names Stata has, and how
+* its vectors lie, is what the pins find out: every line that could
+* fail is under capture, and a vector is read at [1,1] and at its
+* second element, wherever that is.
+use grunfeld, clear
+keep if firm <= 2
+keep firm year invest
+quietly reshape wide invest, i(year) j(firm)
+quietly tsset year
+capture noisily quietly var invest1 invest2, lags(1/2)
+display "PIN t2.var.rc " _rc
+capture matrix drop t2b
+capture matrix t2b = e(b)
+display "PIN t2.var.b.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2b)
+scalar zzc = .
+capture scalar zzc = colsof(t2b)
+display "PIN t2.var.b.dim " zzr " " zzc
+* the order within an equation: the lags of a variable stand together
+scalar zzpin = .
+capture scalar zzpin = (t2b[1,2] == _b[invest1:L2.invest1]) + (t2b[1,3] == _b[invest1:L.invest2]) + (t2b[1,10] == _b[invest2:_cons])
+display "PIN t2.var.b.order " zzpin
+capture matrix drop t2V
+capture matrix t2V = e(V)
+display "PIN t2.var.V.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = abs(sqrt(t2V[2,2]) - _se[invest1:L2.invest1]) < 1e-10*_se[invest1:L2.invest1]
+display "PIN t2.var.V.diag " zzpin
+scalar zzpin = .
+capture scalar zzpin = t2V[1,6]
+display "PIN t2.var.V.cross " %21.15g zzpin
+capture matrix drop t2S
+capture matrix t2S = e(Sigma)
+display "PIN t2.var.Sigma.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = t2S[1,1]
+display "PIN t2.var.Sigma.11 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = t2S[2,1]
+display "PIN t2.var.Sigma.21 " %21.15g zzpin
+
+capture noisily quietly vecrank invest1 invest2, lags(2)
+display "PIN t2.vecrank.rc " _rc
+display "PIN t2.vecrank.N " e(N) " " e(n_lags) " " e(k_ce95)
+capture matrix drop t2m
+capture matrix t2m = e(trace)
+display "PIN t2.vecrank.trace.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2m)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.vecrank.trace.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.vecrank.trace.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = t2m[`zr',`zc']
+display "PIN t2.vecrank.trace.2 " %21.15g zzpin
+capture matrix drop t2m
+capture matrix t2m = e(max)
+display "PIN t2.vecrank.max.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2m)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.vecrank.max.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.vecrank.max.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = t2m[`zr',`zc']
+display "PIN t2.vecrank.max.2 " %21.15g zzpin
+capture matrix drop t2m
+capture matrix t2m = e(lambda)
+display "PIN t2.vecrank.lambda.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2m)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.vecrank.lambda.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.vecrank.lambda.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = t2m[`zr',`zc']
+display "PIN t2.vecrank.lambda.2 " %21.15g zzpin
+capture matrix drop t2m
+capture matrix t2m = e(ll)
+display "PIN t2.vecrank.ll.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2m)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.vecrank.ll.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.vecrank.ll.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = t2m[`zr',`zc']
+display "PIN t2.vecrank.ll.2 " %21.15g zzpin
+capture matrix drop t2m
+capture matrix t2m = e(k_rank)
+display "PIN t2.vecrank.k_rank.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2m)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.vecrank.k_rank.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.vecrank.k_rank.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = t2m[`zr',`zc']
+display "PIN t2.vecrank.k_rank.2 " %21.15g zzpin
+
+* lpirf: one variable, the response to its own shock
+capture noisily quietly lpirf invest1, lags(1/2) step(3)
+display "PIN t2.lpirf.rc " _rc
+capture matrix drop t2m
+capture matrix t2m = e(b)
+display "PIN t2.lpirf.b.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(t2m)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.lpirf.b.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.lpirf.b.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = t2m[`zr',`zc']
+display "PIN t2.lpirf.b.2 " %21.15g zzpin
+capture matrix drop t2m
+capture matrix t2m = e(V)
+scalar zzpin = .
+capture scalar zzpin = sqrt(t2m[1,1])
+display "PIN t2.lpirf.se.1 " %21.15g zzpin
+
+* irf create: the file.  Stata's irf file is a dataset; tea writes one
+* with the variables irfname step impulse response irf oirf cirf coirf fevd.
+capture noisily quietly var invest1 invest2, lags(1/2)
+capture noisily quietly irf create zz1, set(zzirf, replace) step(4)
+display "PIN t2.irf.create.rc " _rc
+capture use zzirf.irf, clear
+display "PIN t2.irf.use.rc " _rc
+display "PIN t2.irf.N " _N
+capture quietly summarize irf if irfname == "zz1" & impulse == "invest1" & response == "invest2" & step == 2
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.irf " %21.15g zzpin
+capture quietly summarize irf if impulse == "invest2" & response == "invest1" & step == 3
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.irf.b " %21.15g zzpin
+capture quietly summarize oirf if impulse == "invest1" & response == "invest2" & step == 0
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.oirf.0 " %21.15g zzpin
+capture quietly summarize oirf if impulse == "invest1" & response == "invest2" & step == 2
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.oirf.2 " %21.15g zzpin
+capture quietly summarize cirf if impulse == "invest1" & response == "invest1" & step == 4
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.cirf " %21.15g zzpin
+capture quietly summarize coirf if impulse == "invest2" & response == "invest2" & step == 4
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.coirf " %21.15g zzpin
+capture quietly summarize fevd if impulse == "invest1" & response == "invest2" & step == 1
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.fevd.1 " %21.15g zzpin
+capture quietly summarize fevd if impulse == "invest2" & response == "invest2" & step == 4
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.fevd.4 " %21.15g zzpin
+capture quietly summarize fevd if impulse == "invest1" & response == "invest2" & step == 0
+scalar zzpin = cond(_rc == 0, r(mean), .)
+display "PIN t2.irf.fevd.0 " %21.15g zzpin
+capture erase zzirf.irf
+capture matrix drop t2b t2V t2S t2m
+
 * S1. input, append, levelsof, ds, tempvar (tea has them from v1.6.91).
 * Kept near the end of the file: if Stata reads an input block
 * otherwise than tea, the lines after it are taken for commands and the

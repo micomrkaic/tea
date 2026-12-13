@@ -4161,7 +4161,8 @@ static int load_into(Frame *f, Workspace *ws, const char *fn, const char **err_o
     const char *sink = NULL;
     const char **err = err_out ? err_out : &sink;
     *err = NULL;
-    if(ends_with_ci(fn, ".dta")){
+    /* an irf file is a Stata dataset under another extension */
+    if(ends_with_ci(fn, ".dta") || ends_with_ci(fn, ".irf")){
         return dta_read(f, ws, fn, err);
     }
     if(strstr(fn,".csv")) return load_csv_into(f,fn,',',CSV_DELIM,CSVCASE_LOWER);
@@ -5473,7 +5474,7 @@ static int do_save(Cmd *c){
     }
 
     /* .dta -> readstat-backed writer with per-column compression */
-    if(ends_with_ci(fn, ".dta")){
+    if(ends_with_ci(fn, ".dta") || ends_with_ci(fn, ".irf")){   /* an irf file is a Stata dataset */
         /* optional `version(NUM)' to pick a DTA format (104-119) */
         int version = 0;
         char vb[16]; if(opt_value(c->options,"version",vb,sizeof vb)){
@@ -5846,6 +5847,10 @@ static void append_drop_frame(Workspace *ws, Frame *U){
     frame_clear(U); free(U);
 }
 int do_matrix(Cmd *c);                /* matrix.c */
+/* for the commands of other files: read a data file into a frame, and
+ * take a frame made for the purpose away again */
+int  tea_load_file(Frame *f, Workspace *ws, const char *fn, const char **err){ return load_into(f,ws,fn,err); }
+void tea_drop_frame(Workspace *ws, Frame *U){ append_drop_frame(ws,U); }
 static int do_append(Cmd *c){
     const char *s=c->args; while(*s==' ')s++;
     if(strncmp(s,"using",5) || (s[5] && s[5]!=' ' && s[5]!='"')){
@@ -5926,6 +5931,9 @@ static int do_append(Cmd *c){
     if(rc){ for(int g=0;g<nf;g++) append_drop_frame(c->ws,U[g]); return rc; }
 
     size_t n0=c->f->nobs; int nv0=c->f->nvar; size_t added=0;
+    /* generate(): the new variable stands after those in memory and
+     * before those the files bring (Stata, run 20; tea 1.6.92 put it last) */
+    if(have_gen) (void)var_add(c->f,gen,VT_NUM);
     for(int g=0;g<nf;g++){
         Frame *u=U[g];
         size_t nm=c->f->nobs, nu=u->nobs;
@@ -5948,7 +5956,7 @@ static int do_append(Cmd *c){
         added+=nu;
     }
     if(have_gen){
-        Variable *gv=var_add(c->f,gen,VT_NUM);
+        Variable *gv=&c->f->vars[var_find(c->f,gen)];
         size_t r=0;
         for(;r<n0;r++) gv->num[r]=0;
         for(int g=0;g<nf;g++) for(size_t k=0;k<U[g]->nobs;k++) gv->num[r++]=g+1;
@@ -7959,11 +7967,12 @@ Disp TABLE[]={
     {"vargranger",do_vargranger,0,
         "vargranger                                   Granger Wald tests after var"},
     {"irf",do_irf,0,
-        "irf create[, step(#)] | irf table [irf|oirf] impulse responses after var"},
+        "irf create NAME, set(FILE[, replace]) [step(#) replace]   impulse responses after var, to an irf file\n"
+        "  irf set FILE[, replace];  irf create[, step(#)] | irf table [irf|oirf]   (in memory, for irf table)"},
     {"lpirf",do_lpirf,1,
-        "lpirf VAR[, step(#) lags(#)]                local-projection IRFs (Newey SEs)"},
+        "lpirf VAR[, step(#) lags(#)]                local-projection IRFs of one variable (Newey SEs); e(b), e(V)"},
     {"vecrank",do_vecrank,1,
-        "vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test"},
+        "vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test; e(trace), e(max), e(lambda), e(ll), e(k_ce95)"},
     {"newey",do_newey,1,
         "newey Y XS, lag(#)                           OLS with Newey-West (HAC) SEs"},
     {"dfuller",do_dfuller,1,
@@ -8300,6 +8309,10 @@ int run_command(Cmd *c){
         { extern int g_tea_result_gen; g_tea_result_gen++; }
         cmd_opt_track_begin(c);
         const void *est_before = c->ws->last_est;
+#ifndef TEA_DECAF
+        extern long g_est_serial;
+        long est_serial_before = g_est_serial;
+#endif
         TsopCmd tsave;
         tsop_cmd_begin(c->ifexp, c->in_lo, c->in_hi, &tsave);
         /* `if' with a string for a condition (keep if name): Stata says
@@ -8327,6 +8340,17 @@ int run_command(Cmd *c){
         { extern int g_expr_type_mismatch;
           if(rc && g_expr_type_mismatch) rc = 109;
           g_expr_type_mismatch = 0; }
+        /* A command that left e() results of its own and no estimate
+         * (var, vecrank, ...): the estimate of an earlier command is not
+         * the current one any more.  Until v1.6.93 it stayed, and predict,
+         * test, estimates store and e(b) went on using it: after
+         *     regress y x / var y z / predict yhat
+         * the fitted values were those of the regression. */
+#ifndef TEA_DECAF
+        { extern int tea_e_cleared_now(void);
+          if(tea_e_cleared_now() && c->ws->last_est && c->ws->last_est->serial <= est_serial_before){
+              est_free(c->ws->last_est); c->ws->last_est = NULL; } }
+#endif
         if(rc == 0 && c->ws->last_est && (const void *)c->ws->last_est != est_before)
             post_est_names(c);
         if(rc == 0 && !d->rawopts && c->options[0]){
