@@ -5845,6 +5845,7 @@ static void append_drop_frame(Workspace *ws, Frame *U){
     for(Frame **pp=&ws->frames; *pp; pp=&(*pp)->next) if(*pp==U){ *pp=U->next; break; }
     frame_clear(U); free(U);
 }
+int do_matrix(Cmd *c);                /* matrix.c */
 static int do_append(Cmd *c){
     const char *s=c->args; while(*s==' ')s++;
     if(strncmp(s,"using",5) || (s[5] && s[5]!=' ' && s[5]!='"')){
@@ -6124,7 +6125,8 @@ static int do_tempvar(Cmd *c){
  * double quotes; . is missing.
  *   - the variables are new and there are no data: they are made
  *   - they are new and there are data: they are added to the rows there
- *     are, from the first (more rows than the data have add rows)
+ *     are, one row of values for each; input then ends by itself and
+ *     no `end' is written (an `end' before that leaves the rest missing)
  *   - no variable is named: the rows are added below, a value for every
  *     variable of the data
  *   - a variable named exists already: an error (110)
@@ -6144,10 +6146,12 @@ static int input_field(const char **ps, char *out, size_t outsz, int *quoted){
     }
     out[w]=0; *ps=s; return 1;
 }
-int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int first_line){
-    Frame *f=ip->ws->cur;
-    enum { MAXV = 512 };
-    char (*names)[33]=calloc(MAXV,33); int *isstr=calloc(MAXV,sizeof(int)); int nv=0, rc=0;
+/* The input line: the variables it names, their types, and what the
+ * rows are for.  mode 1: new variables; 2: rows below (no name given).
+ * Returns the return code; messages are printed here. */
+enum { INPUT_MAXV = 512 };
+static int input_header(Frame *f, const char *header, char (*names)[33], int *isstr, int *nv_out, int *mode_out){
+    int nv=0, rc=0;
     const char *s=header+5;
     int pend_str=-1;                       /* type word waiting for its variable */
     char tok[128];
@@ -6164,18 +6168,18 @@ int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int fir
             if(pend_str>=0){ tea_err("input: two types in a row before %s\n", tok); rc=198; }
             pend_str=tstr; continue;
         }
-        if(nv==MAXV){ tea_err("input: more than %d variables\n", MAXV); rc=198; break; }
+        if(nv==INPUT_MAXV){ tea_err("input: more than %d variables\n", INPUT_MAXV); rc=198; break; }
         if(!(isalpha((unsigned char)tok[0])||tok[0]=='_') || strlen(tok)>32){
             tea_err("input: %s is not a variable name\n", tok); rc=198; break; }
         snprintf(names[nv],33,"%s",tok);
         isstr[nv]= pend_str>0; pend_str=-1; nv++;
     }
     if(!rc && pend_str>=0){ tea_err("input: a type with no variable after it\n"); rc=198; }
-    int mode=0;                             /* 1 new, 2 append below */
+    int mode=0;
     if(!rc){
         if(nv==0){
             if(f->nvar==0){ tea_err("input: name the variables:  input x y\n"); rc=198; }
-            else { mode=2; nv=f->nvar<MAXV?f->nvar:MAXV;
+            else { mode=2; nv=f->nvar<INPUT_MAXV?f->nvar:INPUT_MAXV;
                    for(int j=0;j<nv;j++){ snprintf(names[j],33,"%s",f->vars[j].name); isstr[j]=f->vars[j].type==VT_STR; } }
         } else {
             mode=1;
@@ -6185,6 +6189,28 @@ int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int fir
                 rc=110; }
         }
     }
+    *nv_out=nv; *mode_out=mode;
+    return rc;
+}
+/* Called at the input line.  A faulty line is reported here, and the
+ * rows are then not read (Stata: the lines after it are commands).
+ * *rows_wanted: when new variables go beside rows that are there, input
+ * reads one row for each and ends by itself, with no `end' (Stata, run
+ * 19 of the comparison); 0 means the rows run up to `end'. */
+int tea_input_begin(Interp *ip, const char *header, long *rows_wanted);
+int tea_input_begin(Interp *ip, const char *header, long *rows_wanted){
+    Frame *f=ip->ws->cur;
+    char (*names)[33]=calloc(INPUT_MAXV,33); int *isstr=calloc(INPUT_MAXV,sizeof(int)); int nv=0, mode=0;
+    int rc=input_header(f,header,names,isstr,&nv,&mode);
+    *rows_wanted = (!rc && mode==1 && f->nobs>0) ? (long)f->nobs : 0;
+    free(names); free(isstr);
+    return rc;
+}
+int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int first_line){
+    Frame *f=ip->ws->cur;
+    enum { MAXV = INPUT_MAXV };
+    char (*names)[33]=calloc(MAXV,33); int *isstr=calloc(MAXV,sizeof(int)); int nv=0, mode=0;
+    int rc=input_header(f,header,names,isstr,&nv,&mode);
     /* read every row before touching the data */
     double *num=NULL; char **str=NULL; int nr=0;
     if(!rc){
@@ -7216,7 +7242,7 @@ static int do_help(Cmd *c){
 #endif
         {"files",      "Session, files & programming",
          "help pwd cd mkdir dir ls rmdir erase copy do log history version "
-         "exit which ssc net file type confirm tempfile tempname tempvar error status"},
+         "exit which ssc net file type confirm tempfile tempname tempvar matrix error status"},
         {NULL,NULL,NULL}
     };
     /* does a space-separated names string contain nm? */
@@ -7844,6 +7870,8 @@ Disp TABLE[]={
     {"collapse",do_collapse,1,
         "collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups\n"
         "      e.g.  collapse (mean) gdp pop, by(region year)"},
+    {"matrix",do_matrix,0,"matrix NAME = e(b)|e(V)|r(name)|e(name)|OTHER|(1,2\\3,4);  matrix list NAME;  matrix dir;  matrix drop NAME|_all\n"
+        "      a copy of a stored matrix; NAME[i,j], rowsof(NAME), colsof(NAME) in an expression (no matrix expressions)",1},
     {"append",do_append,0,"append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below"},
     {"levelsof",do_levelsof,1,"levelsof var [if] [in] [, local(name) clean separate(text) missing]   the distinct values, in r(levels)"},
     {"ds",do_ds,0,"ds [varlist] [, has(type numeric|string) not(type ...)]   variable names, in r(varlist)"},

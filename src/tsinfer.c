@@ -27,6 +27,7 @@
 #include "tsop.h"
 #include "estimates.h"
 #include "interp.h"
+#include "matrix.h"
 extern void store_coef_macros(Estimates *e, MacroKV **tbl);
 
 #include "value.h"
@@ -820,6 +821,11 @@ int do_vargranger(Cmd *c){
     printf("------------------------------------------------------------------\n");
     printf("  Equation           Excluded             chi2     df      p-value\n");
     printf("------------------------------------------------------------------\n");
+    /* r(gstats), as Stata has it: a row for each line of the table, in
+     * the table's order, with the columns chi2, df and p (v1.6.92) */
+    int grows = m*m, gi = 0;
+    double *gst = calloc((size_t)grows*3, sizeof(double));
+    char (*grn)[33] = calloc((size_t)grows, 33);
     for(int i=0;i<m;i++){
         double *b = g_var.beq + (size_t)i*K;
         double *V = g_var.Veq + (size_t)i*K*K;
@@ -846,6 +852,8 @@ int do_vargranger(Cmd *c){
             printf("  %-18s %-18s %8.3f  %5d  %10.3f\n",
                    g_var.names[i], g_var.names[j], W, q,
                    1.0-gsl_cdf_chisq_P(W,q));
+            if(gi<grows){ gst[gi*3]=W; gst[gi*3+1]=q; gst[gi*3+2]=1.0-gsl_cdf_chisq_P(W,q);
+                          snprintf(grn[gi],33,"%.15s:%.15s",g_var.names[i],g_var.names[j]); gi++; }
             all_chi2 += W; all_df += p;   /* block-diagonal approx not exact; do joint properly */
             free(Vs); free(bs);
         }
@@ -868,10 +876,18 @@ int do_vargranger(Cmd *c){
             }
             printf("  %-18s %-18s %8.3f  %5d  %10.3f\n",
                    g_var.names[i], "ALL", W, q, 1.0-gsl_cdf_chisq_P(W,q));
+            if(gi<grows){ gst[gi*3]=W; gst[gi*3+1]=q; gst[gi*3+2]=1.0-gsl_cdf_chisq_P(W,q);
+                          snprintf(grn[gi],33,"%.15s:ALL",g_var.names[i]); gi++; }
             free(Vs); free(bs); free(idx);
         }
     }
     printf("------------------------------------------------------------------\n");
+    {
+        char gcn[3][33] = {"chi2","df","p"};
+        tea_mat_drop_family('r');
+        tea_mat_set("r(gstats)", gi, 3, gst, (const char(*)[33])grn, (const char(*)[33])gcn);
+    }
+    free(gst); free(grn);
     return 0;
 }
 

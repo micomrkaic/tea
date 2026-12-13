@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "interp.h"
+#include "matrix.h"
 #include "cmd.h"
 #include "expr.h"
 #include "value.h"
@@ -103,8 +104,8 @@ void mac_set(MacroKV **tbl,const char *name,const char *val){
        (!strcmp(val,"nan") || !strcmp(val,"-nan") || !strcmp(val,"inf") || !strcmp(val,"-inf")))
         val = ".";
     { int fam=res_family(name);
-      if(fam==1 && g_r_cleared!=g_tea_result_gen){ g_r_cleared=g_tea_result_gen; res_drop_family(tbl,1); }
-      if(fam==2 && g_e_cleared!=g_tea_result_gen){ g_e_cleared=g_tea_result_gen; res_drop_family(tbl,2); } }
+      if(fam==1 && g_r_cleared!=g_tea_result_gen){ g_r_cleared=g_tea_result_gen; res_drop_family(tbl,1); tea_mat_drop_family('r'); }
+      if(fam==2 && g_e_cleared!=g_tea_result_gen){ g_e_cleared=g_tea_result_gen; res_drop_family(tbl,2); tea_mat_drop_family('e'); } }
     for(MacroKV*m=*tbl;m;m=m->next) if(!strcmp(m->name,name)){ free(m->val); m->val=strdup(val); return; }
     MacroKV*m=calloc(1,sizeof*m); m->name=strdup(name); m->val=strdup(val); m->next=*tbl; *tbl=m;
 }
@@ -825,6 +826,11 @@ char *macro_expand(Interp *ip,const char *line){
     bool in_dquote = false;
     int cq = 0;   /* compound-quote `"..."' nesting depth */
     for(const char *p=line;*p;){
+        /* \` and \$ are the character itself, with no macro looked up:
+         * how a do-file writes a line that has a macro in it into
+         * another file (file write "generate \`v' = 1").  As in Stata;
+         * until v1.6.91 the backslash stayed and the macro was expanded. */
+        if(*p=='\\' && (p[1]=='`' || p[1]=='$')){ char c2[2]={p[1],0}; PUT(c2); p+=2; continue; }
         /* Stata compound quotes: `" opens, "' closes, nesting tracked.
          * Macros still expand inside; a lone " inside is literal (does
          * not toggle the double-quote state).  The delimiters themselves
@@ -951,6 +957,11 @@ char *macro_expand(Interp *ip,const char *line){
                 snprintf(key,sizeof key,"%c(%s)",p[0],ix);
                 free(ix);
             }
+            /* a stored matrix keeps its name: matrix b = e(b) */
+            if(!mac_get(ip->rret,key) &&
+               (tea_mat_get(key) || !strcmp(key,"e(b)") || !strcmp(key,"e(V)"))){
+                PUT(key); p=e+1; continue;
+            }
             const char *v=mac_get(ip->rret,key);
             size_t kl=strlen(key);
             int ident = kl > 3;
@@ -1024,6 +1035,53 @@ char *macro_expand(Interp *ip,const char *line){
                     }
                 }
             } else { char c2[2]={*p,0}; PUT(c2); p++; }
+        } else if(!in_dquote && !cq && (isalpha((unsigned char)*p) || *p=='_') &&
+                  (len==0 || !(isalnum((unsigned char)out[len-1]) || out[len-1]=='_' || out[len-1]=='.'))){
+            /* NAME[i,j] of a matrix, rowsof(NAME), colsof(NAME): the
+             * number is written in place (matrix.c).  The subscripts are
+             * whole numbers once their macros are expanded. */
+            const char *q=p; while(isalnum((unsigned char)*q) || *q=='_') q++;
+            size_t nl=(size_t)(q-p); char id[64]; int done=0;
+            if(nl<sizeof id){
+                memcpy(id,p,nl); id[nl]=0;
+                if(*q=='[' ){
+                    TeaMat *M=tea_mat_get(id);
+                    const char *rb=M?strchr(q,']'):NULL;
+                    if(M && rb && memchr(q,',',(size_t)(rb-q))){
+                        char raw[256]; snprintf(raw,sizeof raw,"%.*s",(int)(rb-q-1)<255?(int)(rb-q-1):255,q+1);
+                        char *ix=macro_expand(ip,raw);
+                        char *e1,*e2; long i1=strtol(ix,&e1,10);
+                        while(*e1==' ')e1++;
+                        long i2=0; int ok=(*e1==',');
+                        if(ok){ i2=strtol(e1+1,&e2,10); while(*e2==' ')e2++; ok=(e2!=e1+1 && *e2==0 && e1!=ix); }
+                        if(!ok){
+                            if(!g_expand_err[0]){ snprintf(g_expand_err,sizeof g_expand_err,
+                                "%s[%.40s]: the subscripts of a matrix are two whole numbers", id, ix); g_expand_rc=198; }
+                            PUT(".");
+                        } else if(i1<1 || i1>M->r || i2<1 || i2>M->c){
+                            if(!g_expand_err[0]){ snprintf(g_expand_err,sizeof g_expand_err,
+                                "%s[%ld,%ld]: the matrix is %d by %d", id, i1, i2, M->r, M->c); g_expand_rc=503; }
+                            PUT(".");
+                        } else {
+                            double x=M->v[(size_t)(i1-1)*M->c+(i2-1)];
+                            if(x!=x || sv_is_miss(x)) PUT(".");
+                            else { char nb[48]; snprintf(nb,sizeof nb,"%.17g",x); PUT(nb); }
+                        }
+                        free(ix); p=rb+1; done=1;
+                    }
+                } else if(*q=='(' && (!strcmp(id,"rowsof") || !strcmp(id,"colsof"))){
+                    const char *rp=strchr(q,')');
+                    if(rp){
+                        char nm[64]; snprintf(nm,sizeof nm,"%.*s",(int)(rp-q-1)<63?(int)(rp-q-1):63,q+1);
+                        char *t=nm; while(*t==' ')t++; size_t tl=strlen(t); while(tl && t[tl-1]==' ') t[--tl]=0;
+                        TeaMat *M=tea_mat_get(t);
+                        if(M){ char nb[24]; snprintf(nb,sizeof nb,"%d", id[0]=='r'?M->r:M->c); PUT(nb); }
+                        else { if(!g_expand_err[0]){ snprintf(g_expand_err,sizeof g_expand_err,"matrix %.40s not found", t); g_expand_rc=111; } PUT("."); }
+                        p=rp+1; done=1;
+                    }
+                }
+            }
+            if(!done){ while(p<q){ char c2[2]={*p,0}; PUT(c2); p++; } }
         } else { char c2[2]={*p,0}; PUT(c2); p++; }
     }
     #undef PUT
@@ -2114,6 +2172,7 @@ struct TeaSession {
     char   *input_hdr;   /* the input line, macros expanded */
     bool    input_cap;   /* capture input ...: no message, _rc set, the do-file goes on */
     bool    input_noisy; /* capture noisily: the message is shown */
+    long    input_want;  /* rows after which input ends by itself; 0: at `end' */
     Lines   input_rows;
     int     input_line;  /* do-file line of the input command */
 };
@@ -2162,7 +2221,11 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
     if(s->input_mode){
         const char *t=raw; while(*t==' '||*t=='\t')t++;
         size_t tl=strlen(t); while(tl && (t[tl-1]==' '||t[tl-1]=='\t'||t[tl-1]=='\r'||t[tl-1]=='\n')) tl--;
-        if(tl==3 && !strncmp(t,"end",3)){
+        bool is_end = (tl==3 && !strncmp(t,"end",3));
+        if(!is_end && tl>0) add_line(&s->input_rows, raw);
+        /* the rows run to `end', or, when new variables go beside the
+         * rows there are, to one row for each of them */
+        if(is_end || (s->input_want>0 && s->input_rows.n>=s->input_want)){
             extern int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int first_line);
             int mfd[2]; bool mute = s->input_cap && !s->input_noisy;
             if(mute) mute_begin(mfd);
@@ -2175,7 +2238,6 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
             if(need_more)*need_more=false;
             return (rc>0 && !s->interactive && !s->input_cap) ? rc : 0;
         }
-        add_line(&s->input_rows, raw);
         if(need_more)*need_more=true;
         return 0;
     }
@@ -2402,11 +2464,25 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
       }
       if(!strncmp(t,"input",5) && (t[5]==0 || t[5]==' ' || t[5]=='\t')){
           tea_log_command(s->acc);
-          s->input_hdr = macro_expand(s->ip, t);
+          extern int tea_input_begin(Interp *ip, const char *header, long *rows_wanted);
+          char *hdr = macro_expand(s->ip, t);
+          long want = 0;
+          int mfd[2]; bool mute = icap && !inoisy;
+          if(mute) mute_begin(mfd);
+          int hrc = tea_input_begin(s->ip, hdr, &want);
+          if(mute) mute_end(mfd);
+          s->acc[0]=0;
+          if(hrc){                      /* a faulty line: no rows are read */
+              free(hdr);
+              g_tea_last_rc = s->ip->rc = hrc;
+              if(need_more)*need_more=false;
+              return (!s->interactive && !icap) ? hrc : 0;
+          }
+          s->input_hdr = hdr;
           s->input_cap = icap; s->input_noisy = inoisy;
+          s->input_want = want;
           s->input_mode = true;
           s->input_line = g_current_line;
-          s->acc[0]=0;
           if(need_more)*need_more=true;
           return 0;
       } }

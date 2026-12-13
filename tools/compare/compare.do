@@ -2563,10 +2563,55 @@ display "PIN p1.brace.len " strlen("`p1e'")
 local p1f = strpos("a}b", "}")
 display "PIN p1.brace.pos `p1f'"
 
+* T1. matrix: a copy of a stored matrix, and its elements (tea has this
+* much of matrix from v1.6.92: no matrix expressions).  And r(gstats),
+* which vargranger leaves.
+use grunfeld, clear
+quietly regress invest value capital
+matrix t1b = e(b)
+matrix t1V = e(V)
+display "PIN t1.b.dim " rowsof(t1b) " " colsof(t1b)
+display "PIN t1.b.1 " %21.15g t1b[1,1]
+display "PIN t1.b.3 " %21.15g t1b[1,3]
+display "PIN t1.V.22 " %21.15g t1V[2,2]
+display "PIN t1.V.13 " %21.15g t1V[1,3]
+display "PIN t1.V.dim " rowsof(t1V) " " colsof(t1V)
+local t1k = colsof(t1b)
+local t1s = 0
+forvalues j = 1/`t1k' {
+    local t1s = `t1s' + t1b[1,`j']
+}
+display "PIN t1.b.sum " %21.15g `t1s'
+scalar t1x = 2*t1b[1,2]
+display "PIN t1.b.scalar " %21.15g t1x
+matrix t1A = (1, 2 \ 3, 4 \ 5, .)
+display "PIN t1.lit " rowsof(t1A) " " colsof(t1A) " " t1A[2,1] " " t1A[3,2]
+matrix t1C = t1A
+display "PIN t1.copy " t1C[3,1]
+* past the last column: an error, or a missing value?
+capture display t1b[1,4]
+display "PIN t1.range.rc " _rc
+keep if firm <= 2
+keep firm year invest
+quietly reshape wide invest, i(year) j(firm)
+quietly tsset year
+capture noisily quietly var invest1 invest2, lags(1/2)
+display "PIN t1.var.rc " _rc
+capture noisily quietly vargranger
+display "PIN t1.granger.rc " _rc
+matrix t1g = r(gstats)
+display "PIN t1.granger.dim " rowsof(t1g) " " colsof(t1g)
+display "PIN t1.granger.chi2 " %21.15g t1g[1,1]
+display "PIN t1.granger.df " t1g[1,2]
+display "PIN t1.granger.p " %21.15g t1g[1,3]
+display "PIN t1.granger.eq2 " %21.15g t1g[3,1]
+display "PIN t1.granger.all2 " %21.15g t1g[4,1]
+matrix drop t1b t1V t1A t1C t1g
+
 * S1. input, append, levelsof, ds, tempvar (tea has them from v1.6.91).
-* Last in the file: if Stata reads an input block otherwise than tea,
-* the lines after it are taken for commands and the run stops here,
-* with every other block done.
+* Kept near the end of the file: if Stata reads an input block
+* otherwise than tea, the lines after it are taken for commands and the
+* run stops here, as it did in run 19.
 clear
 input str8 s1name s1age float s1w
 alice 30 1.5
@@ -2580,11 +2625,12 @@ input str12 s1name s1age str3 s1sex
 dave 50 m
 erin 61 f
 end
-* new variables beside the rows there are
+* new variables beside the rows there are: one row for each, and input
+* ends by itself.  (Run 19 stopped here: tea 1.6.91 wanted an `end',
+* which Stata, having read its two rows, took for a command.)
 input byte s1k str2 s1code
 1 aa
 2 bb
-end
 display "PIN s1.input.beside " _N " " s1k[2] " [" s1code[1] "]"
 * rows below, no variable named
 input

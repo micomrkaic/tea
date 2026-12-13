@@ -368,6 +368,31 @@ stays one item; `clean` leaves the quotes off, `separate(,)` changes
 what stands between the values, and `missing` includes the missing
 value.  `if` and `in` are taken.
 
+**Stored matrices.**  Some results are matrices: the coefficients and
+their covariance matrix after any estimation (`e(b)`, `e(V)`), the
+table of `vargranger` (`r(gstats)`).  `matrix` copies one under a name,
+and an element is read as `NAME[i,j]`:
+
+    regress y x1 x2
+    matrix b = e(b)
+    matrix list b
+    display b[1,2]
+    local k = colsof(b)
+    forvalues j = 1/`k' {
+        display b[1,`j']
+    }
+
+`matrix A = (1, 2 \ 3, 4)` makes one from numbers; `matrix dir` lists
+them and `matrix drop NAME` or `matrix drop _all` removes them.
+`rowsof(NAME)` and `colsof(NAME)` give the size.  That is all of it:
+tea has no matrix expressions (no products, no inverses), and the
+subscripts are whole numbers once their macros are expanded.  A
+subscript past the size of the matrix is an error.
+
+**A macro character as itself.**  `` \` `` and `\$` are the backtick and
+the dollar sign, with no macro looked up: how a do-file writes a line
+with a macro in it into another file.
+
 `ds` lists variable names and leaves them in `r(varlist)`; `ds,
 has(type string)` and `ds, not(type string)` choose by type.
 
@@ -491,12 +516,16 @@ and `.` is missing.
 
 - With no data in memory the variables are made.
 - With data in memory and new variable names, the variables are added
-  beside the rows there are.
+  beside the rows there are: `input` reads one row for each of them and
+  then ends by itself, and no `end` is written (as in Stata, where an
+  `end` there is an error).
 - `input` with no names adds rows below, a value for every variable.
 
-A row with too few or too many values, or a word where a number
-belongs, is an error, and nothing is changed.  `input` stands at the
-top level of a do-file or at the prompt, not inside a loop or block.
+A faulty `input` line is an error where it stands, and the rows after
+it are then not read as data.  A row with too few or too many values,
+or a word where a number belongs, is an error at `end`, and nothing is
+changed.  `input` stands at the top level of a do-file or at the
+prompt, not inside a loop or block.
 
 ## Saving data
 
@@ -2359,7 +2388,8 @@ A quick reference for Stata users adapting to `tea`.
 ## Stata commands that don’t exist in tea
 
 - Data management: `expand`, `fillin`, `tsfill`, `xtile`, `split`,
-  `joinby`.  Programming: `matrix`.
+  `joinby`.  Programming: matrix expressions (`matrix` copies and
+  lists stored matrices and reads their elements; it computes nothing).
 
 - GMM beyond `xtabond`: `gmm`, `xtdpd`, `xtdpdsys`.
 
@@ -2691,6 +2721,13 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
 ```
   collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups
       e.g.  collapse (mean) gdp pop, by(region year)
+```
+
+## `matrix`
+
+```
+  matrix NAME = e(b)|e(V)|r(name)|e(name)|OTHER|(1,2\3,4);  matrix list NAME;  matrix dir;  matrix drop NAME|_all
+      a copy of a stored matrix; NAME[i,j], rowsof(NAME), colsof(NAME) in an expression (no matrix expressions)
 ```
 
 ## `append`

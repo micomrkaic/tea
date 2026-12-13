@@ -314,6 +314,13 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
       e.g.  collapse (mean) gdp pop, by(region year)
 ```
 
+## `matrix`
+
+```
+  matrix NAME = e(b)|e(V)|r(name)|e(name)|OTHER|(1,2\3,4);  matrix list NAME;  matrix dir;  matrix drop NAME|_all
+      a copy of a stored matrix; NAME[i,j], rowsof(NAME), colsof(NAME) in an expression (no matrix expressions)
+```
+
 ## `append`
 
 ```

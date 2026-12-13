@@ -2518,3 +2518,43 @@ name what it stores is a decision to take first.
 ### State of the comparison
 
 `stata19.pins`: 1492 of the 1521 results `compare.do` prints.
+
+## `input` as Stata has it; stored matrices (v1.6.92)
+
+Run 19, against tea 1.6.91, stopped in the new block s1 at its second
+pin; everything before it was as in run 18 (1481 agreed, the same 19
+differ).
+
+### What the stop showed
+
+When `input` names new variables and there are rows in memory, Stata
+reads one row of values for each of them and **ends by itself**.  tea
+1.6.91 waited for an `end`; in Stata that `end` is then a command, and
+there is none of that name.  tea now does as Stata does.  The `input`
+line is also checked where it stands, as in Stata: a faulty one is an
+error there, and the rows after it are not read as data (1.6.91 read
+and discarded them up to `end`).
+
+### Rulings of 2026-12-12 (third set)
+
+1. **A minimal, read-only `matrix`.**
+   `matrix NAME = e(b) | e(V) | r(name) | e(name) | OTHER`, a literal
+   `(1, 2 \ 3, 4)`, `matrix list`, `matrix dir`, `matrix drop`; in an
+   expression `NAME[i,j]`, `rowsof(NAME)`, `colsof(NAME)`.  `e(b)` and
+   `e(V)` exist after every estimation.  There are no matrix
+   expressions: tea reads what a command stored, under Stata's names.
+   A subscript past the size of the matrix is an error (503); whether
+   Stata gives an error or a missing value there is one of the pins.
+2. **`` \` `` and `\$`** are the character itself; no macro is looked
+   up.
+
+### The VAR follow-ups
+
+`vargranger` leaves `r(gstats)`: a row for each line of its table, with
+the columns chi2, df and p.  Block t1 (19 pins) compares it and the
+matrix commands.  `vecrank`, `irf` and `lpirf` still store nothing;
+they are next.
+
+### State of the comparison
+
+`stata19.pins`: 1493 of the 1540 results `compare.do` prints.

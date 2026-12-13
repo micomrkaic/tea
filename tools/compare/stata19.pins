@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Eighteen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Nineteen runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -101,6 +101,12 @@
 #     differ are the ones listed in COMPATIBILITY.md, each explained.
 #     Confirmed: exit with nested loops, and a loop that runs a do-file
 #     whose own loop has the exit (the outer loop goes on).
+#   Run 19, against tea 1.6.91: stopped in block s1, at its second pin.
+#     Everything before it was as in run 18.  The stop showed how
+#     Stata's input ends when it adds new variables beside rows that
+#     are there: after one row for each, by itself; the `end' tea
+#     1.6.91 asked for was then a command Stata does not have.  tea
+#     1.6.92 does as Stata does.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1618,3 +1624,4 @@ PIN p1.loop.while 3 1
 PIN p1.loop.code 9 1 0
 PIN p1.quietly 1 0 0
 PIN p1.loop.dofile 3 3 3
+PIN s1.input.new 3 [bob b] . 2.25
