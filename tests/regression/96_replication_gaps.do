@@ -103,14 +103,20 @@ display _rc
 display "=== 6. graph export ==="
 quietly scatter y x, saving(/tmp/t96g.svg)
 * A PNG is made by rsvg-convert or inkscape when one is installed
-* (v1.6.99): then rc is 0; with neither it is error 198; in the browser a
-* warning and rc 0.  Never a file under another name.  (tests/png_export.sh
-* looks at the file itself.)
-capture graph export "/tmp/t96a.png", replace width(1400)
-display "png: rc is 0 or 198: " (_rc == 0 | _rc == 198)
-capture confirm file /tmp/t96a.svg
-display "no svg written beside it: " (_rc != 0)
+* (v1.6.99).  With neither, and in the browser, the graph is written as
+* SVG under the same name and a warning says so (v1.6.100).  Either way
+* rc is 0 and exactly one of the two files is there.
+* (tests/png_export.sh looks at the files themselves.)
 capture erase /tmp/t96a.png
+capture erase /tmp/t96a.svg
+capture graph export "/tmp/t96a.png", replace width(1400)
+display "png: rc " _rc
+capture confirm file /tmp/t96a.png
+local havepng = (_rc == 0)
+capture confirm file /tmp/t96a.svg
+display "the png, or else the svg: " (`havepng' + (_rc == 0) == 1)
+capture erase /tmp/t96a.png
+capture erase /tmp/t96a.svg
 graph export /tmp/t96b.svg, replace
 capture noisily graph export /tmp/t96b.svg
 display _rc

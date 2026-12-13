@@ -1869,17 +1869,46 @@ with its own `if` filter and styling:
 
     twoway (TYPE y x [if], series-options) ... [, global-options]
 
-where `TYPE` is `scatter`, `line`, `connected`, or `lowess`.  Series
-options: `lcolor()` / `mcolor()`, `lpattern(solid|dash|dot|...)`,
-`msymbol(i)` (invisible marker — labels only), `mlabel(strvar)`,
-`mlabcolor()`, `mlabposition(#)` (clock positions), and for lowess
-`bwidth(#)` (default 0.8), `mean`, `adjust`.  Global options:
-`title()`, `xtitle()`, `ytitle()`, `note()`, `legend(off)`,
-`yline(# [, lpattern() lcolor()])` (repeatable), `yscale(range(lo hi))`,
-`ylabel(a(step)b)` / `xlabel(a(step)b)`, `name(NAME[, replace])`, and
-`saving(FILE)`.  As in Stata, axis titles given inside a series apply
-to the whole graph.  A simple legend is drawn for multi-series plots
-unless `legend(off)`.
+where `TYPE` is `scatter`, `line`, `connected` (a line with a marker at
+each point), or `lowess`.
+
+Series options:
+
+- `lcolor()`, `mcolor()`, `color()`: Stata's color names (`navy`,
+  `maroon`, `forest_green`, `cranberry`, `gs0` to `gs16`, ...) or a hex
+  value;
+- `lpattern(solid|dash|dot|shortdash|longdash|dash_dot)`,
+  `lwidth(thin|medium|thick|...)`;
+- `msymbol()`: `O` circle, `D` diamond, `T` triangle, `S` square, `X`,
+  `+`, `p` point, small in lower case, hollow with an `h` (`Oh`, `Dh`),
+  `i` for none; `msize(small|medium|large|...)`;
+- `mlabel(strvar)`, `mlabcolor()`, `mlabposition(#)` (clock positions);
+- for lowess `bwidth(#)` (default 0.8), `mean`, `adjust`.
+
+Options of the graph:
+
+- `title()`, `subtitle()`, `xtitle()`, `ytitle()`, `note()`;
+- `legend(off)`, `legend(order(1 "text" 2 "text"))` for the keys shown,
+  their order and their text, `legend(label(2 "text"))` for one key,
+  `legend(position(#))` for the corner or side of the plot (clock
+  positions; the legend is always inside the plot).  A key's text is
+  the variable's label, or its name if it has none;
+- `yline()` and `xline()`: one or more values, with `lcolor()`,
+  `lpattern()`, `lwidth()`; both can be given several times;
+- `ylabel()` and `xlabel()`: a rule `a(step)b`, a list of values, or
+  `#n` for about n ticks; then `format(%9.2f)` and `nogrid`;
+- `yscale(range(lo hi))`, `xscale(range(lo hi))`;
+- `name(NAME[, replace])` and `saving(FILE[, replace])`.
+
+As in Stata, axis titles given inside a series apply to the whole
+graph.  A legend is drawn when there are several series, unless
+`legend(off)`.
+
+An option that changes what Stata draws and that tea does not draw
+(`text()`, a log scale, the text of single ticks, a marker symbol it
+does not have, ...) is named in a warning, `not drawn by tea: ...`.
+Options that only tune the look of something tea draws its own way
+(`graphregion()`, `scheme()`, sizes, margins, angles) are passed over.
 
 `lowess` is locally weighted regression: tricube kernel, running-line
 fit (option `mean` for a running mean), bandwidth as a fraction of the
@@ -2545,10 +2574,10 @@ A quick reference for Stata users adapting to `tea`.
 - Graphs are SVG files, not `.gph`.  `graph export name.svg` writes the
   last graph.  `graph export name.png` makes a PNG from it by calling
   `rsvg-convert` or `inkscape`, whichever is installed (`width(#)` and
-  `height(#)` give the size in pixels); with neither installed it is an
-  error that names them (Debian and Ubuntu: `apt install librsvg2-bin`).
-  The browser edition can call no program: there it is a warning, and
-  no file is written.  Any other format (`name.pdf`) is an error.
+  `height(#)` give the size in pixels).  With neither installed (Debian
+  and Ubuntu: `apt install librsvg2-bin`), and in the browser edition,
+  which can call no program, the graph is written as `name.svg` instead
+  and a warning says so.  Any other format (`name.pdf`) is an error.
 
 - `program define`, `syntax`, and Mata are absent.
 

@@ -2892,3 +2892,46 @@ A second one: `saving(g.svg, replace)`, Stata's usual form, wrote a
 file named `g.svg, replace`.  The name is what stands before the comma
 now, in `twoway`, `graph box`, `graph combine`, `scatter`, `histogram`
 and the other plots.
+
+## twoway draws its options; PNG falls back to SVG (v1.6.100)
+
+No Stata run since 1.6.99.  Two rulings of 2026-12-13 (third set).
+
+### `graph export NAME.png` when no PNG can be made
+
+With neither `rsvg-convert` nor `inkscape` installed, and in the
+browser edition, the graph is written as `NAME.svg` and a warning says
+so; the do-file goes on.  (1.6.99 gave an error on the desktop and
+wrote nothing in the browser.  This also replaces the ruling behind
+1.6.81, under which nothing was ever written under another name.)
+
+### The options of `twoway`
+
+`twoway` passed over every option it did not know, without a word.
+On the residual chart of the fertility paper that was the subtitle,
+the texts of the legend, the markers, the vertical line and the format
+of the y labels.  Now drawn:
+
+- `subtitle()`;
+- `legend(order(1 "text" ...))`, `legend(label(# "text"))`,
+  `legend(position(#))`; the text of a key is the variable's label, as
+  in Stata, where tea wrote the name;
+- the markers of `connected`, and `msymbol()` for every series: circle,
+  diamond, triangle, square, X, plus, point, small and hollow forms;
+  `msize()`;
+- `xline()`; several values in one `xline()` or `yline()`; `lwidth()`
+  for them and for series;
+- `ylabel()` and `xlabel()` with a list of values, `#n`, `format()` and
+  `nogrid`; `xscale(range())`.
+
+An option that changes what Stata draws and that tea still does not
+draw is named in a warning (`not drawn by tea: text, yscale(log) ...`).
+Options that only tune the look (regions, schemes, sizes, angles) are
+passed over as before.
+
+The picture remains tea's own: it is not Stata's picture, the legend is
+inside the plot wherever `position()` and `ring()` put Stata's, and the
+colors are those of the names, not a scheme's.  There is nothing here
+for the comparison file.  `scatter`, `line`, `histogram` and the other
+single plots are a different piece of code and have not been gone
+through in the same way.

@@ -1,0 +1,35 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 60)
+(saved /tmp/t108.dta)
+=== 1. the options of the residual chart ===
+(graph written to /tmp/t108.svg, n=60)
+subtitle: 1
+legend texts: 3
+variable names or labels in the legend: 0
+circles (20 points and the key): 21
+diamonds and triangles (40 points and two keys): 42
+lines: 3
+dashed gray reference lines: 2
+ticks in the format asked for: 2
+lines in forest_green: 1
+=== 2. other forms ===
+(4 vars, 20 obs)
+(graph written to /tmp/t108.svg, n=60)
+hollow squares (20 points and the key): 21
+thick lines: 1
+crosses in cranberry (20 points and the key): 21
+legend: a variable label, a text given, a name: 3
+the four y ticks listed: 4
+horizontal grid lines with nogrid: 0
+=== 3. what is not drawn is named ===
+(4 vars, 20 obs)
+line 70: warning: twoway: not drawn by tea: bogus, legend(order(- "text")), nosuch, yscale(log) or yscale(reverse), the text of a tick, text
+(graph written to tea_graph.svg, n=40)
+line 71: warning: twoway: not drawn by tea: msymbol() of that kind, lwidth() of that kind
+(graph written to tea_graph.svg, n=20)
+(graph written to tea_graph.svg, n=40)
+(graph written to tea_graph.svg, n=20)
+two dotted lines from one xline(): 2
+subtitle of the form without parentheses: 1
+=== 4. saving(file, replace) ===
+a file named with the comma: 0
