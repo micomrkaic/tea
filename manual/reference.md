@@ -18,8 +18,8 @@ any change keeps the manual and the implementation in agreement.*
   graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
-      graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);
-            SVG only: any other extension (png, pdf) is an error
+      graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);
+            a PNG is made by rsvg-convert or inkscape, if one is installed; other formats (pdf) are an error
 ```
 
 ## `scatter`

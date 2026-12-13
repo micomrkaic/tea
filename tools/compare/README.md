@@ -103,19 +103,19 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1695 of the
-1704 that `compare.do` prints, from twenty-five runs in StataNow 19.5
+`stata19.pins` holds the results confirmed in Stata so far: 1696 of the
+1704 that `compare.do` prints, from twenty-six runs in StataNow 19.5
 between 2026-12-09 and 2026-12-13.  Not there: six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
-`noconstant`, 1, and a matrix subscript out of range, 1), the local
-linear trend of `ucm`, where Stata stops short of the maximum (2), and
-one new pin of `split`.  Block v1 needs the estout package in Stata
-(`ssc install estout`).  The eleven ARIMA results of block d4 are in
-the file with a tolerance: block d7 showed that they are Stata's
-stopping point.  Block m10 is confirmed but not listed: tea prints it
-only when the file Stata saved is in the folder, so run the two
-programs twice in a new folder to see it.
+`noconstant`, 1, and a matrix subscript out of range, 1) and the local
+linear trend of `ucm`, where Stata stops short of the maximum (2).
+Block v1 needs the estout package in Stata (`ssc install estout`).
+The eleven ARIMA results of block d4 are in the file with a tolerance:
+block d7 showed that they are Stata's stopping point.  Block m10 is
+confirmed but not listed: tea prints it only when the file Stata saved
+is in the folder, so run the two programs twice in a new folder to see
+it.
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

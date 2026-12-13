@@ -96,15 +96,21 @@ line 98: ipolate: two variables are needed, as in  ipolate y x, generate(newvar)
 line 100: ipolate: generate(newvar) is required
 198
 === 6. graph export ===
-line 106: graph export: tea writes SVG only, not .png
-    (use  graph export /tmp/t96a.svg, replace  and convert the file outside tea)
-198
-no file written: 1
+png: rc is 0 or 198: 1
+no svg written beside it: 1
 (file /tmp/t96b.svg written in SVG format)
-line 111: graph export: file /tmp/t96b.svg already exists (use the replace option)
+line 115: graph export: file /tmp/t96b.svg already exists (use the replace option)
 602
-line 113: graph export: tea writes SVG only, not as(png)
+line 118: graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not .pdf
+    (use  graph export /tmp/t96c.svg, replace  and convert the file outside tea)
 198
+line 120: graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not as(pdf)
+198
+line 122: graph export: width(#) is a number of pixels
+198
+(graph written to /tmp/t96g.svg, n=6)
+line 127: warning: graph: no_such_color is not a color tea knows; the first color of the palette is used
+(graph written to /tmp/t96g.svg, n=3)
 === 7. extended macro functions in a line; stored results ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 Gross investment / Market value of the firm (millions)
@@ -123,11 +129,11 @@ variable         type     format     label
 invest           double   %9.0g      L5.Gross investment
 value            double   %9.0g      L5.Market value of the firm (millions)
 -------------------------------------------------------------
-line 136: `: var label nosuch': variable label: variable nosuch not found
+line 149: `: var label nosuch': variable label: variable nosuch not found
 198
-line 138: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display)
+line 151: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display)
 198
-line 140: global z: that extended macro function is not one tea has for globals
+line 153: global z: that extended macro function is not one tea has for globals
     (it has: word, variable label, value label, label, type, format, sortedby, length, display)
 198
 200 .93 []
@@ -186,7 +192,7 @@ renamed      0.11012380 10
 (5 vars, 200 obs)
 panel id: id
     time: yr
-line 183: xtset: panel variable not set; use xtset panelvar [timevar]
+line 196: xtset: panel variable not set; use xtset panelvar [timevar]
 459
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 xtreg: panel variable not set; use xtset first
@@ -244,7 +250,7 @@ invest   overall |  166.4706   244.0599       0.93     1486.7 |     N =     144
              |    0.0000    0.0000          
              |       126       126       126
 0.897479 140
-line 226: pwcorr: the bonferroni and sidak adjustments are not in tea
+line 239: pwcorr: the bonferroni and sidak adjustments are not in tea
 198
 === 14. outreg2 ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
@@ -287,7 +293,7 @@ outreg2: keep() and drop() may not be combined
 === 15. ssc, net, use ===
 (ssc install estout skipped — tea has no package system; outreg2-style tables are built in)
 (net install xtscc skipped — tea has no package system; outreg2-style tables are built in)
-line 253: use: file /tmp/t96_nosuch.dta not found
+line 266: use: file /tmp/t96_nosuch.dta not found
 601
 === 16. xtreg with more than 64 regressors and robust errors ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))

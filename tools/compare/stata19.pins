@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-five runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-13, on the datasets written
+# Twenty-six runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-13, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -166,6 +166,9 @@
 #     - split, parse(" ") notrim on "  d  e ": five parts, not six: a
 #       parse string at the very end has no part after it
 #     tea 1.6.98 does all four; the pins here are Stata's.
+#   Run 26, against tea 1.6.98: 1685 agreed, 20 differed: the 20 that
+#     stand, and nothing else.  Blocks u1 (53) and v1 (56) are confirmed
+#     whole; "t,u," split at a comma is two parts.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1886,3 +1889,4 @@ PIN v1.tsv2.row5 [|216.875|284.127]
 PIN v1.tsv2.row6 [value|1081.7|2749.0]
 PIN v1.tsv2.row7 [|1314.470|1274.758]
 PIN v1.tsv2.row8 [capital|276.0|447.8]
+PIN u1.split.trailing 0 2
