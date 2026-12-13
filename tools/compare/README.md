@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1540 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1590 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -73,6 +73,7 @@ From an empty working folder (the commands write a few files there):
 | q0-q7 | first comparison of `xtabond`, `xtivreg, fe`, `tsfilter hp` and `bk`, `ucm`, `sspace`, `dfactor`, and of `encode`, `decode`, `destring`, `tostring`, `gsort`; `_b[]` of a name that is not there. Every estimation is under `capture`, with its return code as a pin |
 | r1 | `while` |
 | t1 | `matrix`: a copy of `e(b)`, `e(V)` and `r(gstats)`, elements, `rowsof()`, `colsof()` |
+| t2 | what the VAR follow-ups leave: `e(b)`, `e(V)`, `e(Sigma)` of `var`; the vectors of `vecrank`; `e(b)` of `lpirf`; the irf file |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
@@ -100,18 +101,19 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1493 of the
-1540 that `compare.do` prints, from nineteen runs in StataNow 19.5
+`stata19.pins` holds the results confirmed in Stata so far: 1532 of the
+1590 that `compare.do` prints, from twenty runs in StataNow 19.5
 between 2026-12-09 and 2026-12-12.  Not there: three differences that
 stand (which collinear regressor is omitted, 2; `display` with a format
 of the wrong kind, 2, and `xtabond` without `noconstant`, 1, both on
 purpose), the local linear trend of `ucm`, where Stata stops short of
-the maximum (2), and 40 pins of blocks s1 and t1 that Stata has not
-reached yet.  The eleven ARIMA results of block d4 are in the file
-with a tolerance: block d7 showed that they are Stata's stopping
-point.  Block m10 is confirmed but not listed: tea prints it only when
-the file Stata saved is in the folder, so run the two programs twice in
-a new folder to see it.
+the maximum (2), a matrix subscript out of range, which is not decided
+(1), and the 50 pins of block t2, which Stata has not seen yet.  The
+eleven ARIMA results of block d4 are in the file with a tolerance:
+block d7 showed that they are Stata's stopping point.  Block m10 is
+confirmed but not listed: tea prints it only when the file Stata saved
+is in the folder, so run the two programs twice in a new folder to see
+it.
 
 The log also has a `CURRENTDATE` line with `c(current_date)` as each
 program writes it; `pins.py` says whether the two logs agree on it.

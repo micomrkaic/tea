@@ -23,6 +23,10 @@ typedef struct Estimates {
     double  *b;                      /* K */
     double  *V;                      /* K*K row-major */
     long     N;
+    long     serial;                 /* which estimate this is: est_new and
+                                      * est_clone number them (see the
+                                      * dispatcher: an estimate older than
+                                      * the e() results is not the current one) */
     int      df_r;                   /* residual df */
     int      df_m;                   /* model df = K - omitted - (has_cons?1:0) */
     int      has_cons;

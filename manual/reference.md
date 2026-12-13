@@ -555,19 +555,20 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `irf`
 
 ```
-  irf create[, step(#)] | irf table [irf|oirf] impulse responses after var
+  irf create NAME, set(FILE[, replace]) [step(#) replace]   impulse responses after var, to an irf file
+  irf set FILE[, replace];  irf create[, step(#)] | irf table [irf|oirf]   (in memory, for irf table)
 ```
 
 ## `lpirf`
 
 ```
-  lpirf VAR[, step(#) lags(#)]                local-projection IRFs (Newey SEs)
+  lpirf VAR[, step(#) lags(#)]                local-projection IRFs of one variable (Newey SEs); e(b), e(V)
 ```
 
 ## `vecrank`
 
 ```
-  vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test
+  vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test; e(trace), e(max), e(lambda), e(ll), e(k_ce95)
 ```
 
 ## `newey`

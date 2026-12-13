@@ -7,14 +7,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+long g_est_serial = 0;
 Estimates *est_new(void){
-    return calloc(1, sizeof(Estimates));
+    Estimates *e = calloc(1, sizeof(Estimates));
+    if(e) e->serial = ++g_est_serial;
+    return e;
 }
 
 Estimates *est_clone(const Estimates *src){
     if(!src) return NULL;
     Estimates *e = calloc(1, sizeof *e);
     *e = *src;
+    e->serial = ++g_est_serial;
     /* deep-copy owned arrays */
     if(src->K > 0){
         e->xnames  = malloc(src->K * sizeof *e->xnames);

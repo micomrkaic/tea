@@ -108,6 +108,10 @@ void       ws_free(Workspace *w);
 
 Frame *frame_get(Workspace *w, const char *name);   /* NULL if absent */
 Frame *frame_create(Workspace *w, const char *name); /* empty frame */
+/* read a data file into a frame; take a frame made for the purpose away
+ * (commands.c) */
+int    tea_load_file(Frame *f, Workspace *ws, const char *fn, const char **err);
+void   tea_drop_frame(Workspace *ws, Frame *U);
 void   frame_clear(Frame *f);                        /* drop all data */
 
 int        var_find(Frame *f, const char *name);     /* index or -1 */

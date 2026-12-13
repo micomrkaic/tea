@@ -1,0 +1,108 @@
+=== 1. an old estimate is not the current one ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+3
+(observations now 40)
+predict: no estimates available
+rc = 301
+test: no estimates available
+rc = 301
+estimates store: no estimates available to store
+rc = 301
+=== 2. var: e(b), e(V), e(Sigma) ===
+1 10 10 10 2 2
+1 1 1 1 1 1
+1 1 1
+  1.34042   0.37006  0.034540   9578.40   6112.54   6793.19
+=== 3. vecrank ===
+18 2 2 1 1 1 [vecrank] [constant]
+2 2 2 3 3 3
+ 24.0580   0.4157  23.6423 0.73111 0.02283
+-217.3448 -205.5236 -205.3158 6 9 10 24.2811
+1
+vargranger: the last estimation is not a var (run var first)
+rc = 301
+irf create: the last estimation is not a var (run var first)
+rc = 301
+line 54: matrix e(b) not found
+rc = 111
+=== 4. lpirf ===
+
+lb[1,3]
+               F1.invest1   F2.invest1   F3.invest1
+          y1     1.213878     1.555667     1.484201
+3 3  1.21388  1.48420  0.69044 . [lpirf] 3 2
+Local-projection impulse responses of invest1 to its own shock
+(Jorda 2005; Newey-West SEs, lag = horizon)
+
+  step      estimate   std. error        z     lower 95%   upper 95%
+---------------------------------------------------------------------
+     1       1.21388     0.199981     6.07      0.821924     1.60583
+     2       1.55567     0.690444     2.25      0.202421     2.90891
+     3        1.4842      1.12224     1.32     -0.715342     3.68374
+---------------------------------------------------------------------
+lpirf: tea's lpirf takes one variable (the response to its own shock);
+       it has no local projections between several variables
+rc = 103
+lpirf: lags() is lags(#) or lags(1/#): the lags 1 to #
+rc = 198
+lpirf: lags() is lags(#) or lags(1/#): the lags 1 to #
+rc = 198
+=== 5. the irf file ===
+(file /tmp/tea_reg105.irf updated: irfname one, 3 steps, 2 variables)
+(file /tmp/tea_reg105.irf updated: irfname two, 2 steps, 2 variables)
+irf create: irfname two is already in /tmp/tea_reg105.irf (the option replace replaces it)
+rc = 110
+(file /tmp/tea_reg105.irf updated: irfname two, 1 steps, 2 variables)
+irf create: set() names the file; the results need a name too:
+            irf create NAME, set(FILE)
+rc = 198
+(the active irf file is /tmp/tea_reg105.irf)
+(irfs computed: 2 steps, 2 variables, Cholesky order as given)
+
+Responses to invest1 impulse (simple)
+  step      invest1      invest2
+     0            1            0
+     1      1.34042  0.000124818
+     2      1.47819     0.370303
+
+Responses to invest2 impulse (simple)
+  step      invest1      invest2
+     0            0            1
+     1    -0.238239      0.61394
+     2     0.146039    -0.240142
+(9 vars, 24 obs)
+
+Dataset in memory
+  observations: 24
+  variables:    9
+-------------------------------------------------------------
+variable         type     format     label
+irfname          str      %9s        
+step             double   %9.0g      
+impulse          str      %9s        
+response         str      %9s        
+irf              double   %9.0g      
+oirf             double   %9.0g      
+cirf             double   %9.0g      
+coirf            double   %9.0g      
+fevd             double   %9.0g      
+-------------------------------------------------------------
+
+     irfname |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+         one |         16       66.67       66.67
+         two |          8       33.33      100.00
+-------------+-----------------------------------
+       Total |         24      100.00
++          +          +          +          +           +          +
+| irfname  | step     | impulse  | response | irf       | oirf     |
+| one      | 1        | invest1  | invest1  | 1.34      | 116.3    |
+| one      | 1        | invest1  | invest2  | 0.0001248 | 38.36    |
+| one      | 1        | invest2  | invest1  | -0.2382   | -12.81   |
+| one      | 1        | invest2  | invest2  | 0.6139    | 33.02    |
+1.000000 2
+ 5.28494
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+(file /tmp/tea_reg105b.irf now active)
+(file /tmp/tea_reg105b.irf updated: irfname a, 8 steps, 2 variables)

@@ -94,6 +94,10 @@ static void res_drop_family(MacroKV **tbl,int fam){
     }
 }
 
+/* did the command now running replace the e() results? */
+int tea_e_cleared_now(void);
+int tea_e_cleared_now(void){ return g_e_cleared==g_tea_result_gen; }
+
 void mac_set(MacroKV **tbl,const char *name,const char *val){
     /* A stored result that is not a number is missing: `.', which is
      * what an expression can read.  A hundred places write a result
