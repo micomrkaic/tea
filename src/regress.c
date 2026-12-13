@@ -1642,9 +1642,11 @@ int do_xtreg(Cmd *c)
             if(!D.used[i]) continue;
             if(pv_str){
                 const char *s = pv->str[i] ? pv->str[i] : "";
-                unsigned long h = 1469598103934665603UL;
-                for(; *s; s++){ h ^= (unsigned char)*s; h *= 1099511628211UL; }
-                pid[row] = (double)(h & 0x1fffffffffffffUL);
+                /* 64 bits on every platform: unsigned long is 32 in the
+                 * WebAssembly build, where the hash was cut short */
+                unsigned long long h = 1469598103934665603ULL;
+                for(; *s; s++){ h ^= (unsigned char)*s; h *= 1099511628211ULL; }
+                pid[row] = (double)(h & 0x1fffffffffffffULL);
             } else {
                 pid[row] = pv->num[i];
             }

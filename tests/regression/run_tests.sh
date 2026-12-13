@@ -43,6 +43,8 @@ tier_skip() {
     awk '
         { line=$0
           sub(/^[ \t]+/,"",line)
+          # the rows of an input block are data, not commands
+          if (ininput) { if (line=="end") ininput=0; next }
           if (line=="" || line ~ /^\*/ || line ~ /^\/\//) next
           while (1) {
               if (line ~ /^(capture|quietly|qui|noisily)[ \t]+/) {
@@ -52,6 +54,7 @@ tier_skip() {
               break
           }
           n=split(line, w, /[ \t,]/)
+          if (n>0 && w[1] == "input") ininput=1
           if (n>0 && w[1] != "") print w[1]
         }' "$1" | sort -u > /tmp/tea_tier_cmds.$$
     missing=0

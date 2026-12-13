@@ -2525,9 +2525,9 @@ scalar p1lb = 0
 scalar p1lc = 0
 do p1_loop.do
 display "PIN p1.quietly " p1la " " p1lb " " p1lc
-* Not asked yet: a loop that runs a do-file whose own loop has the
-* exit.  tea: the exit ends the inner do-file's loop; the loop that ran
-* the do-file goes on (3 3 3).
+* A loop that runs a do-file whose own loop has the exit: the exit ends
+* the inner do-file's loop, and the loop that ran the do-file goes on
+* (3 3 3; confirmed in run 18).
 file open `p1h' using p1_loop.do, write replace text
 file write `p1h' "forvalues j = 1/3 {" _n "scalar p1lb = p1lb + 1" _n "exit" _n "}" _n "scalar p1lc = p1lc + 1" _n
 file close `p1h'
@@ -2562,5 +2562,96 @@ local p1e "{"
 display "PIN p1.brace.len " strlen("`p1e'")
 local p1f = strpos("a}b", "}")
 display "PIN p1.brace.pos `p1f'"
+
+* S1. input, append, levelsof, ds, tempvar (tea has them from v1.6.91).
+* Last in the file: if Stata reads an input block otherwise than tea,
+* the lines after it are taken for commands and the run stops here,
+* with every other block done.
+clear
+input str8 s1name s1age float s1w
+alice 30 1.5
+"bob b" 41 .
+carol . 2.25
+end
+display "PIN s1.input.new " _N " [" s1name[2] "] " s1age[3] " " s1w[3]
+save s1_a, replace
+clear
+input str12 s1name s1age str3 s1sex
+dave 50 m
+erin 61 f
+end
+* new variables beside the rows there are
+input byte s1k str2 s1code
+1 aa
+2 bb
+end
+display "PIN s1.input.beside " _N " " s1k[2] " [" s1code[1] "]"
+* rows below, no variable named
+input
+frank 70 m 3 cc
+end
+display "PIN s1.input.below " _N " [" s1name[3] "] " s1age[3] " [" s1code[3] "]"
+* (input with a variable that exists is an error in both programs, and
+* is not pinned: after the error Stata would take the rows for commands)
+drop s1k s1code
+drop in 3
+save s1_b, replace
+use s1_a, clear
+append using s1_b, generate(s1src)
+display "PIN s1.append.N " _N
+quietly summarize s1src
+display "PIN s1.append.src " r(sum) " " r(N)
+display "PIN s1.append.row4 [" s1name[4] "] " s1age[4] " " s1w[4] " [" s1sex[4] "] [" s1sex[1] "]"
+quietly ds
+display "PIN s1.ds.all [`r(varlist)']"
+quietly ds, has(type string)
+display "PIN s1.ds.str [`r(varlist)']"
+quietly ds, not(type string)
+display "PIN s1.ds.num [`r(varlist)']"
+quietly levelsof s1age
+display "PIN s1.levelsof.num " r(r) " [`r(levels)']"
+quietly levelsof s1name, local(s1l)
+display `"PIN s1.levelsof.str [`s1l']"'
+quietly levelsof s1name, clean
+display "PIN s1.levelsof.clean [`r(levels)']"
+quietly levelsof s1sex, missing
+display `"PIN s1.levelsof.missing [`r(levels)']"'
+quietly levelsof s1w, missing
+display "PIN s1.levelsof.nummiss [`r(levels)']"
+quietly levelsof s1age if s1age > 35, local(s1big)
+local s1n = 0
+foreach s1a of local s1big {
+    local s1n = `s1n' + `s1a'
+}
+display "PIN s1.levelsof.loop `s1n'"
+* a value that is no whole number: how is it written?
+generate double s1third = s1age/3
+quietly levelsof s1third
+display "PIN s1.levelsof.real [`r(levels)']"
+tempvar s1t
+generate `s1t' = s1age*2
+quietly summarize `s1t'
+display "PIN s1.tempvar.sum " r(sum)
+* two files; a file to nothing; keep()
+use s1_a, clear
+append using s1_a s1_b
+display "PIN s1.append.two " _N
+clear
+append using s1_a
+display "PIN s1.append.empty " _N
+append using s1_b, keep(s1name)
+capture confirm variable s1sex
+display "PIN s1.append.keep " _rc " " _N
+* a string here, a number there
+clear
+input s1name
+7
+end
+capture append using s1_b
+display "PIN s1.append.clash.rc " _rc " " _N
+capture append using s1_b, force
+display "PIN s1.append.force " _rc " " _N " " s1name[1] " " s1name[2]
+capture erase s1_a.dta
+capture erase s1_b.dta
 
 display "PIN z.done 1"

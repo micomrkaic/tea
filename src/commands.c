@@ -5831,6 +5831,420 @@ static int do_tempname(Cmd *c){
 
 
 
+
+/* ---- append ---------------------------------------------------------- *
+ * append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]
+ * The rows of each file go under the data in memory.  Variables are
+ * matched by name; one that only a file has is added (missing above),
+ * one that only the data in memory have is missing below.  A variable
+ * that is a string on one side and a number on the other is an error
+ * (106) unless force is given, and then the file's values are dropped.
+ * Everything is checked before anything is changed.  nolabel and
+ * nonotes are read and change nothing.                                  */
+static void append_drop_frame(Workspace *ws, Frame *U){
+    for(Frame **pp=&ws->frames; *pp; pp=&(*pp)->next) if(*pp==U){ *pp=U->next; break; }
+    frame_clear(U); free(U);
+}
+static int do_append(Cmd *c){
+    const char *s=c->args; while(*s==' ')s++;
+    if(strncmp(s,"using",5) || (s[5] && s[5]!=' ' && s[5]!='"')){
+        tea_err("append: the files follow the word using:\n"
+                "            append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]\n");
+        return 198;
+    }
+    s+=5;
+    char gen[64]="";
+    int have_gen = opt_value(c->options,"generate",gen,sizeof gen) || opt_value(c->options,"gen",gen,sizeof gen);
+    bool force = opt_present(c->options,"force");
+    (void)opt_present(c->options,"nolabel"); (void)opt_present(c->options,"nonotes");
+    char keep[2048]=""; int have_keep = opt_value(c->options,"keep",keep,sizeof keep);
+    if(have_gen && var_find(c->f,gen)>=0){
+        tea_err("append: variable %s already defined\n", gen); return 110; }
+
+    /* load every file first; nothing in memory changes if one fails */
+    enum { MAXF = 64 };
+    Frame *U[MAXF]; char names[MAXF][256]; int nf=0, rc=0;
+    for(;;){
+        char fn[1024]=""; scan_filename(&s, fn, sizeof fn);
+        if(!fn[0]) break;
+        if(nf==MAXF){ tea_err("append: more than %d files\n", MAXF); rc=198; break; }
+        if(!strchr(fn,'.')) strcat(fn,".dta");
+        char fname[48]; snprintf(fname,sizeof fname,"__append_using%d",nf);
+        Frame *u=frame_create(c->ws,fname);
+        const char *load_err=NULL;
+        int lrc=load_into(u,c->ws,fn,&load_err);
+        if(lrc){
+            if(load_err) tea_err("append: %s\n", load_err);
+            else         tea_err("append: cannot read %s (rc=%d)\n",fn,lrc);
+            append_drop_frame(c->ws,u); rc=lrc; break;
+        }
+        /* keep(): only these variables of the file */
+        if(have_keep){
+            int *ki=NULL, nk=varlist_expand(u,keep,&ki);
+            if(nk<1){ tea_err("append: keep(%s): no such variable in %s\n", keep, fn);
+                      free(ki); append_drop_frame(c->ws,u); rc=111; break; }
+            for(int j=u->nvar-1;j>=0;j--){
+                int in=0; for(int k=0;k<nk;k++) if(ki[k]==j){ in=1; break; }
+                if(!in){
+                    Variable *v=&u->vars[j];
+                    if(v->type==VT_STR && v->str){ for(size_t r=0;r<u->nobs;r++) free(v->str[r]); }
+                    free(v->num); free(v->str);
+                    memmove(&u->vars[j],&u->vars[j+1],(size_t)(u->nvar-j-1)*sizeof(Variable));
+                    u->nvar--;
+                }
+            }
+            free(ki);
+        }
+        /* a string here and a number there */
+        for(int j=0;j<u->nvar && !rc;j++){
+            int m=var_find(c->f,u->vars[j].name);
+            if(m>=0 && c->f->vars[m].type!=u->vars[j].type && !force){
+                tea_err("append: variable %s is %s in memory and %s in %s\n"
+                        "        (force appends the file and leaves its values of %s missing)\n",
+                        u->vars[j].name,
+                        c->f->vars[m].type==VT_STR?"a string":"numeric",
+                        u->vars[j].type==VT_STR?"a string":"numeric", fn, u->vars[j].name);
+                rc=106;
+            }
+        }
+        /* the same check between the files, for a variable new to memory */
+        for(int j=0;j<u->nvar && !rc;j++) for(int g=0;g<nf && !rc;g++){
+            int m=var_find(U[g],u->vars[j].name);
+            if(m>=0 && var_find(c->f,u->vars[j].name)<0 && U[g]->vars[m].type!=u->vars[j].type && !force){
+                tea_err("append: variable %s is %s in %s and %s in %s\n", u->vars[j].name,
+                        U[g]->vars[m].type==VT_STR?"a string":"numeric", names[g],
+                        u->vars[j].type==VT_STR?"a string":"numeric", fn);
+                rc=106;
+            }
+        }
+        if(rc){ append_drop_frame(c->ws,u); break; }
+        snprintf(names[nf],sizeof names[nf],"%.255s",fn);
+        U[nf++]=u;
+    }
+    if(!rc && nf==0){ tea_err("append: no file given after using\n"); rc=198; }
+    if(rc){ for(int g=0;g<nf;g++) append_drop_frame(c->ws,U[g]); return rc; }
+
+    size_t n0=c->f->nobs; int nv0=c->f->nvar; size_t added=0;
+    for(int g=0;g<nf;g++){
+        Frame *u=U[g];
+        size_t nm=c->f->nobs, nu=u->nobs;
+        for(int j=0;j<u->nvar;j++){
+            if(var_find(c->f,u->vars[j].name)<0){
+                Variable *nv=var_add(c->f,u->vars[j].name,u->vars[j].type);
+                snprintf(nv->vlabel,sizeof nv->vlabel,"%s",u->vars[j].vlabel);
+                snprintf(nv->format,sizeof nv->format,"%s",u->vars[j].format);
+                snprintf(nv->vallab,sizeof nv->vallab,"%s",u->vars[j].vallab);
+            }
+        }
+        frame_set_nobs(c->f,nm+nu);
+        for(int j=0;j<u->nvar;j++){
+            Variable *src=&u->vars[j];
+            Variable *dst=&c->f->vars[var_find(c->f,src->name)];
+            if(dst->type!=src->type) continue;          /* force: left missing */
+            if(src->type==VT_NUM){ for(size_t r=0;r<nu;r++) dst->num[nm+r]=src->num[r]; }
+            else { for(size_t r=0;r<nu;r++) str_set(dst,nm+r,str_get(src,r)); }
+        }
+        added+=nu;
+    }
+    if(have_gen){
+        Variable *gv=var_add(c->f,gen,VT_NUM);
+        size_t r=0;
+        for(;r<n0;r++) gv->num[r]=0;
+        for(int g=0;g<nf;g++) for(size_t k=0;k<U[g]->nobs;k++) gv->num[r++]=g+1;
+    }
+    int newvars=c->f->nvar-nv0-(have_gen?1:0);
+    for(int g=0;g<nf;g++) append_drop_frame(c->ws,U[g]);
+    frame_unsort(c->f);
+    if(!c->quiet){
+        printf("(%zu observation%s appended from %d file%s", added, added==1?"":"s", nf, nf==1?"":"s");
+        if(newvars>0) printf("; %d variable%s new to the data in memory", newvars, newvars==1?"":"s");
+        printf(")\n");
+    }
+    return 0;
+}
+
+/* ---- levelsof -------------------------------------------------------- *
+ * levelsof var [if] [in] [, local(name) clean separate(text) missing]
+ * The distinct values of a variable, in order: numbers ascending,
+ * strings in byte order.  Shown, left in r(levels), counted in r(r),
+ * and put into a local macro when local() names one.  Strings go in
+ * compound quotes unless clean is given.  Missing values are left out
+ * unless missing is given.                                              */
+static int lv_cmp_num(const void *a,const void *b){
+    double x=*(const double*)a,y=*(const double*)b;
+    int mx=sv_is_miss(x), my=sv_is_miss(y);          /* missing goes last */
+    if(mx||my) return mx-my;
+    return x<y?-1:x>y;
+}
+static int lv_cmp_str(const void *a,const void *b){ return strcmp(*(char*const*)a,*(char*const*)b); }
+static int do_levelsof(Cmd *c){
+    int *vv=NULL, nv=varlist_expand(c->f,c->varlist,&vv);
+    if(nv!=1){ tea_err("levelsof: one variable\n"); free(vv); return nv<1?111:103; }
+    Variable *v=&c->f->vars[vv[0]]; free(vv);
+    Node *ifn=NULL; const char *pe;
+    if(c->ifexp[0]){ ifn=expr_parse(c->ifexp,c->f,&pe); if(!ifn){ tea_err("if error: %s\n", pe); return 111; } }
+    char mac[64]=""; int have_mac=opt_value(c->options,"local",mac,sizeof mac);
+    bool clean=opt_present(c->options,"clean"), wantmiss=opt_present(c->options,"missing");
+    char sep[64]=" "; if(opt_value(c->options,"separate",sep,sizeof sep)) unquote_str(sep);
+    EvalCtx ec={0}; ec.f=c->f;
+    size_t n=0, cap=c->f->nobs?c->f->nobs:1;
+    double *xs=NULL; char **ss=NULL;
+    if(v->type==VT_NUM) xs=malloc(cap*sizeof(double)); else ss=malloc(cap*sizeof(char*));
+    for(size_t i=0;i<c->f->nobs;i++){
+        if(c->in_lo>0&&(long)i+1<c->in_lo)continue;
+        if(c->in_hi>0&&(long)i+1>c->in_hi)continue;
+        if(ifn){ec.i=i;ec.n=(long)i+1;ec.N=(long)c->f->nobs;if(!expr_eval_bool(ifn,&ec))continue;}
+        if(v->type==VT_NUM){ if(sv_is_miss(v->num[i]) && !wantmiss) continue; xs[n++]=v->num[i]; }
+        else { const char *t=str_get(v,i); if(!t[0] && !wantmiss) continue; ss[n++]=(char*)t; }
+    }
+    node_free(ifn);
+    size_t L=0, blen=256; char *buf=malloc(blen); buf[0]=0; long nlev=0;
+    #define LV_PUT(txt) do{ size_t k_=strlen(txt); if(L+k_+2>blen){ blen=(L+k_+2)*2; buf=realloc(buf,blen);} memcpy(buf+L,txt,k_+1); L+=k_; }while(0)
+    if(v->type==VT_NUM){
+        qsort(xs,n,sizeof(double),lv_cmp_num);
+        for(size_t i=0;i<n;i++){
+            if(i && xs[i]==xs[i-1]) continue;
+            if(i && sv_is_miss(xs[i]) && sv_is_miss(xs[i-1])) continue;
+            char nb[48];
+            if(sv_is_miss(xs[i])) snprintf(nb,sizeof nb,"."); else tea_macro_num_text(xs[i],nb,sizeof nb);
+            if(nlev) LV_PUT(sep);
+            LV_PUT(nb); nlev++;
+        }
+    } else {
+        qsort(ss,n,sizeof(char*),lv_cmp_str);
+        for(size_t i=0;i<n;i++){
+            if(i && !strcmp(ss[i],ss[i-1])) continue;
+            if(nlev) LV_PUT(sep);
+            if(clean) LV_PUT(ss[i]);
+            else { LV_PUT("`\""); LV_PUT(ss[i]); LV_PUT("\"'"); }
+            nlev++;
+        }
+    }
+    #undef LV_PUT
+    if(!c->quiet) printf("%s\n", buf);
+    mac_set(&c->ip->rret,"r(levels)",buf);
+    { char nb[32]; snprintf(nb,sizeof nb,"%ld",nlev); mac_set(&c->ip->rret,"r(r)",nb); }
+    if(have_mac) mac_set(&c->ip->locals,mac,buf);
+    free(buf); free(xs); free(ss);
+    return 0;
+}
+
+/* ---- ds -------------------------------------------------------------- *
+ * ds [varlist] [, has(type numeric|string) not(type numeric|string)]
+ * The names of the variables, in the order of the data, shown and left
+ * in r(varlist).                                                        */
+static int do_ds(Cmd *c){
+    int *vv=NULL, nv;
+    const char *a=c->varlist; while(*a==' ')a++;
+    if(*a) nv=varlist_expand(c->f,a,&vv);
+    else { nv=c->f->nvar; vv=malloc((size_t)(nv?nv:1)*sizeof(int)); for(int j=0;j<nv;j++) vv[j]=j; }
+    if(nv<0){ free(vv); return 111; }
+    char has[64]="", not_[64]="";
+    int h=opt_value(c->options,"has",has,sizeof has), nt=opt_value(c->options,"not",not_,sizeof not_);
+    int want=-1;     /* -1 any, VT_NUM, VT_STR */
+    const char *spec = h ? has : nt ? not_ : NULL;
+    if(spec){
+        char kw[32]="", ty[32]="";
+        if(sscanf(spec,"%31s %31s",kw,ty)!=2 || strcmp(kw,"type") ||
+           (strcmp(ty,"numeric") && strcmp(ty,"string"))){
+            tea_err("ds: has() and not() take  type numeric  or  type string\n");
+            free(vv); return 198;
+        }
+        want = !strcmp(ty,"numeric") ? VT_NUM : VT_STR;
+        if(nt && !h) want = (want==VT_NUM) ? VT_STR : VT_NUM;
+    }
+    size_t L=0, blen=256; char *buf=malloc(blen); buf[0]=0; int shown=0, col=0;
+    for(int j=0;j<nv;j++){
+        Variable *v=&c->f->vars[vv[j]];
+        if(!strcmp(v->name,"__tea_in")) continue;
+        if(want>=0 && (int)v->type!=want) continue;
+        size_t k=strlen(v->name);
+        if(L+k+2>blen){ blen=(L+k+2)*2; buf=realloc(buf,blen); }
+        if(L) buf[L++]=' ';
+        memcpy(buf+L,v->name,k+1); L+=k;
+        if(!c->quiet){
+            int w=(int)k<12?12:(int)k+1;
+            if(col+w>78 && col){ printf("\n"); col=0; }
+            printf("%-*s",w,v->name); col+=w;
+        }
+        shown++;
+    }
+    if(!c->quiet && shown) printf("\n");
+    mac_set(&c->ip->rret,"r(varlist)",buf);
+    free(buf); free(vv);
+    return 0;
+}
+
+/* ---- tempvar --------------------------------------------------------- *
+ * tempvar name [name ...]
+ * Each name becomes a local macro holding a variable name that is not
+ * in use.  The variable is made by whoever generates it; when the
+ * do-file that asked for the name ends, the variable is dropped.        */
+int g_do_depth = 0;                 /* do-files running inside do-files */
+static struct TmpVar { char name[33]; int depth; struct TmpVar *next; } *g_tmpvars = NULL;
+static int g_tmpvar_seq = 0;
+static void drop_var_named(Frame *f, const char *name);
+/* drop the variables whose temporary names were asked for at this
+ * do-file depth or deeper, and forget the names */
+static void tempvars_drop(Frame *f, int depth){
+    struct TmpVar **pp=&g_tmpvars;
+    while(*pp){
+        if((*pp)->depth>=depth){
+            struct TmpVar *t=*pp; *pp=t->next;
+            if(f) drop_var_named(f,t->name);
+            free(t);
+        } else pp=&(*pp)->next;
+    }
+}
+static int do_tempvar(Cmd *c){
+    const char *q=c->args; char t[64]; int consumed, any=0;
+    while(sscanf(q,"%63s%n",t,&consumed)==1){
+        char val[33];
+        do { snprintf(val,sizeof val,"__%06d", g_tmpvar_seq++); } while(var_find(c->f,val)>=0);
+        mac_set(&c->ip->locals, t, val);
+        struct TmpVar *tv=malloc(sizeof *tv);
+        snprintf(tv->name,sizeof tv->name,"%s",val); tv->depth=g_do_depth; tv->next=g_tmpvars; g_tmpvars=tv;
+        any=1;
+        q+=consumed; while(*q==' ')q++;
+        if(!*q)break;
+    }
+    if(!any){ tea_err("tempvar: give the name of a macro:  tempvar touse\n"); return 198; }
+    return 0;
+}
+
+
+/* ---- input ----------------------------------------------------------- *
+ * input [type] var [[type] var ...]
+ *   row of values
+ *   ...
+ * end
+ * A type (byte int long float double, str or str#) goes with the
+ * variable after it; a variable with none is a number.  Values are
+ * separated by blanks or commas; a string with a blank in it goes in
+ * double quotes; . is missing.
+ *   - the variables are new and there are no data: they are made
+ *   - they are new and there are data: they are added to the rows there
+ *     are, from the first (more rows than the data have add rows)
+ *   - no variable is named: the rows are added below, a value for every
+ *     variable of the data
+ *   - a variable named exists already: an error (110)
+ * The session collects the rows (tea_session_feed) and calls this at
+ * `end'.  Nothing is changed unless every row reads.                     */
+int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int first_line);
+static int input_field(const char **ps, char *out, size_t outsz, int *quoted){
+    const char *s=*ps; while(*s==' '||*s=='\t'||*s==',') s++;
+    *quoted=0;
+    if(!*s || *s=='\r' || *s=='\n'){ *ps=s; return 0; }
+    size_t w=0;
+    if(*s=='"'){ s++; *quoted=1;
+        while(*s && *s!='"' && w<outsz-1) out[w++]=*s++;
+        if(*s=='"') s++;
+    } else {
+        while(*s && *s!=' ' && *s!='\t' && *s!=',' && *s!='\r' && *s!='\n' && w<outsz-1) out[w++]=*s++;
+    }
+    out[w]=0; *ps=s; return 1;
+}
+int tea_input_finish(Interp *ip, const char *header, char **rows, int n, int first_line){
+    Frame *f=ip->ws->cur;
+    enum { MAXV = 512 };
+    char (*names)[33]=calloc(MAXV,33); int *isstr=calloc(MAXV,sizeof(int)); int nv=0, rc=0;
+    const char *s=header+5;
+    int pend_str=-1;                       /* type word waiting for its variable */
+    char tok[128];
+    while(sscanf(s," %127s",tok)==1 && !rc){
+        s=strstr(s,tok)+strlen(tok);
+        if(tok[0]==',') break;             /* options: none are taken */
+        int is_type=0, tstr=0;
+        if(!strcmp(tok,"byte")||!strcmp(tok,"int")||!strcmp(tok,"long")||!strcmp(tok,"float")||!strcmp(tok,"double")){ is_type=1; tstr=0; }
+        else if(!strncmp(tok,"str",3)){
+            const char *d=tok+3; int alld=1; for(;*d;d++) if(!isdigit((unsigned char)*d)) alld=0;
+            if(alld || !strcmp(tok,"strL")){ is_type=1; tstr=1; }
+        }
+        if(is_type){
+            if(pend_str>=0){ tea_err("input: two types in a row before %s\n", tok); rc=198; }
+            pend_str=tstr; continue;
+        }
+        if(nv==MAXV){ tea_err("input: more than %d variables\n", MAXV); rc=198; break; }
+        if(!(isalpha((unsigned char)tok[0])||tok[0]=='_') || strlen(tok)>32){
+            tea_err("input: %s is not a variable name\n", tok); rc=198; break; }
+        snprintf(names[nv],33,"%s",tok);
+        isstr[nv]= pend_str>0; pend_str=-1; nv++;
+    }
+    if(!rc && pend_str>=0){ tea_err("input: a type with no variable after it\n"); rc=198; }
+    int mode=0;                             /* 1 new, 2 append below */
+    if(!rc){
+        if(nv==0){
+            if(f->nvar==0){ tea_err("input: name the variables:  input x y\n"); rc=198; }
+            else { mode=2; nv=f->nvar<MAXV?f->nvar:MAXV;
+                   for(int j=0;j<nv;j++){ snprintf(names[j],33,"%s",f->vars[j].name); isstr[j]=f->vars[j].type==VT_STR; } }
+        } else {
+            mode=1;
+            for(int j=0;j<nv && !rc;j++) if(var_find(f,names[j])>=0){
+                tea_err("input: variable %s already defined\n"
+                        "       (to add rows to the data, give input with no variable names)\n", names[j]);
+                rc=110; }
+        }
+    }
+    /* read every row before touching the data */
+    double *num=NULL; char **str=NULL; int nr=0;
+    if(!rc){
+        num=malloc((size_t)(n?n:1)*nv*sizeof(double)); str=calloc((size_t)(n?n:1)*nv,sizeof(char*));
+        for(int r=0;r<n && !rc;r++){
+            const char *p=rows[r]; char fld[2048]; int q;
+            /* a blank row is skipped */
+            const char *t=p; while(*t==' '||*t=='\t'||*t=='\r'||*t=='\n') t++;
+            if(!*t) continue;
+            for(int j=0;j<nv && !rc;j++){
+                if(!input_field(&p,fld,sizeof fld,&q)){
+                    tea_err("input: row %d (line %d) has %d value%s, and there are %d variables\n",
+                            nr+1, first_line+1+r, j, j==1?"":"s", nv); rc=198; break; }
+                if(isstr[j]) str[(size_t)nr*nv+j]=strdup(fld);
+                else {
+                    if(!q && (!strcmp(fld,".") )) num[(size_t)nr*nv+j]=SV_MISS;
+                    else { char *e; double x=strtod(fld,&e);
+                        if(q || e==fld || *e){
+                            tea_err("input: row %d (line %d): %s is not a number, and %s is a numeric variable\n"
+                                    "       (give the variable a string type:  input str20 %s)\n",
+                                    nr+1, first_line+1+r, fld, names[j], names[j]); rc=198; break; }
+                        num[(size_t)nr*nv+j]=x; }
+                }
+            }
+            if(!rc){ if(input_field(&p,fld,sizeof fld,&q)){
+                tea_err("input: row %d (line %d) has more values than the %d variables\n", nr+1, first_line+1+r, nv); rc=198; }
+                else nr++; }
+        }
+    }
+    if(!rc){
+        size_t base;
+        if(mode==1){
+            base=0;
+            for(int j=0;j<nv;j++){ Variable *v=var_add(f,names[j],isstr[j]?VT_STR:VT_NUM); (void)v; }
+            if((size_t)nr>f->nobs) frame_set_nobs(f,(size_t)nr);
+        } else {
+            base=f->nobs; frame_set_nobs(f,f->nobs+(size_t)nr);
+        }
+        for(int j=0;j<nv;j++){
+            Variable *v=&f->vars[var_find(f,names[j])];
+            for(int r=0;r<nr;r++){
+                if(isstr[j]) str_set(v,base+r,str[(size_t)r*nv+j]);
+                else v->num[base+r]=num[(size_t)r*nv+j];
+            }
+        }
+        frame_unsort(f);
+    }
+    if(str){ for(size_t k=0;k<(size_t)(n?n:1)*nv;k++) free(str[k]); }
+    free(str); free(num); free(names); free(isstr);
+    return rc;
+}
+/* input reached as a command: it stands in a block, where the rows
+ * after it are the block's statements and cannot be read as data */
+static int do_input_misplaced(Cmd *c){
+    (void)c;
+    tea_err("input: the rows of data follow the command up to a line that says end,\n"
+            "       at the top level of a do-file or at the prompt (not inside a loop or block)\n");
+    return 198;
+}
+
 /* ---- ttest ----------------------------------------------------------- *
  * Stata [R] ttest, the three everyday forms:
  *   ttest var == #                 one-sample
@@ -6769,19 +7183,19 @@ static int do_help(Cmd *c){
      * added (and test 77 asserts the leftover set is empty). */
     static const struct { const char *key, *title, *names; } CATS[] = {
         {"data",       "Data in & out",
-         "use save sysuse import export clear preserve restore frame compress"},
+         "use save sysuse import export input clear preserve restore frame compress"},
         {"create",     "Create & modify variables",
          "generate replace egen drop keep rename order aorder recode encode "
          "decode destring tostring label format ipolate"},
         {"explore",    "Explore & summarize",
-         "describe list summarize tabstat tabulate tab1 codebook count correlate "
+         "describe ds list summarize tabstat tabulate tab1 levelsof codebook count correlate "
 #ifndef TEA_DECAF
          "corr pwcorr ttest isid duplicates"},
 #else
          "corr pwcorr isid duplicates"},
 #endif
         {"reshape",    "Sort, reshape & combine",
-         "sort gsort reshape merge collapse"},
+         "sort gsort reshape merge append collapse"},
         {"graphics",   "Graphics",
          "twoway graph scatter line histogram"},
 #ifndef TEA_DECAF
@@ -6802,7 +7216,7 @@ static int do_help(Cmd *c){
 #endif
         {"files",      "Session, files & programming",
          "help pwd cd mkdir dir ls rmdir erase copy do log history version "
-         "exit which ssc net file type confirm tempfile tempname error status"},
+         "exit which ssc net file type confirm tempfile tempname tempvar error status"},
         {NULL,NULL,NULL}
     };
     /* does a space-separated names string contain nm? */
@@ -7136,6 +7550,8 @@ static int do_restore(Cmd *c){
 extern int g_exit_requested;        /* defined in interp.c */
 extern int g_exit_code;
 extern int g_exit_all;
+extern int g_do_depth;
+static void tempvars_drop(Frame *f, int depth);
 static int do_dofile(Cmd *c){
     char fn[1024]=""; const char *s=c->varlist; scan_filename(&s, fn, sizeof fn);
     if(!fn[0]){ tea_err("do: filename required\n"); return 198; }
@@ -7149,7 +7565,10 @@ static int do_dofile(Cmd *c){
     extern int g_loop_depth;
     int saved_depth = g_loop_depth;
     g_loop_depth = 0;
+    g_do_depth++;
     int rc = run_stream(c->ip, fp, false);
+    tempvars_drop(c->ws->cur, g_do_depth);   /* the do-file's tempvars go with it */
+    g_do_depth--;
     g_loop_depth = saved_depth;
     g_current_line = saved;
     fclose(fp);
@@ -7425,6 +7844,11 @@ Disp TABLE[]={
     {"collapse",do_collapse,1,
         "collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups\n"
         "      e.g.  collapse (mean) gdp pop, by(region year)"},
+    {"append",do_append,0,"append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below"},
+    {"levelsof",do_levelsof,1,"levelsof var [if] [in] [, local(name) clean separate(text) missing]   the distinct values, in r(levels)"},
+    {"ds",do_ds,0,"ds [varlist] [, has(type numeric|string) not(type ...)]   variable names, in r(varlist)"},
+    {"tempvar",do_tempvar,0,"tempvar name [name ...]                       local macros holding unused variable names; dropped when the do-file ends"},
+    {"input",do_input_misplaced,0,"input [type] var [[type] var ...] / rows / end   type in rows of data"},
     {"merge",do_merge,1,
         "merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file\n"
         "      e.g.  merge 1:1 country year using gdp.tea   (m:m is rejected by design)"},
@@ -7642,7 +8066,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"encode",0},{"decode",0},{"destring",0},{"tostring",0},{"codebook",0},
     {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
     {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",Q_ROWS},{"xtsum",Q_ROWS},
-    {"reshape",0},{"merge",0},
+    {"reshape",0},{"merge",0},{"append",0},{"ds",0},{"levelsof",Q_ROWS},
 #ifndef TEA_DECAF
     /* estimation */
     {"regress",Q_ROWS|Q_W},{"reg",Q_ROWS|Q_W},
