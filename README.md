@@ -87,8 +87,9 @@ Stata's, and tea follows Stata's documented conventions for missing values,
 
 | Command                 | Notes |
 |-------------------------|-------|
-| `scatter`, `line`, `histogram` | Single-series plots with `title()`, `saving()`, `if`/`in` |
-| `twoway`                | Overlays of `scatter`, `line`, `connected`, `lowess` series |
+| `scatter`, `line`, `tsline`, `histogram`, `kdensity` | Single plots with the options of `twoway`, several y variables, `if`/`in`, `by()` panels |
+| `twoway`                | Overlays of `scatter`, `line`, `connected`, `area`, `bar`, `histogram`, `kdensity`, `lowess`, `lfit`, `qfit` |
+| `graph bar`, `graph hbar` | Bars of a statistic by category: `over()`, `asyvars`, `stack`, `percentages` |
 | `graph box`             | Grouped box plots with `over()` |
 | `graph combine`         | Compose named graphs into one figure |
 
@@ -455,11 +456,13 @@ sits on it.
 
 ## Plots, browser, embedding, bundled data
 
-- **SVG plotting, no dependencies**: `scatter`, `line`, `histogram` (`hist`)
-  with `[if]`/`[in]`, `title() xtitle() ytitle()`, `saving()`, `bins()`,
-  `freq`, `sort`, `noview`; `twoway` overlays, `graph box`, and
+- **SVG plotting, no dependencies**: `scatter`, `line`, `tsline`,
+  `histogram` (`hist`), `kdensity` with `[if]`/`[in]` and the options of
+  `twoway` (colors, markers, titles, legend, reference lines, axis
+  labels); `twoway` overlays with bars, areas, `lowess`, `lfit`, `qfit`;
+  `by()` panels; `graph bar`, `graph hbar`, `graph box` and
   `graph combine` on the same engine.  A self-contained renderer
-  (`src/plot.c`) writes publication-grade vector SVG — no gnuplot, no
+  (`src/graph.c`) writes publication-grade vector SVG — no gnuplot, no
   graphics library.  In the REPL, plots open in the OS viewer; in
   do-files they only write files, so batch runs stay deterministic.
   Golden-SVG regression test included.
@@ -508,7 +511,7 @@ ignores a qualifier: `make qual-test` checks that.
 
 `tools/compare/` has a do-file that runs unchanged in tea and in Stata and
 a script that compares the two logs, result by result.  It needs your own
-copy of Stata.  The do-file prints 1704 results; the 1696 confirmed in
+copy of Stata.  The do-file prints 1817 results; the 1696 confirmed in
 StataNow 19.5 so far are kept in `tools/compare/stata19.pins`, and
 `make compare-test` checks tea against them on every build.  They cover
 data management, linear and panel models (balanced and not), factor

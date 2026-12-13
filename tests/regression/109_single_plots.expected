@@ -1,0 +1,139 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 60)
+(saved /tmp/t109.dta)
+=== 1. scatter and line with twoway's options ===
+(graph written to /tmp/t109.svg, n=40)
+hollow circles (20 and the key): 21
+diamonds in cranberry (20 and the key): 21
+title without its quotes, subtitle, two legend texts: 4
+the dashed xline: 1
+x title, the variable's label: 1
+(4 vars, 20 obs)
+(graph written to /tmp/t109.svg, n=59)
+three lines: 3
+one of them dashed: 1
+legend: label, name, operator: 3
+=== 2. the order of the data, and sort ===
+(4 vars, 20 obs)
+(graph written to /tmp/t109.svg, n=20)
+the line begins at the right, with the last year: 1
+(4 vars, 20 obs)
+(graph written to /tmp/t109.svg, n=20)
+with sort it begins at the right: 0
+and at the left: 1
+=== 3. plots joined by ||, fits, in ===
+(4 vars, 20 obs)
+(graph written to /tmp/t109.svg, n=80)
+two fitted lines: 2
+their keys: 2
+points of the scatter (18 and the key): 19
+(4 vars, 20 obs)
+(graph written to tea_graph.svg, n=26)
+(graph written to g109.svg, n=14)
+(graph written to g109b.svg, n=20)
+g109b  g109
+(graph written to /tmp/t109.svg, n=2)
+ 279.5507
+=== 3b. tsline, dates on the axis, an option of the graph inside a plot ===
+number of observations set to 24
+(24 values changed)
+(24 values changed)
+(24 values changed)
+line 84: tsline: time variable not set; use tsset
+rc = 111
+(graph written to /tmp/t109.svg, n=40)
+(graph written to g109c.svg, n=40)
+two lines: 2
+ttitle() is the x title: 1
+ticks written as quarters: 1
+(4 vars, 20 obs)
+(graph written to /tmp/t109.svg, n=20)
+reference lines from inside the plot: 1
+(4 vars, 20 obs)
+=== 4. what is not drawn is named; what is wrong is an error ===
+line 104: warning: scatter: not drawn by tea: jitter, connect
+(graph written to tea_graph.svg, n=20)
+line 105: warning: line: not drawn by tea: recast, text, caption, yaxis
+(graph written to tea_graph.svg, n=20)
+=== 4b. weights: the size of a marker, and the fit ===
+(graph written to /tmp/t109.svg, n=20)
+one marker of the largest size: 1
+the others of other sizes: 19
+(4 vars, 20 obs)
+(graph written to /tmp/t109.svg, n=24)
+(graph written to g109w.svg, n=22)
+(graph written to tea_graph.svg, n=22)
+line 120: line: weights are not supported by `line'
+rc = 101
+line 122: twoway: weights are not supported by `line'
+rc = 101
+line 124: scatter: weights are not supported by `lowess'
+rc = 101
+line 126: scatter: iweight is not supported by this command
+rc = 101
+line 128: negative weights encountered
+rc = 402
+(graph written to tea_graph.svg, n=40)
+line 131: scatter: a plot needs `scatter yvar xvar'
+rc = 198
+line 133: line: variable nosuch not found
+rc = 111
+line 135: twoway: unknown plot type `spike' (tea has: scatter line connected tsline area bar histogram kdensity lowess lfit qfit)
+rc = 198
+(graph written to tea_graph.svg, n=0)
+rc = 0
+=== 5. histogram ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(bin=14, start=0.93, width=106.12643)
+(graph written to tea_graph.svg, n=200)
+200 14  106.1264 .93 .93 1486.7 1
+(bin=6, start=33.1, width=242.26667)
+(graph written to tea_graph.svg, n=45)
+6
+(bin=8, start=0.93, width=185.72125)
+(graph written to /tmp/t109.svg, n=200)
+8  185.7212   37144.2500
+eight bars in the color asked for: 8
+the normal curve: 1
+title, subtitle, y title: 3
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(bin=15, start=0, width=100)
+(graph written to tea_graph.svg, n=200)
+15 100 0 10000
+(start=1935, width=1)
+(graph written to tea_graph.svg, n=200)
+20 1 1935 1
+(200 values changed)
+(start=967.5, width=0.5)
+(graph written to tea_graph.svg, n=200)
+20 .5 967.5
+(bin=5, start=257.7, width=245.8)
+(graph written to h109.svg, n=20)
+20 5
+(bin=7, start=0.93, width=212.25286)
+(graph written to tea_graph.svg, n=200)
+7
+(bin=6, start=-207.6, width=103.46667)
+(graph written to tea_graph.svg, n=190)
+190
+(bin=45, start=257.7, width=27.311111)
+(graph written to tea_graph.svg, n=20)
+rc = 0
+line 173: histogram: bin() and width() are two ways to say the same; give one
+rc = 198
+line 175: histogram: start(100) is above the smallest value, 0.93
+rc = 198
+line 177: histogram: one of density, fraction, frequency, percent
+rc = 198
+line 179: histogram: bin() does not go with discrete (the bins are the values; width() sets their step)
+rc = 198
+line 181: syntax: histogram var [if] [in] [, bin(#) width(#) start(#) frequency options]
+rc = 198
+line 183: no observations
+rc = 2000
+(200 values changed)
+line 186: histogram: s is a string variable
+rc = 111
+(bin=14, start=0.93, width=106.12643)
+line 188: warning: histogram: not drawn by tea: horizontal, kdenopts
+(graph written to tea_graph.svg, n=200)

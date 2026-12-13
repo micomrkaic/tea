@@ -78,7 +78,7 @@ logit employed education experience
 poisson visits chronic income
 arima y, arima(1 0 1)
 var dy dx, lags(1/2)
-twoway (scatter y x) (line yhat x)
+twoway (scatter y x) (line yhat x, sort)
 predict yhat
 estimates store m1
 estimates table m1 m2, se

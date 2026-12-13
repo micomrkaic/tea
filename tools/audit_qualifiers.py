@@ -6,7 +6,7 @@ A tea command line can carry `if exp`, `in range`, a `[weight=exp]` and a
 if it were not there prints an answer to a question nobody asked.  This
 script runs each command below with and without each qualifier and
 compares everything the run printed (plus a summary of the data it left
-behind):
+behind, and the graph it drew, if it drew one):
 
     output changed        the qualifier was honoured            ok
     command refused       return code not zero                  ok
@@ -62,6 +62,13 @@ REPORT = [
     (PANEL, "line invest year"),
     (PANEL, "histogram invest"),
     (PANEL, "twoway scatter invest value"),
+    (PANEL, "twoway (scatter invest value) (lfit invest value)"),
+    (PANEL, "scatter invest value || lfit invest value"),
+    (SERIES, "tsline lp"),
+    (PANEL, "kdensity invest"),
+    (PANEL, "twoway (histogram invest) (kdensity invest)"),
+    (PANEL, "scatter invest value, by(hi)"),
+    (PANEL, "graph bar invest, over(hi)"),
     (SERIES, "arima lp, arima(1,1,0)"),
     (SERIES, "newey lp t, lag(2)"),
     (SERIES, "dfuller lp"),
@@ -114,13 +121,18 @@ def word(cmd):
 
 
 def run(text):
-    for f in ("o.dta", "o.csv", "o.xlsx"):
+    for f in ("o.dta", "o.csv", "o.xlsx", "tea_graph.svg"):
         if os.path.exists(f):
             os.remove(f)
     with open("a.do", "w") as fh:
         fh.write(text)
     r = subprocess.run([TEA, "a.do"], capture_output=True, text=True, timeout=300)
-    return r.returncode, r.stdout
+    out = r.stdout
+    # a graph command prints one line whatever it drew: the graph is its output
+    if os.path.exists("tea_graph.svg"):
+        with open("tea_graph.svg") as fh:
+            out += fh.read()
+    return r.returncode, out
 
 
 def with_qual(cmd, q):

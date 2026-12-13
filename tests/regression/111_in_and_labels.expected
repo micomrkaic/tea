@@ -1,0 +1,29 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+  5
+  5
+  1
+  200
+  1
+  1
+  6
+
+    Variable |          N        Mean    Std. dev.         Min         Max
+-------------+--------------------------------------------------------------
+      invest |          5       5.148        1.209        3.42        6.53
+     +          +
+     | year     |
+ 199.| 1953     |
+ 200.| 1954     |
+10 1935 1944
+  0
+  0
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+size:
+          1 B
+          0 S
+(saved /tmp/t111.csv: 200 observations, 5 variables)
+(5 vars, 200 obs)
+rc = 0
+size:
+          1 b
+          0 s

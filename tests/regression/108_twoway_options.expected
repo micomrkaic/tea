@@ -23,7 +23,7 @@ the four y ticks listed: 4
 horizontal grid lines with nogrid: 0
 === 3. what is not drawn is named ===
 (4 vars, 20 obs)
-line 70: warning: twoway: not drawn by tea: bogus, legend(order(- "text")), nosuch, yscale(log) or yscale(reverse), the text of a tick, text
+line 70: warning: twoway: not drawn by tea: legend(order(- "text")), nosuch, yscale(log) or yscale(reverse), the text of a tick, text, bogus
 (graph written to tea_graph.svg, n=40)
 line 71: warning: twoway: not drawn by tea: msymbol() of that kind, lwidth() of that kind
 (graph written to tea_graph.svg, n=20)

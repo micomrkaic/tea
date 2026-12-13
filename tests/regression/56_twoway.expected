@@ -142,6 +142,7 @@ number of observations set to 30
 <text x="514" y="58" font-size="11">a</text>
 <line x1="490" y1="70" x2="508" y2="70" stroke="#1e8449" stroke-width="2"/>
 <text x="514" y="74" font-size="11">a (lowess)</text>
+<text x="345" y="420" text-anchor="middle" font-size="13">t</text>
 <text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">inside series</text>
 </svg>
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="Helvetica,Arial,sans-serif">
@@ -202,6 +203,7 @@ number of observations set to 30
 <text x="514" y="58" font-size="11">a</text>
 <line x1="490" y1="70" x2="508" y2="70" stroke="#c0392b" stroke-width="2"/>
 <text x="514" y="74" font-size="11">b</text>
+<text x="345" y="420" text-anchor="middle" font-size="13">t</text>
 </svg>
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="Helvetica,Arial,sans-serif">
 <rect width="640" height="440" fill="white"/>
@@ -252,6 +254,8 @@ number of observations set to 30
 <line x1="65" y1="40.00" x2="70" y2="40.00" stroke="black" stroke-width="1"/>
 <text x="61" y="40.00" text-anchor="end" dominant-baseline="middle" font-size="12">5.5</text>
 <polyline fill="none" stroke="#1f4e79" stroke-width="1.5" points="88.33,369.06 106.67,361.28 125.00,373.62 143.33,341.87 161.67,354.13 180.00,342.49 198.33,287.66 216.67,300.81 235.00,298.07 253.33,317.42 271.67,236.96 290.00,268.44 308.33,255.70 326.67,260.67 345.00,241.98 363.33,170.71 381.67,213.75 400.00,172.23 418.33,201.75 436.67,189.51 455.00,195.52 473.33,184.46 491.67,145.76 510.00,172.32 528.33,183.33 546.67,113.36 565.00,146.92 583.33,134.02 601.67,114.51 620.00,67.90"/>
+<text x="345" y="420" text-anchor="middle" font-size="13">t</text>
+<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">a</text>
 </svg>
 198
-198
+111

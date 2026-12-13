@@ -14,13 +14,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-/* plot.h — self-contained SVG plot renderer + plot commands.
- *
- * Design: commands (scatter / line / histogram) fill a PlotSpec; a single
- * renderer turns the spec into SVG text.  The same spec+renderer pair is
- * used by the native build (write file, optionally open a viewer) and by
- * the future WASM build (hand the SVG string to the page).  No external
- * graphics dependency.
+/* plot.h -- scatter, line, histogram: drawn by the twoway code of
+ * graph.c from v1.6.101 (see plot.c).
  */
 #ifndef PSTATA_PLOT_H
 #define PSTATA_PLOT_H
@@ -28,30 +23,11 @@
 #include <stdio.h>
 #include "cmd.h"
 
-typedef enum { PK_SCATTER, PK_LINE, PK_HIST } PlotKind;
-
-typedef struct {
-    PlotKind kind;
-    /* data: for scatter/line, paired x/y of length n.
-     * for histogram, y is unused; x holds the raw sample of length n. */
-    double *x, *y;
-    size_t  n;
-    /* histogram layout, filled by the command layer */
-    int     bins;        /* 0 = auto: min(ceil(sqrt(N)), 50) */
-    bool    freq;        /* true = frequency scale, false = density (default) */
-    /* labels (may be "") */
-    char    title[128];
-    char    xtitle[64];
-    char    ytitle[64];
-} PlotSpec;
-
-/* Render the spec as a complete SVG document to `out`.
- * Deterministic for identical input (golden-file testable). */
-void plot_render_svg(const PlotSpec *sp, FILE *out);
-
 /* command handlers, registered in commands.c */
 int do_scatter(Cmd *c);
 int do_lineplot(Cmd *c);
+int do_tsline(Cmd *c);
+int do_kdensity(Cmd *c);
 int do_histogram(Cmd *c);
 
 #endif

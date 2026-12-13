@@ -190,6 +190,10 @@
 # and capital in tea (COMPATIBILITY.md, seventh comparison).  f9.logit
 # was withdrawn: the model does not converge in Stata.
 #
+# Run 27 (2026-12-13) was of tea 1.6.100 again, before 1.6.101 was merged:
+# 1685 agree and the 20 standing differences, nothing new.  Blocks w1, x1
+# and x2 have not been run in Stata.
+#
 # `make compare-test` runs compare.do in tea and checks every pin below
 # (tolerance 1e-7 unless the line says otherwise).  Only PIN lines are
 # read.  A Stata log opens with the license holder and serial number:

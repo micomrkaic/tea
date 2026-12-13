@@ -7,8 +7,12 @@ any change keeps the manual and the implementation in agreement.*
 ## `twoway`
 
 ```
-  twoway (TYPE y x [if], opts) ... [, gopts]  overlay plot; TYPE: scatter line connected lowess
-      per-series: lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
+  twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot
+      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x)
+      also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...
+      by(vars[, total rows(#) cols(#) title() note() rescale]): a panel for each group, on the axes of all
+      several y variables are several series; line and connected join points in data order unless sort
+      per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
       global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 "text" ..) label(# "text") position(#))
               yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)
               name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning
@@ -17,7 +21,10 @@ any change keeps the manual and the implementation in agreement.*
 ## `graph`
 
 ```
-  graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
+  graph bar|hbar [(stat)] yvars [if], over(v[,sub]) [over(v2)] [asyvars stack percentages blabel(bar) bar(#,color())]
+            bars of a statistic by category; stat: mean median p# sd sum count min max iqr; no yvars: percent of rows
+      graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
+      graph twoway ...                                            the same as twoway
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
       graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);
@@ -28,25 +35,58 @@ any change keeps the manual and the implementation in agreement.*
 ## `scatter`
 
 ```
-  scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]
-      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg
+  scatter yvar [yvar2 ...] xvar [if] [in] [, the options of twoway, noview]
+      a twoway graph of one plot (see: help twoway), each y variable a series;
+      style options take one value for each: mcolor(navy maroon) msymbol(O D)
+      more plots follow after ||:  scatter y x || lfit y x || qfit y x, lpattern(dash)
+      [aweight=w] sizes the markers (also fweight, pweight), on tea's own scale: the area in proportion
+      to the weight, the largest a radius of 14; lfit and qfit with weights are the weighted fits
+      by(vars): a panel for each group (see: help twoway)
+      an option tea does not draw (text(), caption(), ...) is named in a warning
       e.g.  scatter gdp_growth inflation if year>2000, title("Growth vs inflation")
 ```
 
 ## `line`
 
 ```
-  line yvar xvar [if] [in] [, sort title() xtitle() ytitle() saving() noview]
-      SVG line plot; connects points in data order (use sort to order by x)
+  line yvar [yvar2 ...] xvar [if] [in] [, sort, the options of twoway, noview]
+      a twoway graph of lines (see: help twoway), each y variable a line;
+      the points are joined in the order of the data (sort orders them by x)
+      lcolor(navy maroon) lpattern(solid dash) lwidth(thick): one value for each line
+      time-series operators: line D.gdp year
       e.g.  line gdp year if country=="US", sort
+```
+
+## `tsline`
+
+```
+  tsline yvar [yvar2 ...] [if] [in] [, the options of twoway, noview]
+      line against the time variable declared by tsset; dates on the axis are written as dates
+      e.g.  tsline gdp consumption, lpattern(solid dash) ttitle("")
 ```
 
 ## `histogram`
 
 ```
-  histogram var [if] [in] [, bins(#) freq title() saving() noview]
-      SVG histogram; density by default, freq for counts, auto bins = min(ceil(sqrt(N)),50)
-      e.g.  histogram wage, bins(30) freq
+  histogram var [if] [in] [fweight] [, bin(#) | width(#) start(#) | discrete]
+          [density | fraction | frequency | percent] [normal] [kdensity] [addlabels] [gap(#)]
+          [color() lcolor()] [by(vars)] [the options of twoway]
+      the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;
+      discrete: one bar for each value; normal: the normal density over the bars
+      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (horizontal) is named
+      e.g.  histogram wage, bin(30) frequency normal
+```
+
+## `kdensity`
+
+```
+  kdensity var [if] [in] [fweight | aweight] [, kernel(name) bwidth(#) n(#) normal
+          generate(newx newd) at(var) nograph] [the options of twoway]
+      kernel density; kernels: epanechnikov (default) epan2 biweight cosine gaussian parzen rectangle triangle
+      the width, when not given, is 0.9*min(sd, IQR/1.349)/n^(1/5); n(50) points
+      generate(x d) keeps the points and the density; at(var) gives the points, generate(d) their density
+      r(bwidth) r(n) r(scale) r(kernel)
+      e.g.  kdensity wage, kernel(gaussian) normal
 ```
 
 ## `generate`
