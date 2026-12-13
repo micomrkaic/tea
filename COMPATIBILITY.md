@@ -3200,3 +3200,39 @@ and 31.3603878529).  tea had 1/(N h).
 
 1857 pins; 1800 confirmed.  Not confirmed: block w2 (37) and 12 more of
 w1 and x1 added here, and the 8 that stand.
+
+## A weighted line says so; no exceptions in the audit (v1.6.104)
+
+No Stata run since 1.6.103.  Rulings of 2026-12-13 (fifth set): `in`
+beyond the data stays an error; `twoway__histogram_gen` stays;
+`kdensity` with more points than rows keeps as many as there are rows;
+every graph of the comparison is made with `nodraw`.
+
+### A weight on a line
+
+Stata takes `line y x [aweight=w]` and draws the line it draws without
+the weight.  1.6.103 did the same and said nothing, and the audit of
+qualifiers carried a list of such cases, with this one entry, to let
+it pass.  Now tea says what it did, once for a command, on the error
+stream:
+
+    note: line: a weight has no effect on a line; it is drawn as without the weight
+
+The return code is 0, as in Stata, and the picture is the same.  The
+audit has no list of exceptions any more.  It reads the error stream
+as well as what the run printed, so a qualifier must change the
+result, be refused, or be answered in words.  Two runs of the same
+command give the same output with the error stream included (checked
+on the 68 commands of its lists), so a qualifier that is passed over
+still fails it.
+
+### The comparison
+
+The pin that drew a histogram to see whether Stata then fills `r()` is
+gone: the run stays without a graph window.  What is known is from run
+28, with `nodraw`: Stata's `histogram` leaves nothing in `r()`.  tea's
+leaves its seven results, which is more than Stata and breaks no Stata
+do-file; the bins are compared through `twoway__histogram_gen`.
+
+1856 pins; 1800 confirmed; 48 added by 1.6.103 not yet run (block w2,
+36, and 12 of w1 and x1); 8 that stand.

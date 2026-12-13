@@ -9,6 +9,7 @@ compares everything the run printed (plus a summary of the data it left
 behind, and the graph it drew, if it drew one):
 
     output changed        the qualifier was honoured            ok
+    a note or a warning   the run says what it did with it      ok
     command refused       return code not zero                  ok
     output identical      the qualifier was ignored             FAIL
 
@@ -114,12 +115,6 @@ BY = [
 QUALS = [("if", "if _n > 60"), ("in", "in 61/l"),
          ("aweight", "[aweight=w]"), ("fweight", "[fweight=w]")]
 
-# A qualifier Stata itself takes and does nothing with.  Each line here
-# needs a pin of the comparison that says so.
-#   line: Stata accepts a weight (w1.weight.line.rc is 0 in Stata, run 28)
-#   and a line has no marker for it to size: the same line is drawn.
-SAME_IN_STATA = {("aweight", "line invest year"), ("fweight", "line invest year")}
-
 
 def word(cmd):
     """the command word of a line: up to the first space or comma"""
@@ -133,7 +128,11 @@ def run(text):
     with open("a.do", "w") as fh:
         fh.write(text)
     r = subprocess.run([TEA, "a.do"], capture_output=True, text=True, timeout=300)
-    out = r.stdout
+    # What the run said on the error stream counts too.  Where Stata itself
+    # takes a qualifier and does nothing with it (a weight on a line), tea
+    # takes it and says so in a note: that is not silence, and there is
+    # no list of exceptions here.
+    out = r.stdout + r.stderr
     # a graph command prints one line whatever it drew: the graph is its output
     if os.path.exists("tea_graph.svg"):
         with open("tea_graph.svg") as fh:
@@ -178,8 +177,6 @@ def main():
         for name, q in QUALS:
             if name == "if" and series:
                 q = "if t > 60"
-            if (name, cmd) in SAME_IN_STATA:
-                continue
             if judge(cmd, setup + cmd + AFTER, setup + with_qual(cmd, q) + AFTER):
                 ignored.append("%-8s %s" % (name, cmd))
     for pre, cmds in (("", DATA), ("quietly regress invest value capital\n", POST)):

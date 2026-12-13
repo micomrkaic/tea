@@ -297,6 +297,7 @@ static void gspec_free(GSpec *g){
  * (x,y) pairs; optionally collect a string label variable alongside. */
 static int g_wneg_skip = 0; static long g_wneg_n = 0;   /* negative weights: leave the rows out and count them */
 static int g_tsline = 0;                                /* the plot being added was written tsline */
+static int g_line_w_noted = 0;                          /* the note on a weighted line was given for this command */
 static long collect_series(Frame *f, int yi, int xi,
                            const char *ifexp, long in_lo, long in_hi, const char *mlabvar,
                            const char *wexp, double **ow,
@@ -1622,7 +1623,14 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
     int filled = S->kind == GS_BAR || S->kind == GS_AREA;
     /* weights size the markers of a scatter and enter a fit; a line and
      * a smooth have none, in Stata as here */
-    if (wexp && wexp[0] && !strcmp(kind, "line") && !g_tsline) wexp = "";   /* Stata takes a weight on a line; it sizes nothing */
+    /* Stata takes a weight on a line (rc 0, run 28) and draws the same
+     * line: there is no marker for it to size.  So does tea, and it says
+     * so once, on the error stream: no qualifier is passed over without
+     * a word (ruled 2026-12-13; v1.6.103 said nothing). */
+    if (wexp && wexp[0] && !strcmp(kind, "line") && !g_tsline){
+        if (!g_line_w_noted){ tea_err("note: %s: a weight has no effect on a line; it is drawn as without the weight\n", g_who); g_line_w_noted = 1; }
+        wexp = "";
+    }
     if (wexp && wexp[0] && !(S->kind == GS_SCATTER || S->connected || fit)){
         tea_err("%s: weights are not supported by `%s'\n", g_who, g_tsline ? "tsline" : kind); return 101; }
     int yi = gvar_num(c, yv, g_who); if (yi < 0) return g_gvar_rc;
@@ -2429,6 +2437,7 @@ static int tw_panel(Cmd *c, void *ctx, const char *opts, GSpec *g, size_t *npts)
 static int twoway_run(Cmd *c, const char *first){
     GSpec *g = calloc(1, sizeof *g);
     g_undrawn[0] = 0;
+    g_line_w_noted = 0;
     g_who = first ? first : "twoway";
     int nv0 = c->f->nvar;
     static char gopts[4200];

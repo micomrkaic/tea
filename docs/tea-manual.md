@@ -1887,7 +1887,8 @@ legend, reference lines, axis labels, `name()`.
   or zero weight is left out.  So is a point with a negative weight,
   and the warning says so (Stata draws the graph too); a fit with a
   negative weight is an error (402).  `line` takes a weight, as in
-  Stata, and draws the same line; `tsline` and `lowess` take none.
+  Stata, and draws the same line, with a note that the weight had no
+  effect; `tsline` and `lowess` take none.
 - `line` joins its points in the order of the data; `sort` orders them
   by x first.
 - When no title is given for an axis it is the variable's label (its
