@@ -6,6 +6,8 @@
 *  (2) var leaves e(b), e(V), e(Sigma); vecrank its vectors; lpirf e(b), e(V)
 *  (3) irf create NAME, set(FILE) writes an irf file (a Stata dataset)
 *  (4) vargranger and irf create ask that the var be the last estimation
+* v1.6.94: lpirf as Stata estimates it (run 21): y[t+h-1] on the lags,
+*      every step on the same rows, variance / T, covariance between steps
 display "=== 1. an old estimate is not the current one ==="
 sysuse grunfeld, clear
 quietly regress invest value capital
@@ -60,7 +62,16 @@ matrix lb = e(b)
 matrix lV = e(V)
 matrix list lb
 display colsof(lb) " " rowsof(lV) " " %8.5f lb[1,1] " " %8.5f lb[1,3] " " %8.5f sqrt(lV[2,2]) " " lV[1,2] " [" e(cmd) "] " e(step) " " e(lags)
-lpirf invest1, lags(2) step(3)
+lpirf invest1, lags(1/2) step(3)
+* tea's own option: Newey-West errors, and no covariance between steps
+quietly lpirf invest1, lags(1/2) step(3) newey
+matrix nV = e(V)
+display %8.5f sqrt(nV[1,1]) " " nV[1,2]
+* lags(2) is lag 2 alone in Stata: not read as lags 1 to 2 any more
+capture noisily lpirf invest1, lags(2) step(3)
+display "rc = " _rc
+quietly lpirf invest1, lags(1) step(2)
+display e(lags) " " e(N)
 capture noisily lpirf invest1 invest2
 display "rc = " _rc
 capture noisily lpirf invest1, lags(2/3)

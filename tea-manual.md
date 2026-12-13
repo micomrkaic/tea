@@ -388,7 +388,9 @@ them and `matrix drop NAME` or `matrix drop _all` removes them.
 `rowsof(NAME)` and `colsof(NAME)` give the size.  That is all of it:
 tea has no matrix expressions (no products, no inverses), and the
 subscripts are whole numbers once their macros are expanded.  A
-subscript past the size of the matrix is an error.
+subscript past the size of the matrix is an error (503); Stata gives a
+missing value there and goes on, which is one of the few places tea is
+stricter on purpose.
 
 **A macro character as itself.**  `` \` `` and `\$` are the backtick and
 the dollar sign, with no macro looked up: how a do-file writes a line
@@ -1438,7 +1440,7 @@ creates the cyclical component under the new name.
     irf set FILE[, replace]
     irf create, step(#)
     irf table [irf|oirf]
-    lpirf y, step(#) [lags(#)]
+    lpirf y, step(#) [lags(1/#) newey]
 
 `lags()` takes the lags in the model: `lags(2)` is lag 2 alone,
 `lags(1/2)` lags 1 and 2 (the default), `lags(1 3)` lags 1 and 3.
@@ -1473,17 +1475,22 @@ file has no `stdirf`, `stdoirf`, ... .  `irf create, step(#)` with no
 name keeps the responses in memory for `irf table`.
 
 `lpirf` takes one variable and estimates the response to its own
-shock; `lags(#)` or `lags(1/#)` gives the lags in the control set.  It
-leaves `e(b)`, the responses at steps 1 to `step()`, and `e(V)`, with
-their variances on the diagonal: the projections are separate
-regressions, tea estimates no covariance between two steps, and those
-elements are missing.
+shock, as Stata's `lpirf` does for one variable: the response at step
+$h$ is the coefficient of `L.y` in the regression of $y_{t+h-1}$ on the
+lags `lags(1/#)` and a constant.  Every step uses the same rows (those
+that have the furthest lead), and the variance divides by $T$.  It
+leaves `e(b)`, the responses at steps 1 to `step()`, `e(V)`, with the
+covariances between steps, and `e(N)`.  `lags(#)` with # above 1 is lag
+# alone in Stata, a model tea's `lpirf` does not have: it is refused,
+and `lags(1/#)` is the way to write the lags 1 to #.  `newey` is tea's
+own option: Newey-West errors at lag $h$ (what tea reported until
+v1.6.93), with no covariance between steps (those elements of `e(V)`
+are missing).
 
 `var` estimates a reduced-form VAR by per-equation OLS;
 `vargranger` reports the Granger exclusion Wald tests; `irf`
 computes (orthogonalized) impulse responses from the last VAR; and
-`lpirf` estimates local-projection impulse responses (Jorda) with
-Newey-West bands.  One documented convention difference: tea's
+`lpirf` estimates local-projection impulse responses (Jorda).  One documented convention difference: tea's
 posted `Sigma` uses the ML divisor $T$ (Stata reports the same
 matrix; see COMPATIBILITY.md for the small-sample discussion).
 
@@ -3007,7 +3014,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `lpirf`
 
 ```
-  lpirf VAR[, step(#) lags(#)]                local-projection IRFs of one variable (Newey SEs); e(b), e(V)
+  lpirf VAR[, step(#) lags(1/#) newey]        local-projection IRFs of one variable; e(b), e(V)
 ```
 
 ## `vecrank`

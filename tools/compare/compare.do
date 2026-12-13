@@ -2760,6 +2760,24 @@ capture matrix t2m = e(V)
 scalar zzpin = .
 capture scalar zzpin = sqrt(t2m[1,1])
 display "PIN t2.lpirf.se.1 " %21.15g zzpin
+* (run 21: Stata's lpirf regresses y[t+h-1] on the lags, every step on
+* the same rows, and divides the variance by T; tea 1.6.94 does so.)
+* The covariance of two steps, the number of rows, and the defaults of
+* step() and lags().
+scalar zzpin = .
+capture scalar zzpin = t2m[1,2]
+display "PIN t2.lpirf.V.12 " %21.15g zzpin
+display "PIN t2.lpirf.N " e(N)
+capture noisily quietly lpirf invest1
+display "PIN t2.lpirf.default.rc " _rc
+capture matrix drop t2m
+capture matrix t2m = e(b)
+scalar zzc = .
+capture scalar zzc = colsof(t2m)
+display "PIN t2.lpirf.default.steps " zzc
+scalar zzpin = .
+capture scalar zzpin = t2m[1,1]
+display "PIN t2.lpirf.default.b1 " %21.15g zzpin
 
 * irf create: the file.  Stata's irf file is a dataset; tea writes one
 * with the variables irfname step impulse response irf oirf cirf coirf fevd.

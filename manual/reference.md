@@ -562,7 +562,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `lpirf`
 
 ```
-  lpirf VAR[, step(#) lags(#)]                local-projection IRFs of one variable (Newey SEs); e(b), e(V)
+  lpirf VAR[, step(#) lags(1/#) newey]        local-projection IRFs of one variable; e(b), e(V)
 ```
 
 ## `vecrank`

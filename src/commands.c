@@ -7970,7 +7970,7 @@ Disp TABLE[]={
         "irf create NAME, set(FILE[, replace]) [step(#) replace]   impulse responses after var, to an irf file\n"
         "  irf set FILE[, replace];  irf create[, step(#)] | irf table [irf|oirf]   (in memory, for irf table)"},
     {"lpirf",do_lpirf,1,
-        "lpirf VAR[, step(#) lags(#)]                local-projection IRFs of one variable (Newey SEs); e(b), e(V)"},
+        "lpirf VAR[, step(#) lags(1/#) newey]        local-projection IRFs of one variable; e(b), e(V)"},
     {"vecrank",do_vecrank,1,
         "vecrank Y1 Y2 ...[, lags(#)]                Johansen trace test; e(trace), e(max), e(lambda), e(ll), e(k_ce95)"},
     {"newey",do_newey,1,

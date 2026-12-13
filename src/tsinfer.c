@@ -1154,68 +1154,99 @@ int do_lpirf(Cmd *c){
     if(yi<0 || c->f->vars[yi].type!=VT_NUM){ tea_err("lpirf: numeric variable required\n"); return 111; }
     char sb[16]="", lb[32]="";
     int H = opt_value(c->options,"step",sb,sizeof sb)? atoi(sb) : 8;
-    /* lags(#) or lags(1/#): that many lags as controls.  lags(1/4) was
-     * read as lags(1) until v1.6.93. */
+    /* lags(1/#): the lags 1 to #.  lags(1/4) was read as lags(1) until
+     * v1.6.93.  lags(#) with # above 1 is lag # alone in Stata, a model
+     * tea's lpirf does not have; tea read it as lags 1 to # until
+     * v1.6.93 and refuses it now. */
     int p = 4;
     if(opt_value(c->options,"lags",lb,sizeof lb)){
         char *e1=NULL; long a1=strtol(lb,&e1,10), b1=a1;
-        int bad = (e1==lb);
-        if(!bad && *e1=='/'){ char *e2=NULL; b1=strtol(e1+1,&e2,10); if(e2==e1+1 || *e2 || a1!=1) bad=1; }
+        int bad = (e1==lb), range = 0;
+        if(!bad && *e1=='/'){ char *e2=NULL; b1=strtol(e1+1,&e2,10); range=1; if(e2==e1+1 || *e2 || a1!=1) bad=1; }
         else if(!bad && *e1) bad=1;
-        if(bad){ tea_err("lpirf: lags() is lags(#) or lags(1/#): the lags 1 to #\n"); return 198; }
+        if(bad){ tea_err("lpirf: lags() is lags(1/#): the lags 1 to #\n"); return 198; }
+        if(!range && a1>1){
+            tea_err("lpirf: lags(%ld) is lag %ld alone in Stata, a model tea's lpirf does not have.\n"
+                    "       For the lags 1 to %ld write lags(1/%ld)\n", a1, a1, a1, a1);
+            return 198; }
         p = (int)b1;
     }
-    if(H<1||H>64||p<0||p>24){ tea_err("lpirf: step/lags out of range\n"); return 198; }
+    if(H<1||H>64||p<1||p>24){ tea_err("lpirf: step/lags out of range\n"); return 198; }
+    /* As Stata estimates it (found from its results, run 21): the
+     * response at step h is the coefficient of L.y in
+     *       y[t+h-1]  on  L.y, L2.y, ..., Lp.y, constant
+     * all steps on the same rows, the ones that have the furthest
+     * lead; the variance divides by T.  The regressors are the same at
+     * every step, so the covariance of two steps is that of a
+     * multivariate regression: e_h'e_k / T times (X'X)^-1.
+     * Until v1.6.93 tea regressed y[t+h] on y[t] and p lags, each step
+     * on its own rows, with Newey-West errors.  The option newey (tea's
+     * own) keeps those errors, at lag h; it estimates no covariance
+     * between steps. */
+    bool o_newey = opt_present(c->options,"newey");
     size_t *rows = malloc(c->f->nobs*sizeof(size_t));
     long n = ts_sample(c->f,&yi,1,rows);
     if(n<0){ free(rows); return 111; }
-    if(!c->quiet){
-    printf("Local-projection impulse responses of %s to its own shock\n", v);
-    printf("(Jorda 2005; Newey-West SEs, lag = horizon)\n\n");
-    printf("  step      estimate   std. error        z     lower 95%%   upper 95%%\n");
-    printf("---------------------------------------------------------------------\n");
-    }
+    long T = n - p - (H-1);
+    int K = p + 1;
+    if(T <= K){ tea_err("lpirf: %ld observations are too few for %d lags and %d steps\n", n, p, H);
+                free(rows); return 2001; }
     Variable *yv=&c->f->vars[yi];
     double zc = gsl_cdf_ugaussian_Pinv(0.975);
+    double *X=malloc((size_t)T*K*sizeof(double));
+    for(long t=0;t<T;t++){
+        long base=t+p;                                  /* the row of y[t] */
+        for(int l=1;l<=p;l++) X[(size_t)(l-1)*T+t]=yv->num[rows[base-l]];
+        X[(size_t)(K-1)*T+t]=1.0;
+    }
+    double *yy=malloc((size_t)T*sizeof(double));
+    double *E=malloc((size_t)T*H*sizeof(double));       /* residuals, a column for each step */
+    double *bk=calloc((size_t)K,sizeof(double));
+    double *Binv=calloc((size_t)K*K,sizeof(double));
     double *bst = calloc((size_t)H, sizeof(double));
     double *vst = malloc((size_t)H*H*sizeof(double));
     for(int k=0;k<H*H;k++) vst[k] = NAN;
-    int done = 0, rc = 0; long Tlast = 0;
-    for(int h=1;h<=H;h++){
-        long T = n - h - p;
-        int K = 1 + p + 1;
-        if(T <= K+1){ tea_err("lpirf: insufficient observations at step %d\n",h); rc = 2001; break; }
-        double *X=malloc((size_t)T*K*sizeof(double));
-        double *yy=malloc((size_t)T*sizeof(double));
-        for(long t=0;t<T;t++){
-            long base=t+p;
-            yy[t]=yv->num[rows[base+h]];
-            X[(size_t)0*T+t]=yv->num[rows[base]];
-            for(int l=1;l<=p;l++) X[(size_t)l*T+t]=yv->num[rows[base-l]];
-            X[(size_t)(K-1)*T+t]=1.0;
-        }
-        double *b=calloc(K,sizeof(double)), *e=malloc((size_t)T*sizeof(double));
-        double *Binv=calloc((size_t)K*K,sizeof(double));
-        if(ts_ols(X,yy,T,K,b,e,Binv)){ tea_err("lpirf: singular at step %d\n",h);
-            free(X);free(yy);free(b);free(e);free(Binv); rc = 2000; break; }
-        double *S=malloc((size_t)T*K*sizeof(double));
-        for(int j=0;j<K;j++) for(long t=0;t<T;t++) S[(size_t)j*T+t]=e[t]*X[(size_t)j*T+t];
-        double *V=vce_hac(Binv,S,T,K,h,vce_adj_ls_robust(T,K));
-        double se=sqrt(V[0]);
-        if(!c->quiet)
-        printf("  %4d   %11.6g  %11.6g  %7.2f    %10.6g  %10.6g\n",
-               h, b[0], se, b[0]/se, b[0]-zc*se, b[0]+zc*se);
-        bst[h-1] = b[0]; vst[(size_t)(h-1)*H + (h-1)] = V[0]; done = h; Tlast = T;
-        free(X);free(yy);free(b);free(e);free(Binv);free(S);free(V);
+    int rc = 0;
+    for(int h=1;h<=H && !rc;h++){
+        for(long t=0;t<T;t++) yy[t]=yv->num[rows[t+p+h-1]];
+        if(ts_ols(X,yy,T,K,bk,E+(size_t)(h-1)*T,Binv)){ tea_err("lpirf: singular at step %d\n",h); rc = 2000; break; }
+        bst[h-1] = bk[0];
     }
-    if(!c->quiet)
-    printf("---------------------------------------------------------------------\n");
-    free(rows);
-    /* stored results (v1.6.93): e(b), the responses at steps 1 .. H, and
-     * e(V), their variances on the diagonal.  The projections are
-     * separate regressions, and tea estimates no covariance between two
-     * steps: those elements are missing, not zero. */
-    if(!rc && done==H){
+    if(!rc){
+        if(o_newey){
+            double *S=malloc((size_t)T*K*sizeof(double));
+            for(int h=1;h<=H;h++){
+                const double *e = E+(size_t)(h-1)*T;
+                for(int j=0;j<K;j++) for(long t=0;t<T;t++) S[(size_t)j*T+t]=e[t]*X[(size_t)j*T+t];
+                double *V=vce_hac(Binv,S,T,K,h,vce_adj_ls_robust(T,K));
+                vst[(size_t)(h-1)*H + (h-1)] = V[0];
+                free(V);
+            }
+            free(S);
+        } else {
+            for(int h=0;h<H;h++) for(int k=0;k<H;k++){
+                double sm=0; const double *eh=E+(size_t)h*T, *ek=E+(size_t)k*T;
+                for(long t=0;t<T;t++) sm += eh[t]*ek[t];
+                vst[(size_t)h*H+k] = sm/(double)T * Binv[0];
+            }
+        }
+    }
+    if(!rc && !c->quiet){
+        printf("Local-projection impulse responses of %s to its own shock\n", v);
+        printf("Lags: 1 to %d      Observations = %ld%s\n\n", p, T,
+               o_newey ? "      Newey-West errors, lag = step" : "");
+        printf("  step      estimate   std. error        z     lower 95%%   upper 95%%\n");
+        printf("---------------------------------------------------------------------\n");
+        for(int h=1;h<=H;h++){
+            double se=sqrt(vst[(size_t)(h-1)*H + (h-1)]);
+            printf("  %4d   %11.6g  %11.6g  %7.2f    %10.6g  %10.6g\n",
+                   h, bst[h-1], se, bst[h-1]/se, bst[h-1]-zc*se, bst[h-1]+zc*se);
+        }
+        printf("---------------------------------------------------------------------\n");
+    }
+    free(X); free(yy); free(E); free(bk); free(Binv); free(rows);
+    /* stored results: e(b), the responses at steps 1 .. H, and e(V) */
+    if(!rc){
         char bb[48];
         char (*cn)[33] = calloc((size_t)H, 33);
         for(int h=1;h<=H;h++) snprintf(cn[h-1],33,"F%d.%.24s",h,v);
@@ -1224,7 +1255,7 @@ int do_lpirf(Cmd *c){
         mac_set(&c->ip->rret, "e(depvar)", v);
         snprintf(bb,sizeof bb,"%d",H);  mac_set(&c->ip->rret, "e(step)", bb);
         snprintf(bb,sizeof bb,"%d",p);  mac_set(&c->ip->rret, "e(lags)", bb);
-        snprintf(bb,sizeof bb,"%ld",Tlast); mac_set(&c->ip->rret, "e(N)", bb);
+        snprintf(bb,sizeof bb,"%ld",T); mac_set(&c->ip->rret, "e(N)", bb);
         tea_mat_set("e(b)", 1, H, bst, (const char(*)[33])rn1, (const char(*)[33])cn);
         tea_mat_set("e(V)", H, H, vst, (const char(*)[33])cn, (const char(*)[33])cn);
         free(cn);
