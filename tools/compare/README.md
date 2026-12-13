@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1640 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1650 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -102,14 +102,14 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1587 of the
-1642 that `compare.do` prints, from twenty-two runs in StataNow 19.5
+`stata19.pins` holds the results confirmed in Stata so far: 1634 of the
+1646 that `compare.do` prints, from twenty-three runs in StataNow 19.5
 between 2026-12-09 and 2026-12-12.  Not there: six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1), the local
 linear trend of `ucm`, where Stata stops short of the maximum (2), and
-the 47 pins of block u1, which Stata has not seen yet.  The eleven
+four new pins of `split` that Stata has not seen yet.  The eleven
 ARIMA results of block d4 are in the file with a tolerance: block d7
 showed that they are Stata's stopping point.  Block m10 is confirmed
 but not listed: tea prints it only when the file Stata saved is in the

@@ -6382,7 +6382,11 @@ static int do_xtile(Cmd *c){
  * the variable's own name unless generate() gives another.  The string
  * is trimmed of blanks at its ends first, unless notrim.  destring makes
  * a new variable numeric when all its parts are numbers.  r(nvars) and
- * r(varlist) tell what was made.                                        */
+ * r(varlist) tell what was made.
+ * Splitting at blanks takes the words: any run of blanks is one break,
+ * and there is no empty part (Stata, run 23: "d  e" is d and e; tea
+ * 1.6.95 made an empty part between them).  At any other parse string
+ * two in a row do have an empty part between them (confirmed too).     */
 static int do_split(Cmd *c){
     int *vv=NULL, nv=varlist_expand(c->f,c->varlist,&vv);
     if(nv!=1){ tea_err("split: one string variable\n"); free(vv); return nv<0?111:(nv==0?100:103); }
@@ -6412,6 +6416,11 @@ static int do_split(Cmd *c){
           if(!np){ tea_err("split: parse() names no string to split at\n"); return 198; }
       } else { strcpy(ps[0]," "); np=1; }
     }
+    bool words = (np==1 && !strcmp(ps[0]," "));
+    if(words && notrim){
+        tea_err("split: notrim does not go with splitting at blanks, which leaves the blanks out;\n"
+                "       give parse() another string\n");
+        return 198; }
     unsigned char *sel=NULL; int rc=dc_rows_selected(c,"split",&sel); if(rc) return rc;
     Frame *f=c->f; size_t n=f->nobs;
     /* the parts of each row */
@@ -6433,6 +6442,7 @@ static int do_split(Cmd *c){
                 if(best) *best=0;
                 parts[i][npart[i]++]=strdup(s); break; }
             *best=0; parts[i][npart[i]++]=strdup(s); s=best+blen;
+            if(words) while(*s==' ') s++;
         }
         if(npart[i]>maxp) maxp=npart[i];
         free(buf);
@@ -6469,7 +6479,9 @@ static int do_split(Cmd *c){
     free(parts); free(npart); free(sel);
     if(rc) return rc;
     { char nb[32]; snprintf(nb,sizeof nb,"%d",maxp); mac_set(&c->ip->rret,"r(nvars)",nb); }
-    mac_set(&c->ip->rret,"r(varlist)",made);
+    /* r(varlist) ends in a blank in Stata (run 23), and so here: a
+     * do-file may compare the macro with a string */
+    { char mv[2052]; snprintf(mv,sizeof mv,"%s%s",made,maxp?" ":""); mac_set(&c->ip->rret,"r(varlist)",mv); }
     if(!c->quiet){
         if(!maxp) printf("(no variable created: %s is empty on the rows chosen)\n", f->vars[vi].name);
         else if(destr) printf("(%d variable%s created, %d as number%s: %s)\n", maxp, maxp==1?"":"s", nnum, nnum==1?"":"s", made);

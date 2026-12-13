@@ -2996,6 +2996,19 @@ capture scalar zzpin = u1n1[5] + u1n2[5] + u1n3[5] + missing(u1n1[1])
 display "PIN u1.split.destring.sum " zzpin
 capture split u1s, generate(u1c)
 display "PIN u1.split.exists.rc " _rc
+* (run 23: at blanks, two in a row are one break.)  And when the blank
+* is named in parse()?  And notrim, when splitting at blanks?
+capture noisily split u1s, parse(" ") generate(u1p)
+display "PIN u1.split.parse.blank " _rc " " r(nvars)
+local zs ""
+capture local zs = u1p1[2] + "|" + u1p2[2] + "|" + u1p3[2]
+display "PIN u1.split.parse.blank.row2 [`zs']"
+capture split u1s, notrim generate(u1z)
+display "PIN u1.split.notrim.blank.rc " _rc
+capture noisily split u1s, parse(,) notrim generate(u1y)
+local zs ""
+capture local zs = "<" + u1y1[2] + ">"
+display "PIN u1.split.notrim.comma [`zs']"
 
 * S1. input, append, levelsof, ds, tempvar (tea has them from v1.6.91).
 * Kept near the end of the file: if Stata reads an input block

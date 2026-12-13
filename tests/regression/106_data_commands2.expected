@@ -147,11 +147,11 @@ line 129: xtile: iweight is not supported by this command
 rc = 101
 === 5. split ===
 (3 variables created as string: s1 s2 s3)
-3 [s1 s2 s3]
+3 [s1 s2 s3 ]
 +          +          +          +          +
 | s        | s1       | s2       | s3       |
 | a b c    | a        | b        | c        |
-|   d  e   | d        |          | e        |
+|   d  e   | d        | e        |          |
 | f,g,,h   | f,g,,h   |          |          |
 |          |          |          |          |
 | 10 20 30 | 10       | 20       | 30       |
@@ -214,17 +214,22 @@ kk3              str      %9s
 +          +          +          +          +
 | k        | kf1      | kf2      | kf3      |
 | 6        | 1        | 2        | .        |
-(6 variables created as string: t1 t2 t3 t4 t5 t6)
-6
-line 161: split: k is not a string variable
+line 160: split: notrim does not go with splitting at blanks, which leaves the blanks out;
+       give parse() another string
+rc = 198
+(1 variable created as string: t1)
+1 [  d  e ]
+(2 variables created as string: pb1 pb2)
+2 [d|e]
+line 166: split: k is not a string variable
 rc = 109
-line 163: split: variable c1 already defined
+line 168: split: variable c1 already defined
 rc = 110
-line 165: split: force and ignore() go with destring
+line 170: split: force and ignore() go with destring
 rc = 198
-line 167: split: limit(#) is a whole number, 1 or more
+line 172: split: limit(#) is a whole number, 1 or more
 rc = 198
-line 169: split: one string variable
+line 174: split: one string variable
 rc = 103
 (no variable created: s is empty on the rows chosen)
 0 []

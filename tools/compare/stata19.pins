@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-two runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Twenty-three runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -135,6 +135,16 @@
 #     lags() is the lags 1 and 2 (the number is reproduced by 2 lags and
 #     by none of 1, 3, 4, 5); tea took 1 to 4.  tea 1.6.95 takes 1 and
 #     2; the pin here is Stata's.
+#   Run 23, against tea 1.6.95: 1621 agreed, 22 differed: the 20 that
+#     stand and two of split.  Block u1 confirmed 45 of 47: expand
+#     (it rounds; the copies stand below, in the order of the rows;
+#     generate()), fillin (sorted; _fillin), tsfill and tsfill, full,
+#     tsset with two names, xtile (with fweights, if, cutpoints()),
+#     split at a comma (an empty part between two), limit() (the rest
+#     is left out), two parse strings, destring.
+#     split at blanks: two blanks in a row are one break ("d  e" is d
+#     and e), and r(varlist) ends in a blank.  tea 1.6.96 does both;
+#     the two pins here are Stata's.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1747,3 +1757,50 @@ PIN t2.lpirf.N 16
 PIN t2.lpirf.default.rc 0
 PIN t2.lpirf.default.steps 8
 PIN t2.lpirf.default.b1      .659869930776253
+PIN u1.expand.rc 0
+PIN u1.expand.N 11
+PIN u1.expand.order [accff]
+PIN u1.expand.gen 1100
+PIN u1.expand.if 0 12
+PIN u1.expand.round.down 0 12
+PIN u1.expand.round.up 0 13
+PIN u1.expand.gen.exists.rc 110
+PIN u1.fillin.rc 0
+PIN u1.fillin.N 9
+PIN u1.fillin.sum 5
+PIN u1.fillin.row2 112001
+PIN u1.fillin.row9 132002
+PIN u1.fillin.x 11
+PIN u1.fillin.again.rc 110
+PIN u1.tsset.panel.rc 0
+PIN u1.tsfill.rc 0
+PIN u1.tsfill.N 5
+PIN u1.tsfill.row2 112001
+PIN u1.tsfill.full.rc 0
+PIN u1.tsfill.full.N 9
+PIN u1.tsfill.full.row4 122000
+PIN u1.tsfill.ts 0 7
+PIN u1.tsfill.ts.rows 163
+PIN u1.xtile.rc 0
+PIN u1.xtile.q2 12211
+PIN u1.xtile.q4 433221
+PIN u1.xtile.q3 3221
+PIN u1.xtile.fw.rc 0
+PIN u1.xtile.fw 43221
+PIN u1.xtile.if 2111
+PIN u1.xtile.cut.rc 0
+PIN u1.xtile.cut 3221
+PIN u1.xtile.exists.rc 110
+PIN u1.split.rc 0
+PIN u1.split.nvars 3 [u1s1 u1s2 u1s3 ]
+PIN u1.split.row1 [a|b|c]
+PIN u1.split.twoblanks [d|e|]
+PIN u1.split.comma 0 4
+PIN u1.split.comma.empty [f|g||h]
+PIN u1.split.comma.blank [<p>< q>]
+PIN u1.split.limit 0 2
+PIN u1.split.limit.row3 [f|g]
+PIN u1.split.two.parse [u|v]
+PIN u1.split.destring 0 3
+PIN u1.split.destring.sum 61
+PIN u1.split.exists.rc 110
