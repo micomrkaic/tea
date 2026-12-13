@@ -2801,3 +2801,42 @@ other commands, `estadd scalar` and `estadd local`, `by()` in
 ### State of the comparison
 
 `stata19.pins`: 1638 of the 1703 results `compare.do` prints.
+
+## The estout family compared with the package (v1.6.98)
+
+Run 25, against tea 1.6.97, with the estout package installed in
+Stata: 1680 agreed, 24 differed: the 20 that stand, one of `split`,
+and three of the estout family.
+
+### Confirmed
+
+Block v1, 53 of 56: the vectors `estpost tabstat` leaves and `e(N)`,
+`e(cmd)`, `e(subcmd)`, `e(stats)`, `e(vars)`; `estadd matrix` (and its
+error without `replace`); a matrix times and divided by a number; the
+first tab-separated table line by line, with its `Observations` row.
+
+### What the run showed, all four fixed
+
+- A variable with no observation on the rows chosen: `e(count)` is
+  missing, not 0.
+- A model's title, without `mtitles()`, is its dependent variable:
+  empty for posted statistics.  tea wrote the name the results were
+  kept under.
+- The label of a column whose cells stand below one another is their
+  names joined by a slash (`mean/sd`).  tea wrote the first.
+- `split, parse(" ") notrim` on `"  d  e "` makes five parts, not six:
+  a parse string at the very end has no part after it.
+
+With the first of these the summary-statistics table of the fertility
+paper agrees with the workbook kept with its data in all 338 cells
+(the workbook's `NA` being the package's `.`).
+
+### Ruling of 2026-12-13
+
+`esttab` without `cells()`, the table of regression coefficients, is
+not built: those tables are left to `outreg2` (and `estout`).  The
+message says so.
+
+### State of the comparison
+
+`stata19.pins`: 1695 of the 1704 results `compare.do` prints.

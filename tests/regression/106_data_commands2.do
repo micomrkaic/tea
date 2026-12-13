@@ -176,6 +176,10 @@ capture noisily split s k
 display "rc = " _rc
 split s if k == 4, generate(e)
 display r(nvars) " [`r(varlist)']"
+* a parse string at the very end has no part after it
+replace s = "t,u," in 7
+split s in 7, parse(,) generate(tr)
+display r(nvars) " [" tr1[7] "|" tr2[7] "]"
 
 display "=== 6. rows added after a sort ==="
 sysuse grunfeld, clear

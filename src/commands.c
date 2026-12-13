@@ -6474,6 +6474,10 @@ static int do_split(Cmd *c){
                 parts[i][npart[i]++]=strdup(s); break; }
             *best=0; parts[i][npart[i]++]=strdup(s); s=best+blen;
             if(words) while(*s==' ') s++;
+            /* a parse string at the very end has no part after it
+             * (Stata, run 25: "  d  e " at blanks, notrim, is five parts,
+             * not six) */
+            if(!*s) break;
         }
         if(npart[i]>maxp) maxp=npart[i];
         free(buf);
