@@ -76,6 +76,7 @@ From an empty working folder (the commands write a few files there):
 | t2 | what the VAR follow-ups leave: `e(b)`, `e(V)`, `e(Sigma)` of `var`; the vectors of `vecrank`; `e(b)` of `lpirf`; the irf file |
 | u1 | `expand`, `fillin`, `tsfill`, `xtile`, `split` |
 | v1 | the estout package: `estpost tabstat`, `estadd matrix`, `eststo`, `esttab` with `cells()`; a matrix times or divided by a number |
+| w1 | `histogram`: bins, widths, scales and `r()` results; the return codes of `scatter`, `line`, `tsline`, plots joined by `\|\|`, weights |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
@@ -104,8 +105,9 @@ A pin that differs is one of three things, and only the log can say which:
 ## What has been confirmed
 
 `stata19.pins` holds the results confirmed in Stata so far: 1696 of the
-1704 that `compare.do` prints, from twenty-six runs in StataNow 19.5
-between 2026-12-09 and 2026-12-13.  Not there: six differences that
+1754 that `compare.do` prints, from twenty-six runs in StataNow 19.5
+between 2026-12-09 and 2026-12-13.  Not there: block w1 (50 pins, added
+in 1.6.101 and not yet run in Stata), six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local

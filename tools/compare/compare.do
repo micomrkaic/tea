@@ -3255,4 +3255,114 @@ display "PIN s1.append.force " _rc " " _N " " s1name[1] " " s1name[2]
 capture erase s1_a.dta
 capture erase s1_b.dta
 
+* ---- w1. histogram, and the single-plot commands --------------------------
+* What a histogram leaves in r() is the one part of a graph two programs
+* can be compared on.  Every graph is made with nodraw and under capture:
+* a Stata without a graph window must not stop the do-file here.
+use grunfeld, clear
+foreach w1s in N bin width start min max area {
+    scalar w1_`w1s' = .
+}
+capture noisily histogram invest, nodraw
+display "PIN w1.hist.rc " _rc
+display "PIN w1.hist.N " r(N)
+display "PIN w1.hist.bin " r(bin)
+display "PIN w1.hist.width " %12.6f r(width)
+display "PIN w1.hist.start " %12.6f r(start)
+display "PIN w1.hist.min " %12.6f r(min)
+display "PIN w1.hist.max " %12.6f r(max)
+display "PIN w1.hist.area " %12.6f r(area)
+* the number of bins when sqrt(N) is no whole number: 45, 74, 150 rows
+capture histogram invest in 1/45, nodraw
+display "PIN w1.hist.bins45 " _rc " " r(bin)
+capture histogram invest in 1/74, nodraw
+display "PIN w1.hist.bins74 " _rc " " r(bin)
+capture histogram invest in 1/150, nodraw
+display "PIN w1.hist.bins150 " _rc " " r(bin)
+capture histogram invest if firm == 1, nodraw
+display "PIN w1.hist.bins20 " _rc " " r(bin) " " %12.6f r(width)
+capture histogram invest, bin(8) frequency nodraw
+display "PIN w1.hist.bin8 " _rc " " r(bin) " " %12.6f r(width) " " %14.6f r(area)
+capture histogram invest, width(100) start(0) percent nodraw
+display "PIN w1.hist.widthopt " _rc " " r(bin) " " r(width) " " r(start) " " %12.4f r(area)
+capture histogram invest, width(100) nodraw
+display "PIN w1.hist.width.nostart " _rc " " r(bin) " " %10.4f r(start)
+capture histogram invest, bin(10) start(-100) fraction nodraw
+display "PIN w1.hist.startopt " _rc " " r(bin) " " %12.6f r(width) " " %12.6f r(area)
+capture histogram invest, bin(10) normal nodraw
+display "PIN w1.hist.normal " _rc " " r(bin) " " %8.4f r(area)
+capture histogram year, discrete nodraw
+display "PIN w1.hist.discrete " _rc " " r(width) " " r(start) " " r(area)
+display "PIN w1.hist.discrete.bin " r(bin)
+generate w1half = year/2
+capture histogram w1half, discrete fraction nodraw
+display "PIN w1.hist.discrete.half " _rc " " r(width) " " r(start) " " r(area)
+capture histogram year, discrete width(2) frequency nodraw
+display "PIN w1.hist.discrete.width " _rc " " r(width) " " r(area)
+capture histogram invest if firm == 2 & year > 1950, bin(3) nodraw
+display "PIN w1.hist.few " _rc " " r(N) " " r(bin)
+* what is refused
+capture histogram invest, bin(8) width(100) nodraw
+display "PIN w1.hist.binwidth.rc " _rc
+capture histogram invest, start(100) nodraw
+display "PIN w1.hist.startabove.rc " _rc
+capture histogram invest, frequency percent nodraw
+display "PIN w1.hist.twoscales.rc " _rc
+capture histogram invest, discrete bin(4) nodraw
+display "PIN w1.hist.discretebin.rc " _rc
+capture histogram invest value, nodraw
+display "PIN w1.hist.twovars.rc " _rc
+capture histogram invest if firm > 99, nodraw
+display "PIN w1.hist.noobs.rc " _rc
+generate str3 w1s = "a"
+capture histogram w1s, nodraw
+display "PIN w1.hist.string.rc " _rc
+* the single-plot commands: what is accepted
+capture scatter invest value capital year if firm == 1, nodraw
+display "PIN w1.scatter.many.rc " _rc
+capture line invest value year if firm == 1, lcolor(navy maroon) lpattern(solid dash) nodraw
+display "PIN w1.line.many.rc " _rc
+capture scatter invest value if firm == 1 || lfit invest value if firm == 1 || qfit invest value if firm == 1, nodraw
+display "PIN w1.bars.fits.rc " _rc
+capture twoway scatter invest value in 1/10 || line invest value in 5/20, sort nodraw
+display "PIN w1.bars.in.rc " _rc
+capture graph twoway (scatter invest value) (lfit invest value) in 1/20, nodraw
+display "PIN w1.graphtwoway.rc " _rc
+capture scatter invest, nodraw
+display "PIN w1.scatter.one.rc " _rc
+capture line invest w1nosuch, nodraw
+display "PIN w1.line.nosuch.rc " _rc
+capture scatter invest w1s, nodraw
+display "PIN w1.scatter.string.rc " _rc
+* weights: a scatter and a fit take them, a line does not
+capture scatter invest value [aweight=capital], nodraw
+display "PIN w1.weight.scatter.rc " _rc
+capture twoway (scatter invest value) (lfit invest value) [aweight=capital], nodraw
+display "PIN w1.weight.twoway.rc " _rc
+capture scatter invest value [fweight=firm] || qfit invest value [pweight=capital], nodraw
+display "PIN w1.weight.kinds.rc " _rc
+capture line invest year [aweight=capital], nodraw
+display "PIN w1.weight.line.rc " _rc
+capture twoway (lowess invest value [aweight=capital]), nodraw
+display "PIN w1.weight.lowess.rc " _rc
+capture scatter invest value [iweight=capital], nodraw
+display "PIN w1.weight.iweight.rc " _rc
+generate w1neg = capital - 300
+capture scatter invest value [aweight=w1neg], nodraw
+display "PIN w1.weight.negative.rc " _rc
+capture histogram invest [fweight=firm], nodraw
+display "PIN w1.weight.hist.rc " _rc
+keep if firm == 1
+capture tsline invest, nodraw
+display "PIN w1.tsline.notset.rc " _rc
+quietly tsset year
+capture tsline invest value, nodraw
+display "PIN w1.tsline.rc " _rc
+capture twoway (tsline invest) (scatter value year), nodraw
+display "PIN w1.tsline.twoway.rc " _rc
+capture line D.invest year, nodraw
+display "PIN w1.line.tsop.rc " _rc
+capture histogram D.invest, bin(4) nodraw
+display "PIN w1.hist.tsop " _rc " " r(N) " " r(bin)
+
 display "PIN z.done 1"

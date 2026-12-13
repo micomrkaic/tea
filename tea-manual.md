@@ -1843,34 +1843,92 @@ available in any expression context (`generate`, `replace`,
 
 # Graphics
 
-Three commands cover the everyday cases, rendered by `tea`'s own
+Four commands cover the everyday cases, drawn by `tea`'s own
 dependency-free SVG engine:
 
-    scatter y x   [if] [in] [, title() xtitle() ytitle() saving(FILE) noview]
-    line    y x   [if] [in] [, sort  ...same options...]
-    histogram v   [if] [in] [, bins(#) freq ...same options...]
+    scatter   y1 [y2 ...] x [if] [in] [, options of twoway, noview]
+    line      y1 [y2 ...] x [if] [in] [, sort, options of twoway, noview]
+    tsline    y1 [y2 ...]   [if] [in] [, options of twoway, noview]
+    histogram v             [if] [in] [, bin(#) frequency normal ..., noview]
 
 Output is a vector SVG — publication quality by default, and identical
 byte-for-byte across platforms (plots are covered by golden-file
 regression tests).  In the interactive REPL the plot opens in your OS
 viewer; `saving(FILE)` writes to a named file instead, and `noview`
 suppresses the viewer.  In do-files plots are only ever written to
-files, never opened, so batch output stays deterministic.
+files, never opened, so batch output stays deterministic.  In the
+browser edition plots appear in the panel beside the terminal.
 
-`line` connects points in data order; add `sort` to order by x.
-`histogram` shows density by default (`freq` for counts); automatic
-binning is `min(ceil(sqrt(N)), 50)`.  In the browser edition plots
-appear in the panel beside the terminal.
+`scatter` and `line` are `twoway` graphs of one plot and take every
+option of `twoway` (next section): colors, markers, patterns, titles,
+legend, reference lines, axis labels, `name()`.
+
+- Each y variable is a series: `line gdp consumption year`.  A style
+  option takes one value for each of them, in order:
+  `lcolor(navy maroon) lpattern(solid dash)`; a series the list does
+  not reach keeps the default.
+- More plots follow after `||`, each with its own `if`, `in` and
+  options: `scatter y x || lfit y x || qfit y x, lpattern(dash)`.
+- Time-series operators work: `line D.gdp year`.
+- Weights: `scatter y x [aweight=pop]` sizes each marker, its area in
+  proportion to the weight (the largest of the graph has a radius of
+  14 points); `lfit` and `qfit` with weights are the weighted fits.
+  `aweight`, `fweight` and `pweight` are taken; a point with a missing
+  or zero weight is left out, and a negative weight is an error.  A
+  `line`, a `tsline` and a `lowess` take no weights.
+- `line` joins its points in the order of the data; `sort` orders them
+  by x first.
+- When no title is given for an axis it is the variable's label (its
+  name if it has none); the y axis has one when the graph has one y
+  variable.  `xtitle("")` gives none.
+- An x variable with a date format (`%tq`, `%td`, ...) is written as
+  dates on the axis.
+
+`tsline y1 y2` is `line y1 y2 timevar`, with the time variable that
+`tsset` declared; `ttitle()`, `tlabel()`, `tline()` and `tscale()` are
+the x axis's options under their time names.
+
+### histogram
+
+    histogram v [if] [in] [, bin(#) | width(#) start(#) | discrete]
+                             [density | fraction | frequency | percent]
+                             [normal] [color() lcolor()] [options of twoway]
+
+The bins are Stata's.  Without `bin()` or `width()` there are
+`min(sqrt(N), 10*log10(N))` of them, rounded down, starting at the
+smallest value (or `start()`) and reaching the largest.  `width(#)`
+fixes the width instead; `bin()` and `width()` together are an error,
+and so is a `start()` above the smallest value.  `discrete` draws one
+bar for each value, centered on it, the step being the smallest
+difference between two values unless `width()` gives it.
+
+The height of a bar is a density by default (the bars' area is 1), or
+a `fraction`, a `frequency` (count) or a `percent`.  `normal` draws the
+normal density with the sample's mean and standard deviation over the
+bars, on their scale.  `bins(#)` and `freq` are accepted as before.
+
+The command prints what it used, `(bin=14, start=.93, width=106.126)`,
+and leaves it in `r(N)`, `r(bin)`, `r(width)`, `r(start)`, `r(min)`,
+`r(max)` and `r(area)`.
+
+Not drawn, and named in a warning when asked for: `kdensity`,
+`addlabels`, `horizontal`, `by()`, `gap()`.  Weights are refused
+(Stata takes `fweight` here).
 
 ## twoway — overlaid series
 
 The Stata `twoway` grammar composes several series in one plot, each
 with its own `if` filter and styling:
 
-    twoway (TYPE y x [if], series-options) ... [, global-options]
+    twoway (TYPE y [y2 ...] x [if] [in], series-options) ... [if] [in] [, global-options]
+    twoway TYPE y x [if] [in] [, options] || TYPE y x [, options] ...
 
 where `TYPE` is `scatter`, `line`, `connected` (a line with a marker at
-each point), or `lowess`.
+each point), `tsline`, `lowess`, `lfit` (the least-squares line) or
+`qfit` (the least-squares parabola).  `graph twoway ...` is the same
+command.  Several y variables in one plot are several series.  `line`
+and `connected` join their points in the order of the data unless
+`sort` is given; a smooth and a fit are drawn in the order of x.
 
 Series options:
 
@@ -1883,6 +1941,7 @@ Series options:
   `+`, `p` point, small in lower case, hollow with an `h` (`Oh`, `Dh`),
   `i` for none; `msize(small|medium|large|...)`;
 - `mlabel(strvar)`, `mlabcolor()`, `mlabposition(#)` (clock positions);
+- `sort` for `line` and `connected`;
 - for lowess `bwidth(#)` (default 0.8), `mean`, `adjust`.
 
 Options of the graph:
@@ -1900,15 +1959,20 @@ Options of the graph:
 - `yscale(range(lo hi))`, `xscale(range(lo hi))`;
 - `name(NAME[, replace])` and `saving(FILE[, replace])`.
 
-As in Stata, axis titles given inside a series apply to the whole
-graph.  A legend is drawn when there are several series, unless
-`legend(off)`.
+As in Stata, an option of the graph given inside a plot (`xline()`,
+a title, `ylabel()`) applies to the whole graph.  A legend is drawn
+when there are several series, unless `legend(off)`.
+
+A weight after the last plot, `twoway (scatter y x) (lfit y x)
+[aweight=w]`, is for every plot; inside a plot it is that plot's.
 
 An option that changes what Stata draws and that tea does not draw
-(`text()`, a log scale, the text of single ticks, a marker symbol it
-does not have, ...) is named in a warning, `not drawn by tea: ...`.
-Options that only tune the look of something tea draws its own way
-(`graphregion()`, `scheme()`, sizes, margins, angles) are passed over.
+(`by()`, `text()`, `caption()`, a second axis, `recast()`, a
+log scale, the text of single ticks, a marker symbol it does not have,
+...) is named in a warning, `not drawn by tea: ...`.  Only options for
+the look of the frame, of which tea has one (`graphregion()`,
+`plotregion()`, `scheme()`, `xsize()`, `ysize()`, `scale()`, margins),
+are passed over.
 
 `lowess` is locally weighted regression: tricube kernel, running-line
 fit (option `mean` for a running mean), bandwidth as a fraction of the
@@ -2191,10 +2255,11 @@ we may revisit based on testing.
 
 ## Graphics
 
-`scatter`, `line`, `histogram`, multi-series `twoway` (with lowess),
-`graph box` with two-level `over()`, and `graph combine` cover the
-everyday cases (see the Graphics chapter).  There is no faceting/`by()`
-graphics, no bar/pie charts, and no graph editor; for figures beyond
+`scatter`, `line`, `tsline`, `histogram`, multi-series `twoway` (with
+lowess and fitted lines), `graph box` with two-level `over()`, and
+`graph combine` cover the everyday cases (see the Graphics chapter).
+There is no faceting/`by()` graphics, no bar/pie charts, no kernel
+density, and no graph editor; for figures beyond
 these, `export delimited` and pipe to Python / R / gnuplot.
 
 # Reporting bugs
@@ -2612,8 +2677,10 @@ any change keeps the manual and the implementation in agreement.*
 ## `twoway`
 
 ```
-  twoway (TYPE y x [if], opts) ... [, gopts]  overlay plot; TYPE: scatter line connected lowess
-      per-series: lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
+  twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot
+      TYPE: scatter line connected lowess lfit qfit; also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...
+      several y variables are several series; line and connected join points in data order unless sort
+      per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
       global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 "text" ..) label(# "text") position(#))
               yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)
               name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning
@@ -2633,25 +2700,43 @@ any change keeps the manual and the implementation in agreement.*
 ## `scatter`
 
 ```
-  scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]
-      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg
+  scatter yvar [yvar2 ...] xvar [if] [in] [, the options of twoway, noview]
+      a twoway graph of one plot (see: help twoway), each y variable a series;
+      style options take one value for each: mcolor(navy maroon) msymbol(O D)
+      more plots follow after ||:  scatter y x || lfit y x || qfit y x, lpattern(dash)
+      [aweight=w] sizes the markers (also fweight, pweight); lfit and qfit with weights are the weighted fits
+      an option tea does not draw (by(), text(), ...) is named in a warning
       e.g.  scatter gdp_growth inflation if year>2000, title("Growth vs inflation")
 ```
 
 ## `line`
 
 ```
-  line yvar xvar [if] [in] [, sort title() xtitle() ytitle() saving() noview]
-      SVG line plot; connects points in data order (use sort to order by x)
+  line yvar [yvar2 ...] xvar [if] [in] [, sort, the options of twoway, noview]
+      a twoway graph of lines (see: help twoway), each y variable a line;
+      the points are joined in the order of the data (sort orders them by x)
+      lcolor(navy maroon) lpattern(solid dash) lwidth(thick): one value for each line
+      time-series operators: line D.gdp year
       e.g.  line gdp year if country=="US", sort
+```
+
+## `tsline`
+
+```
+  tsline yvar [yvar2 ...] [if] [in] [, the options of twoway, noview]
+      line against the time variable declared by tsset; dates on the axis are written as dates
+      e.g.  tsline gdp consumption, lpattern(solid dash) ttitle("")
 ```
 
 ## `histogram`
 
 ```
-  histogram var [if] [in] [, bins(#) freq title() saving() noview]
-      SVG histogram; density by default, freq for counts, auto bins = min(ceil(sqrt(N)),50)
-      e.g.  histogram wage, bins(30) freq
+  histogram var [if] [in] [, bin(#) | width(#) start(#) | discrete]
+          [density | fraction | frequency | percent] [normal] [color() lcolor()] [the options of twoway]
+      the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;
+      discrete: one bar for each value; normal: the normal density over the bars
+      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (kdensity, by()) is named
+      e.g.  histogram wage, bin(30) frequency normal
 ```
 
 ## `generate`

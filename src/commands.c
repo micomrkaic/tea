@@ -7718,7 +7718,7 @@ static int do_help(Cmd *c){
         {"reshape",    "Sort, reshape & combine",
          "sort gsort reshape merge append expand fillin tsfill collapse"},
         {"graphics",   "Graphics",
-         "twoway graph scatter line histogram"},
+         "twoway graph scatter line tsline histogram"},
 #ifndef TEA_DECAF
         {"estimation", "Regression & ML estimators",
          "regress ivregress logit probit poisson areg"},
@@ -8213,8 +8213,10 @@ const char *tea_cmd_name(int i){
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 Disp TABLE[]={
     {"twoway",do_twoway,1,
-        "twoway (TYPE y x [if], opts) ... [, gopts]  overlay plot; TYPE: scatter line connected lowess\n"
-        "      per-series: lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust\n"
+        "twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot\n"
+        "      TYPE: scatter line connected lowess lfit qfit; also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...\n"
+        "      several y variables are several series; line and connected join points in data order unless sort\n"
+        "      per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust\n"
         "      global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 \"text\" ..) label(# \"text\") position(#))\n"
         "              yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)\n"
         "              name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning",1},
@@ -8226,18 +8228,32 @@ Disp TABLE[]={
         "            a PNG is made by rsvg-convert or inkscape; with neither installed, FILE.svg is written and a warning says so;\n"
         "            other formats (pdf) are an error",1},
     {"scatter",do_scatter,1,
-        "scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]\n"
-        "      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg\n"
+        "scatter yvar [yvar2 ...] xvar [if] [in] [, the options of twoway, noview]\n"
+        "      a twoway graph of one plot (see: help twoway), each y variable a series;\n"
+        "      style options take one value for each: mcolor(navy maroon) msymbol(O D)\n"
+        "      more plots follow after ||:  scatter y x || lfit y x || qfit y x, lpattern(dash)\n"
+        "      [aweight=w] sizes the markers (also fweight, pweight); lfit and qfit with weights are the weighted fits\n"
+        "      an option tea does not draw (by(), text(), ...) is named in a warning\n"
         "      e.g.  scatter gdp_growth inflation if year>2000, title(\"Growth vs inflation\")",1},
     {"line",do_lineplot,1,
-        "line yvar xvar [if] [in] [, sort title() xtitle() ytitle() saving() noview]\n"
-        "      SVG line plot; connects points in data order (use sort to order by x)\n"
+        "line yvar [yvar2 ...] xvar [if] [in] [, sort, the options of twoway, noview]\n"
+        "      a twoway graph of lines (see: help twoway), each y variable a line;\n"
+        "      the points are joined in the order of the data (sort orders them by x)\n"
+        "      lcolor(navy maroon) lpattern(solid dash) lwidth(thick): one value for each line\n"
+        "      time-series operators: line D.gdp year\n"
         "      e.g.  line gdp year if country==\"US\", sort",1},
+    {"tsline",do_tsline,1,
+        "tsline yvar [yvar2 ...] [if] [in] [, the options of twoway, noview]\n"
+        "      line against the time variable declared by tsset; dates on the axis are written as dates\n"
+        "      e.g.  tsline gdp consumption, lpattern(solid dash) ttitle(\"\")",1},
     {"histogram",do_histogram,1,
-        "histogram var [if] [in] [, bins(#) freq title() saving() noview]\n"
-        "      SVG histogram; density by default, freq for counts, auto bins = min(ceil(sqrt(N)),50)\n"
-        "      e.g.  histogram wage, bins(30) freq",1},
-    {"hist",do_histogram,1,NULL},
+        "histogram var [if] [in] [, bin(#) | width(#) start(#) | discrete]\n"
+        "          [density | fraction | frequency | percent] [normal] [color() lcolor()] [the options of twoway]\n"
+        "      the bins are Stata's: min(sqrt(N), 10*log10(N)) of them, rounded down, from the smallest value;\n"
+        "      discrete: one bar for each value; normal: the normal density over the bars\n"
+        "      r(N) r(bin) r(width) r(start) r(min) r(max) r(area); an option not drawn (kdensity, by()) is named\n"
+        "      e.g.  histogram wage, bin(30) frequency normal",1},
+    {"hist",do_histogram,1,NULL,1},
     {"generate",wrap_gen,1,
         "generate [type] newvar = exp [if] [in]      create a new variable\n"
         "      e.g.  gen logy = log(income) if year >= 2000"},
@@ -8596,8 +8612,11 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"tabulate",Q_ROWS|Q_W},{"tab",Q_ROWS|Q_W},{"tab1",Q_ROWS|Q_W},
     {"collapse",Q_ROWS|Q_FW|Q_AW|Q_IW},
     {"tabstat",Q_ROWS},{"ttest",Q_ROWS},{"correlate",Q_ROWS},{"corr",Q_ROWS},
-    {"scatter",Q_ROWS},{"line",Q_ROWS},{"histogram",Q_ROWS},{"hist",Q_ROWS},
-    {"twoway",Q_IF},{"graph",Q_IF},
+    /* scatter, twoway: the weights size the markers and enter lfit and
+     * qfit.  A line has none, and graph.c refuses them plot by plot: the
+     * weight of `line y x || scatter y x [aw=w]' is the scatter's. */
+    {"scatter",Q_ROWS|Q_FW|Q_AW|Q_PW},{"line",Q_ROWS|Q_FW|Q_AW|Q_PW},{"tsline",Q_ROWS|Q_FW|Q_AW|Q_PW},{"histogram",Q_ROWS},{"hist",Q_ROWS},
+    {"twoway",Q_ROWS|Q_FW|Q_AW|Q_PW},{"graph",Q_IF},
     /* data: whole-dataset commands */
     {"describe",0},{"desc",0},{"des",0},{"d",0},{"rename",0},{"ren",0},
     {"order",0},{"aorder",0},{"format",0},{"sort",0},{"gsort",0},
@@ -8645,8 +8664,13 @@ static int qual_guard(const Cmd *c){
     if(c->nby > 0 && !by_honoured(c->cmd)) return tea_by_refused(c->cmd);
     unsigned ok = ~0u;
     int listed = 0;
+    const char *qn = c->cmd;
+    if(!strcmp(qn, "graph")){                 /* graph twoway ... is twoway ... */
+        const char *a = c->args; while(*a == ' ') a++;
+        if(!strncmp(a, "twoway", 6) && (a[6] == ' ' || a[6] == '(')) qn = "twoway";
+    }
     for(int i = 0; QUAL[i].name; i++)
-        if(!strcmp(QUAL[i].name, c->cmd)){ ok = QUAL[i].ok; listed = 1; break; }
+        if(!strcmp(QUAL[i].name, qn)){ ok = QUAL[i].ok; listed = 1; break; }
     if(!listed) return 0;
     static const char *const how =
         "        (to run it on part of the data:  preserve / keep if ... / the command / restore)\n";

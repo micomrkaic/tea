@@ -2935,3 +2935,106 @@ colors are those of the names, not a scheme's.  There is nothing here
 for the comparison file.  `scatter`, `line`, `histogram` and the other
 single plots are a different piece of code and have not been gone
 through in the same way.
+
+## scatter, line and histogram on the twoway code (v1.6.101)
+
+No Stata run since 1.6.98.  Ruling of 2026-12-13: the single-plot
+commands are gone through the same way as `twoway`.
+
+### What they did
+
+`scatter`, `line` and `histogram` were drawn by a smaller piece of code
+of their own.  It read `title()`, `xtitle()`, `ytitle()`, `saving()`
+and, for the histogram, `bins()` and `freq`.  Every other option was
+passed over without a word: `mcolor()`, `msymbol()`, `lcolor()`,
+`lpattern()`, `subtitle()`, `xline()`, `legend()`, `ylabel()`, `by()`,
+and `name()`, so that the graph was not there for `graph combine`.
+For the histogram also `normal`, `frequency`, `percent`, `bin()`,
+`width()`, `start()` and `color()`: the Stata spellings.  `histogram x,
+bin(10) frequency` drew a density with tea's own number of bins.
+
+Three more faults of the same kind:
+
+- `twoway scatter y x || line y x` drew the first plot and dropped the
+  second;
+- `twoway (line y1 y2 x)` drew y1 against y2 and dropped x;
+- `scatter y x, title("T")` wrote the title with its quotation marks.
+
+### What they do now
+
+`scatter` and `line` are `twoway` graphs of one plot, drawn by the same
+code, with all its options and its warning for what is not drawn.
+
+- Several y variables: `scatter y1 y2 x`, `line y1 y2 x`, and the same
+  inside `twoway ( )`.  A style option lists one value for each:
+  `lcolor(navy maroon)`.
+- Plots joined by `||`, each with its own `if`, `in` and options.
+- `lfit` and `qfit`, the fitted line and parabola.
+- `tsline`, and `ttitle()`, `tlabel()`, `tline()`, `tscale()`.
+- `graph twoway ...`, and `in` on `twoway`.
+- Weights.  `scatter y x [aweight=w]` sizes the markers, the area in
+  proportion to the weight; `lfit` and `qfit` are the weighted fits
+  (checked against `regress [aweight=w]`).  A weight after the last
+  plot of `twoway` is for every plot.  `line`, `tsline` and `lowess`
+  refuse a weight (101), a negative weight is an error (402), and
+  `iweight` is refused.  Until now `scatter` refused every weight and
+  `twoway (scatter y x [aw=w])` took the weight out of the plot and
+  drew as if it were not there.
+- Time-series operators in a plot's variables.
+- An option of the graph written inside a plot, `(line y x, xline(5))`,
+  applies to the graph.  It was dropped without a word.
+
+`histogram` has Stata's options: `bin()`, `width()`, `start()`,
+`discrete`, `density`, `fraction`, `frequency`, `percent`, `normal`,
+`color()`, `fcolor()`, `lcolor()`, and the options of a twoway graph.
+It prints the bins it used and leaves `r(N)`, `r(bin)`, `r(width)`,
+`r(start)`, `r(min)`, `r(max)`, `r(area)`.  `kdensity`, `addlabels`,
+`horizontal`, `gap()` and `by()` are named in the warning; weights are
+refused, as before.
+
+### What changed for scripts that ran
+
+- A line joins its points in the order of the data, as in Stata,
+  unless `sort` is given.  `twoway (line ...)` and `connected` sorted
+  by x every time; `line` alone already followed the data.  On data not
+  sorted by x the picture changes.
+- The number of bins of a histogram without `bin()` is Stata's
+  `min(sqrt(N), 10*log10(N))`, rounded down; it was
+  `min(ceil(sqrt(N)), 50)`.  For 200 rows: 14, where tea drew 15.
+- `twoway` gives an axis the variable's label as its title when none is
+  asked for, as in Stata; it drew none.  `scatter` and `line` wrote the
+  variable's name, and now its label.
+- An x variable with a date format is written as dates on the axis.
+- The warning names more: `caption()`, `aspectratio()`, a second axis
+  (`yaxis(2)`), `recast()`, `jitter()`, `cmissing()`, the colors of a
+  marker's fill and outline, tick options.  Only the look of the frame
+  (`graphregion()`, `plotregion()`, `scheme()`, `xsize()`, `ysize()`,
+  `scale()`, margins) is passed over.
+
+### The audit of qualifiers
+
+`tools/audit_qualifiers.py` compared what a command printed with and
+without a qualifier.  A graph command prints one line whatever it
+draws, so the audit now compares the graph too; otherwise a weight
+that changes only the picture counts as ignored.  Four graph forms
+were added to its list (310 checks).
+
+### Block w1 of the comparison
+
+50 pins, none confirmed yet: what `histogram` leaves in `r()` for the
+default bins at 20, 45, 74, 150 and 200 rows, for `bin()`, `width()`,
+`start()`, `discrete` and the four scales, the return codes of what it
+refuses, the return codes of the single-plot forms above, and those of
+weights on a scatter, a fit, a line, a lowess and a histogram.  Every
+graph there is made with `nodraw` and under `capture`.
+
+Guesses that the run will settle: `r(area)` for `percent` (tea:
+100 times the width) and for `discrete`; whether `r(bin)` is set with
+`discrete`; the return codes of `bin()` with `width()`, of a `start()`
+above the smallest value, of two scales at once, of `tsline` before
+`tsset`, of a weight on a `line` and a `lowess` (tea: 101), and of a
+negative weight (tea: 402).  Stata's `histogram` takes `fweight`; tea
+refuses it, and that pin will differ.
+
+Still not there: `kdensity`, `graph bar`, `twoway bar` and `area`,
+`by()`.  The legend is inside the plot.

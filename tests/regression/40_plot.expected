@@ -4,6 +4,7 @@ number of observations set to 40
 (40 values changed)
 (graph written to /tmp/tea_t40_sc.svg, n=40)
 (graph written to /tmp/tea_t40_ln.svg, n=20)
+(bin=8, start=-1.9920753, width=0.49741169)
 (graph written to /tmp/tea_t40_hs.svg, n=40)
 (graph written to /tmp/tea_t40_if.svg, n=24)
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="Helvetica,Arial,sans-serif">
@@ -42,9 +43,6 @@ number of observations set to 40
 <line x1="70" y1="40.00" x2="620" y2="40.00" stroke="#dddddd" stroke-width="1"/>
 <line x1="65" y1="40.00" x2="70" y2="40.00" stroke="black" stroke-width="1"/>
 <text x="61" y="40.00" text-anchor="end" dominant-baseline="middle" font-size="12">6</text>
-<text x="320" y="24" text-anchor="middle" font-size="16" font-weight="bold">&quot;golden scatter&quot;</text>
-<text x="345" y="426" text-anchor="middle" font-size="13">x</text>
-<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">y</text>
 <circle cx="532.31" cy="146.01" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="461.27" cy="138.10" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="154.55" cy="295.65" r="3" fill="#1f4e79" fill-opacity="0.75"/>
@@ -85,6 +83,9 @@ number of observations set to 40
 <circle cx="444.65" cy="185.53" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="253.27" cy="227.46" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="398.39" cy="154.96" r="3" fill="#1f4e79" fill-opacity="0.75"/>
+<text x="320" y="24" text-anchor="middle" font-size="16" font-weight="bold">golden scatter</text>
+<text x="345" y="420" text-anchor="middle" font-size="13">x</text>
+<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">y</text>
 </svg>
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="Helvetica,Arial,sans-serif">
 <rect width="640" height="440" fill="white"/>
@@ -122,9 +123,9 @@ number of observations set to 40
 <line x1="70" y1="40.00" x2="620" y2="40.00" stroke="#dddddd" stroke-width="1"/>
 <line x1="65" y1="40.00" x2="70" y2="40.00" stroke="black" stroke-width="1"/>
 <text x="61" y="40.00" text-anchor="end" dominant-baseline="middle" font-size="12">6</text>
-<text x="345" y="426" text-anchor="middle" font-size="13">t</text>
-<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">y</text>
 <polyline fill="none" stroke="#1f4e79" stroke-width="1.5" points="97.50,146.01 125.00,138.10 152.50,295.65 180.00,87.49 207.50,180.64 235.00,105.10 262.50,256.58 290.00,296.88 317.50,247.01 345.00,169.87 372.50,143.55 400.00,155.61 427.50,163.19 455.00,367.95 482.50,207.75 510.00,274.90 537.50,173.46 565.00,226.52 592.50,183.81 620.00,278.23"/>
+<text x="345" y="420" text-anchor="middle" font-size="13">t</text>
+<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">y</text>
 </svg>
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="Helvetica,Arial,sans-serif">
 <rect width="640" height="440" fill="white"/>
@@ -162,16 +163,16 @@ number of observations set to 40
 <line x1="70" y1="40.00" x2="620" y2="40.00" stroke="#dddddd" stroke-width="1"/>
 <line x1="65" y1="40.00" x2="70" y2="40.00" stroke="black" stroke-width="1"/>
 <text x="61" y="40.00" text-anchor="end" dominant-baseline="middle" font-size="12">10</text>
-<text x="345" y="426" text-anchor="middle" font-size="13">x</text>
-<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">Frequency</text>
 <rect x="71.09" y="312.00" width="68.39" height="68.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
-<rect x="139.48" y="244.00" width="68.39" height="136.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
+<rect x="139.48" y="244.00" width="68.40" height="136.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
 <rect x="207.88" y="278.00" width="68.39" height="102.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
-<rect x="276.27" y="142.00" width="68.39" height="238.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
+<rect x="276.27" y="142.00" width="68.40" height="238.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
 <rect x="344.67" y="176.00" width="68.39" height="204.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
 <rect x="413.06" y="74.00" width="68.39" height="306.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
-<rect x="481.45" y="244.00" width="68.39" height="136.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
+<rect x="481.45" y="244.00" width="68.40" height="136.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
 <rect x="549.85" y="210.00" width="68.39" height="170.00" fill="#1f4e79" fill-opacity="0.8" stroke="white" stroke-width="0.5"/>
+<text x="345" y="420" text-anchor="middle" font-size="13">x</text>
+<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">Frequency</text>
 </svg>
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440" font-family="Helvetica,Arial,sans-serif">
 <rect width="640" height="440" fill="white"/>
@@ -209,8 +210,6 @@ number of observations set to 40
 <line x1="70" y1="40.00" x2="620" y2="40.00" stroke="#dddddd" stroke-width="1"/>
 <line x1="65" y1="40.00" x2="70" y2="40.00" stroke="black" stroke-width="1"/>
 <text x="61" y="40.00" text-anchor="end" dominant-baseline="middle" font-size="12">5</text>
-<text x="345" y="426" text-anchor="middle" font-size="13">x</text>
-<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">y</text>
 <circle cx="444.62" cy="184.01" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="302.53" cy="168.21" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="522.09" cy="66.99" r="3" fill="#1f4e79" fill-opacity="0.75"/>
@@ -235,4 +234,6 @@ number of observations set to 40
 <circle cx="472.25" cy="111.63" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="269.31" cy="263.05" r="3" fill="#1f4e79" fill-opacity="0.75"/>
 <circle cx="176.79" cy="201.91" r="3" fill="#1f4e79" fill-opacity="0.75"/>
+<text x="345" y="420" text-anchor="middle" font-size="13">x</text>
+<text x="18" y="210.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 210.0)">y</text>
 </svg>
