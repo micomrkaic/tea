@@ -164,8 +164,10 @@ static const PStat g_pstats[] = {
     {"p75","p75"},{"p90","p90"},{"p95","p95"},{"p99","p99"},{"iqr","iqr"},{"q","q"},{NULL,NULL}
 };
 static double pstat(const char *e, const double *x, size_t n){
+    /* no observation: every statistic is missing, the count too (the
+     * package, run 25; tea 1.6.97 gave a count of 0) */
+    if(!n) return SV_MISS;
     if(!strcmp(e,"count")) return (double)n;
-    if(!n) return !strcmp(e,"sum") ? 0.0 : SV_MISS;
     double s=0; for(size_t i=0;i<n;i++) s+=x[i];
     double mean=s/(double)n;
     if(!strcmp(e,"mean")) return mean;
@@ -466,10 +468,23 @@ int do_esttab(Cmd *c){
     #define SETC(I,TXT) do{ free(L[nL-1][(I)]); L[nL-1][(I)]=strdup(TXT); }while(0)
     int nhead=0;
     if(!o_nonum){ NEWLINE(1); for(int s=0;s<nS;s++){ char t[16]; snprintf(t,sizeof t,"(%d)",s+1); SETC(1+s*ncol,t); } nhead++; }
-    if(!o_nomt){ NEWLINE(1); for(int s=0;s<nS;s++) SETC(1+s*ncol, s<nmt ? mt[s] : S[s]->name); nhead++; }
+    /* the title of a model, unless mtitles() gives it, is its dependent
+     * variable: nothing for posted statistics (the package, run 25; tea
+     * 1.6.97 wrote the name the results were kept under) */
+    if(!o_nomt){ NEWLINE(1);
+        for(int s=0;s<nS;s++){ const char *dv=mac_get(S[s]->mac,"e(depvar)"); SETC(1+s*ncol, s<nmt ? mt[s] : (dv?dv:"")); }
+        nhead++; }
+    /* the label of a column: the cells that stand in it, one below the
+     * other, joined by a slash (mean/sd) */
     if(ncl!=0){ NEWLINE(1);
-        for(int s=0;s<nS;s++) for(int k=0;k<ncell[0];k++){
-            const char *t = (ncl>0 && k<ncl) ? cl[k] : (cell[0][k].has_label ? cell[0][k].label : cell[0][k].stat);
+        for(int s=0;s<nS;s++) for(int k=0;k<ncol;k++){
+            char t[256]=""; size_t tl=0;
+            if(ncl>0){ if(k<ncl) snprintf(t,sizeof t,"%s",cl[k]); }
+            else for(int g=0;g<rows_of_cells;g++){
+                if(k>=ncell[g]) continue;
+                const char *one = cell[g][k].has_label ? cell[g][k].label : cell[g][k].stat;
+                if(tl+strlen(one)+2<sizeof t) tl+=(size_t)snprintf(t+tl,sizeof t-tl,"%s%s",tl?"/":"",one);
+            }
             SETC(1+s*ncol+k,t); }
         nhead++; }
     for(int i=0;i<nr;i++){

@@ -937,7 +937,8 @@ The string is trimmed of blanks at its ends first, unless `notrim`.
 With no `parse()`, splitting takes the words: a run of blanks is one
 break, and `notrim` does not go with it.  With `parse()`, two parse
 strings in a row have an empty part between them, also when the string
-is a blank (`parse(" ")`).
+is a blank (`parse(" ")`); a parse string at the very end of the text
+has no part after it.
 `limit(#)` makes at most that many variables, and what follows the
 last part made is left out.  `destring` makes a new variable numeric
 when all its parts are numbers (`force`: the others become missing;
@@ -981,8 +982,14 @@ tab-separated (`tab`), comma-separated (`.csv`, `csv`), fixed width
 Options: `label`, `nonumbers`, `mtitles()`, `nomtitles`, `collabels()`,
 `refcat()`, `title()`, `note()`, `addnotes()`, `noobs`, `replace`.
 
+A variable with no observation on the rows chosen has every statistic
+missing, the count too.  A model's title, unless `mtitles()` gives it,
+is its dependent variable, so the title row is empty for posted
+statistics.
+
 What is not there: `esttab` without `cells()` (the table of regression
-coefficients: use `outreg2` or `estout`), LaTeX and HTML output,
+coefficients is left to `outreg2` and `estout`, by decision), LaTeX
+and HTML output,
 `estpost` for commands other than `tabstat`, `estadd scalar` and
 `estadd local`, `by()` in `estpost tabstat`.  Each says so.  The
 tab- and comma-separated tables are meant to be the package's cell for

@@ -52,6 +52,12 @@ matrix q = e(variance)
 matrix s = e(skewness)
 display %9.3f p[1,1] " " %12.3f q[1,2] " " %7.4f s[1,1]
 eststo dir
+* a variable with no observation on the rows chosen: its count is missing too
+generate z = invest if firm > 5
+quietly estpost tabstat invest z if firm <= 3, statistics(mean count)
+matrix zc = e(count)
+matrix zm = e(mean)
+display zc[1,1] " " zc[1,2] " " zm[1,2]
 
 display "=== 3. esttab ==="
 esttab all big, cells("mean(fmt(2)) sd(fmt(2)) count(fmt(0))") label nostar nonumbers collabels("Mean" "SD" "Firms") mtitles("All firms" "First three") refcat(invest "Flows" value "Stocks", nolabel) title("Table 1. Summary") note("Notes. One." " Two.")

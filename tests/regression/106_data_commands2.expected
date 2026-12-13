@@ -233,6 +233,9 @@ line 175: split: one string variable
 rc = 103
 (no variable created: s is empty on the rows chosen)
 0 []
+(1 value changed)
+(2 variables created as string: tr1 tr2)
+2 [t|u]
 === 6. rows added after a sort ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 number of observations set to 230

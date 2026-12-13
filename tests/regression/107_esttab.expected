@@ -50,6 +50,8 @@ added matrix:
   538.350   817767.095  1.6846
   all              estpost
   big              estpost
+(100 values changed)
+60 . .
 === 3. esttab ===
 
 Table 1. Summary
@@ -77,7 +79,7 @@ Capital stock (millions)	276.02	301.10	10	447.82	422.35	3
 Observations	200			60		
 (output written to /tmp/tea_reg107.csv)
 ="",="(1)",="",="",="(2)",="",=""
-="",="all",="",="",="big",="",=""
+="",="",="",="",="",="",=""
 ="",="mean",="sd",="count",="mean",="sd",="count"
 ="invest",="146.0",="216.8753",="10",="373.6",="284.1266",="3"
 ="value",="1081.7",="1314.47",="10",="2749.0",="1274.758",="3"
@@ -86,8 +88,8 @@ Observations	200			60
 
 -------------------------
                       (1)
-                      all
-                     mean
+                         
+                  mean/sd
 -------------------------
 invest              146.0
                   216.875
@@ -107,29 +109,29 @@ Capital stock (millions)                       276.02       447.82
 Observations                                      200           60
 ------------------------------------------------------------------
 (output written to /tmp/tea_reg107.rtf)
-line 65: esttab: file /tmp/tea_reg107.tsv already exists (the option replace writes over it)
+line 71: esttab: file /tmp/tea_reg107.tsv already exists (the option replace writes over it)
 rc = 602
-line 67: esttab: tea's esttab makes tables of posted statistics and needs cells():
+line 73: esttab: tea's esttab makes tables of posted statistics and needs cells():
             esttab a b, cells("mean(fmt(2)) sd(fmt(2)) count(fmt(0))")
         The table of regression coefficients is made by outreg2 or estout.
 rc = 198
-line 69: esttab: nosuch is not a set of results kept by eststo
+line 75: esttab: nosuch is not a set of results kept by eststo
 rc = 111
-line 71: esttab: none of the results kept has e(nosuch)
+line 77: esttab: none of the results kept has e(nosuch)
 rc = 111
-line 73: esttab: cells(): mean(star): tea's cells take fmt() and label()
+line 79: esttab: cells(): mean(star): tea's cells take fmt() and label()
 rc = 198
-line 75: esttab: tea's esttab writes tab-separated (tab), comma-separated (csv), fixed (fixed) and RTF (rtf) tables, not .tex
+line 81: esttab: tea's esttab writes tab-separated (tab), comma-separated (csv), fixed (fixed) and RTF (rtf) tables, not .tex
 rc = 198
-line 77: esttab: the option keep is not in tea's esttab
+line 83: esttab: the option keep is not in tea's esttab
 rc = 198
-line 79: estadd: tea has  estadd matrix NAME = M [, replace]
+line 85: estadd: tea has  estadd matrix NAME = M [, replace]
         (estadd scalar is not there)
 rc = 198
-line 81: estpost: tea has  estpost tabstat varlist [if] [in], statistics(...)
+line 87: estpost: tea has  estpost tabstat varlist [if] [in], statistics(...)
          (estpost summarize is not there)
 rc = 198
-line 83: estpost tabstat: tea's has no by(); post each group with if and keep it with eststo
+line 89: estpost tabstat: tea's has no by(); post each group with if and keep it with eststo
 rc = 198
 === 4. the table read back: import delimited ===
 (7 vars, 8 obs)
@@ -168,12 +170,12 @@ v5               str      %9s
 v6               str      %9s        
 v7               str      %9s        
 -------------------------------------------------------------
-line 92: import delimited: varnames() is varnames(1) or varnames(nonames) in tea
+line 98: import delimited: varnames() is varnames(1) or varnames(nonames) in tea
         (for names in a later row, begin there with rowrange())
 rc = 198
-line 94: import delimited: stringcols() is stringcols(_all) in tea
+line 100: import delimited: stringcols() is stringcols(_all) in tea
 rc = 198
-line 96: import delimited: delimiter() takes one character or the word tab
+line 102: import delimited: delimiter() takes one character or the word tab
 rc = 198
 === 5. eststo with models ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
@@ -191,5 +193,5 @@ _cons                 -42.71    -6.976     14.24
 ---------------------------------------------------------
 N                           200          200          200
 (no results kept by eststo)
-line 113: eststo: 9x is not a name
+line 119: eststo: 9x is not a name
 rc = 198

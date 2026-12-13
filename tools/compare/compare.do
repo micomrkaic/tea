@@ -2960,6 +2960,7 @@ input str20 u1s
 "1,2,x"
 "p, q"
 "u;v,w"
+"t,u,"
 end
 capture noisily split u1s
 display "PIN u1.split.rc " _rc
@@ -3013,6 +3014,10 @@ display "PIN u1.split.notrim.comma [`zs']"
 * between them.)  And notrim with it?
 capture split u1s, parse(" ") notrim generate(u1x)
 display "PIN u1.split.notrim.parse.blank " _rc " " r(nvars)
+* (run 25: five, not six: the blank at the very end has no part after
+* it.)  The same at a comma: "t,u," is two parts?
+capture split u1s in 9, parse(,) generate(u1w)
+display "PIN u1.split.trailing " _rc " " r(nvars)
 
 * V1. eststo, estpost tabstat, estadd matrix, esttab: the estout package
 * (in Stata: ssc install estout), as far as a table of summary
