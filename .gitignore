@@ -16,3 +16,7 @@ gui/tea_qt.o
 man/tea.1
 # generated from VERSION by make
 src/tea_version.h
+
+# Python byte code
+__pycache__/
+*.pyc
