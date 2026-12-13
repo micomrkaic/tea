@@ -2543,8 +2543,12 @@ A quick reference for Stata users adapting to `tea`.
 - `i.country#c.L.gdp` doesn’t parse; pre-compute the lag.
 
 - Graphs are SVG files, not `.gph`.  `graph export name.svg` writes the
-  last graph.  Any other format (`name.png`, `name.pdf`) is an error:
-  tea writes SVG only.
+  last graph.  `graph export name.png` makes a PNG from it by calling
+  `rsvg-convert` or `inkscape`, whichever is installed (`width(#)` and
+  `height(#)` give the size in pixels); with neither installed it is an
+  error that names them (Debian and Ubuntu: `apt install librsvg2-bin`).
+  The browser edition can call no program: there it is a warning, and
+  no file is written.  Any other format (`name.pdf`) is an error.
 
 - `program define`, `syntax`, and Mata are absent.
 
@@ -2590,8 +2594,8 @@ any change keeps the manual and the implementation in agreement.*
   graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
       graph dir | graph drop NAME|_all                            registry
-      graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);
-            SVG only: any other extension (png, pdf) is an error
+      graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);
+            a PNG is made by rsvg-convert or inkscape, if one is installed; other formats (pdf) are an error
 ```
 
 ## `scatter`

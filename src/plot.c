@@ -342,6 +342,10 @@ static int finish_plot(Cmd *c, PlotSpec *sp)
 {
     char fname[512] = "";
     bool explicit_save = opt_value(c->options, "saving", fname, sizeof fname);
+    /* saving(FILE, replace): the name is what stands before the comma */
+    if(explicit_save){ int q=0; for(char *t=fname; *t; t++){ if(*t=='"') q=!q; else if(*t==',' && !q){ *t=0; break; } }
+        size_t L=strlen(fname); while(L && fname[L-1]==' ') fname[--L]=0;
+        if(L>=2 && fname[0]=='"' && fname[L-1]=='"'){ memmove(fname,fname+1,L-2); fname[L-2]=0; } }
     if (!explicit_save) snprintf(fname, sizeof fname, "tea_graph.svg");
 
     opt_value(c->options, "title",  sp->title,  sizeof sp->title);

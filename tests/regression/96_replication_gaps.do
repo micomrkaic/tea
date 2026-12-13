@@ -102,16 +102,29 @@ display _rc
 
 display "=== 6. graph export ==="
 quietly scatter y x, saving(/tmp/t96g.svg)
-* SVG is the one format tea writes: any other is an error (v1.6.81)
-capture noisily graph export "/tmp/t96a.png", replace width(1400)
-display _rc
+* A PNG is made by rsvg-convert or inkscape when one is installed
+* (v1.6.99): then rc is 0; with neither it is error 198; in the browser a
+* warning and rc 0.  Never a file under another name.  (tests/png_export.sh
+* looks at the file itself.)
+capture graph export "/tmp/t96a.png", replace width(1400)
+display "png: rc is 0 or 198: " (_rc == 0 | _rc == 198)
 capture confirm file /tmp/t96a.svg
-display "no file written: " (_rc != 0)
+display "no svg written beside it: " (_rc != 0)
+capture erase /tmp/t96a.png
 graph export /tmp/t96b.svg, replace
 capture noisily graph export /tmp/t96b.svg
 display _rc
-capture noisily graph export /tmp/t96c.svg, as(png) replace
+* other formats are an error
+capture noisily graph export /tmp/t96c.pdf, replace
 display _rc
+capture noisily graph export /tmp/t96c.svg, as(pdf) replace
+display _rc
+capture noisily graph export /tmp/t96c.png, width(wide) replace
+display _rc
+* a Stata color that SVG does not know is a color now (the line was not
+* drawn, without a word); any other unknown name is a warning (v1.6.99)
+twoway (line y x, lcolor(forest_green)) (line y x, lcolor(gs10)), saving(/tmp/t96g.svg, replace)
+twoway (line y x, lcolor(no_such_color)), saving(/tmp/t96g.svg, replace)
 
 display "=== 7. extended macro functions in a line; stored results ==="
 sysuse grunfeld, clear

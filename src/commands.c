@@ -8220,8 +8220,8 @@ Disp TABLE[]={
         "graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots\n"
         "      graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs\n"
         "      graph dir | graph drop NAME|_all                            registry\n"
-        "      graph export FILE.svg [, replace name(NAME)]                write the last graph (or NAME);\n"
-        "            SVG only: any other extension (png, pdf) is an error",1},
+        "      graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);\n"
+        "            a PNG is made by rsvg-convert or inkscape, if one is installed; other formats (pdf) are an error",1},
     {"scatter",do_scatter,1,
         "scatter yvar xvar [if] [in] [, title() xtitle() ytitle() saving() noview]\n"
         "      SVG scatter plot; saving(FILE) writes to FILE instead of tea_graph.svg\n"

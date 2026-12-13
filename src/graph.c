@@ -148,17 +148,62 @@ static void unquote(char *s){
     if (L>=2 && s[0]=='"' && s[L-1]=='"') { memmove(s, s+1, L-2); s[L-2]=0; }
 }
 
+/* saving(FILE, replace): the file name is what stands before the comma.
+ * Until v1.6.98 the whole text was the name, and  saving(g.svg, replace)
+ * wrote a file called "g.svg, replace". */
+static void saving_name(char *s){
+    int q = 0;
+    for (char *p = s; *p; p++){
+        if (*p == '"') q = !q;
+        else if (*p == ',' && !q){ *p = 0; break; }
+    }
+    unquote(s);
+}
+
 /* ---- colors -------------------------------------------------------------
- * Named Stata colors -> hex; unknown names pass through (SVG may know
- * them).  Default multi-series palette is fixed for determinism. */
+ * Named Stata colors -> hex.  Default multi-series palette is fixed for
+ * determinism.
+ * A name that is not in the table and cannot be a color SVG knows (it
+ * has an underscore or a digit: forest_green, gs10) used to go into the
+ * SVG as it stood, where it is no color at all: the line was not drawn,
+ * and nothing said so (found in v1.6.99 on a chart of three series that
+ * showed two).  Stata's own names of that kind are in the table now,
+ * gs0 .. gs16 are computed, and any other gets a warning and the first
+ * color of the palette. */
 static const char *color_hex(const char *nm){
     static const struct { const char *n, *h; } tab[] = {
         {"blue","#1f4e79"}, {"red","#c0392b"}, {"green","#1e8449"},
         {"black","#000000"}, {"orange","#ca6f1e"}, {"purple","#7d3c98"},
         {"gray","#7f8c8d"}, {"grey","#7f8c8d"}, {"navy","#1a5276"},
         {"maroon","#78281f"}, {"cyan","#148f9f"}, {"magenta","#a03972"},
-        {"white","#ffffff"}, {NULL,NULL} };
+        {"white","#ffffff"},
+        {"forest_green","#55752f"}, {"dkgreen","#006000"}, {"dkorange","#e37e00"},
+        {"cranberry","#c10534"}, {"emidblue","#7b92a8"}, {"emerald","#2d6d66"},
+        {"erose","#bfa19c"}, {"bluishgray","#d9e6eb"}, {"dknavy","#002b50"},
+        {"midblue","#4c87c7"}, {"ltblue","#a9c4e4"}, {"edkblue","#3e647d"},
+        {"eltblue","#c6d3df"}, {"eltgreen","#d2e3c8"}, {"midgreen","#5fa55a"},
+        {"ltkhaki","#e4dcb2"}, {"olive_teal","#909985"}, {"sandb","#f4a460"},
+        {"teal","#6e8e84"}, {"lavender","#938dd2"}, {"khaki","#cac27e"},
+        {"sienna","#9c8847"}, {"brown","#9c602e"}, {"gold","#ffd200"},
+        {"none","none"}, {NULL,NULL} };
     for (int i=0; tab[i].n; i++) if(!strcmp(nm,tab[i].n)) return tab[i].h;
+    if (nm[0]=='g' && nm[1]=='s' && isdigit((unsigned char)nm[2])){
+        char *e; long k = strtol(nm+2, &e, 10);
+        if (!*e && k >= 0 && k <= 16){
+            static char gs[17][8];
+            int v = (int)(k*255/16);
+            snprintf(gs[k], sizeof gs[k], "#%02x%02x%02x", v, v, v);
+            return gs[k];
+        }
+    }
+    if (nm[0] && nm[0] != '#' && strncmp(nm,"rgb",3)){
+        int odd = 0;
+        for (const char *q = nm; *q; q++) if (!isalpha((unsigned char)*q)) odd = 1;
+        if (odd){
+            tea_err("warning: graph: %s is not a color tea knows; the first color of the palette is used\n", nm);
+            return "#1f4e79";
+        }
+    }
     return nm;
 }
 static const char *palette(int i){
@@ -821,6 +866,7 @@ static int graph_emit(Cmd *c, void (*render)(void*, FILE*), void *ctx, size_t np
     graph_set_current(body);
     char fname[512] = "";
     int explicit_save = opt_find_nth(c->options, "saving", 0, fname, sizeof fname);
+    if (explicit_save) saving_name(fname);
     if (explicit_save) unquote(fname);
     if (!explicit_save){
         if (named) snprintf(fname, sizeof fname, "%s.svg", nm);
@@ -914,6 +960,7 @@ static int do_graph_combine(Cmd *c){
     graph_set_current(body);
     char fname[512]="";
     int explicit_save = opt_find_nth(c->options,"saving",0,fname,sizeof fname);
+    if (explicit_save) saving_name(fname);
     if (explicit_save) unquote(fname);
     if (!explicit_save){
         if (named) snprintf(fname,sizeof fname,"%s.svg",nm);
@@ -1188,6 +1235,94 @@ out:
     return rc;
 }
 
+#ifndef __EMSCRIPTEN__
+#include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <spawn.h>
+/* run argv[0] from the PATH, its output discarded.  The exit status, or
+ * -1 if there is no such program, -2 if it could not be run.
+ * posix_spawnp and not fork: the desktop GUI runs commands in a thread
+ * of a program that has others. */
+extern char **environ;
+static int run_converter(char *const argv[]){
+    fflush(stdout); fflush(stderr);
+    posix_spawn_file_actions_t fa;
+    if (posix_spawn_file_actions_init(&fa)) return -2;
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    pid_t pid = 0;
+    int rc = posix_spawnp(&pid, argv[0], &fa, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&fa);
+    if (rc == ENOENT) return -1;
+    if (rc) return -2;
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0){ if (errno != EINTR) return -2; }
+    if (!WIFEXITED(st)) return -2;
+    if (WEXITSTATUS(st) == 127) return -1;          /* where the failure to find it shows as the exit status */
+    return WEXITSTATUS(st);
+}
+/* A PNG of the graph: the SVG goes to a temporary file, and rsvg-convert
+ * or inkscape (the first that is installed) makes the PNG from it. */
+static int graph_png_via_converter(Cmd *c, const char *svg, const char *out, long w, long h){
+    char tmp[64]; snprintf(tmp, sizeof tmp, "/tmp/tea-graph-XXXXXX");
+    int fd = mkstemp(tmp);
+    if (fd < 0){ tea_err("graph export: cannot make a temporary file in /tmp\n"); return 603; }
+    FILE *t = fdopen(fd, "w");
+    if (!t){ close(fd); unlink(tmp); tea_err("graph export: cannot write a temporary file in /tmp\n"); return 603; }
+    fputs(svg, t); fclose(t);
+    char wb[32], hb[32], ow[1200], oh[64], of[1200];
+    snprintf(wb, sizeof wb, "%ld", w); snprintf(hb, sizeof hb, "%ld", h);
+    /* the name may begin with a dash: give it a directory */
+    char outp[1104]; snprintf(outp, sizeof outp, "%s%s", (out[0]=='/' || out[0]=='.') ? "" : "./", out);
+    const char *used = NULL; int st = -1;
+    {   /* rsvg-convert [-w W] [-h H] -f png -o OUT TMP */
+        char *av[12]; int n = 0;
+        av[n++] = (char*)"rsvg-convert";
+        if (w > 0){ av[n++] = (char*)"-w"; av[n++] = wb; }
+        if (h > 0){ av[n++] = (char*)"-h"; av[n++] = hb; }
+        if (w > 0 && h > 0) { /* both given: the picture is stretched to them, as Stata does */ }
+        av[n++] = (char*)"-f"; av[n++] = (char*)"png";
+        av[n++] = (char*)"-o"; av[n++] = outp; av[n++] = tmp; av[n] = NULL;
+        st = run_converter(av);
+        if (st != -1) used = "rsvg-convert";
+    }
+    if (st == -1){
+        /* inkscape TMP --export-type=png --export-filename=OUT [--export-width=W] [--export-height=H] */
+        char *av[10]; int n = 0;
+        snprintf(of, sizeof of, "--export-filename=%s", outp);
+        snprintf(ow, sizeof ow, "--export-width=%ld", w); snprintf(oh, sizeof oh, "--export-height=%ld", h);
+        av[n++] = (char*)"inkscape"; av[n++] = tmp;
+        av[n++] = (char*)"--export-type=png"; av[n++] = of;
+        if (w > 0) av[n++] = ow;
+        if (h > 0) av[n++] = oh;
+        av[n] = NULL;
+        st = run_converter(av);
+        if (st != -1) used = "inkscape";
+    }
+    unlink(tmp);
+    if (st == -1){
+        tea_err("graph export: a PNG file is made by rsvg-convert or by inkscape, and neither is installed.\n"
+                "    Install one (Debian, Ubuntu:  sudo apt install librsvg2-bin ;  macOS:  brew install librsvg),\n"
+                "    or save the graph as SVG:  graph export NAME.svg\n");
+        return 198;
+    }
+    if (st != 0){
+        tea_err("graph export: %s could not make %s (%s)\n", used, out,
+                st == -2 ? "it could not be run" : "it ended with an error");
+        return 603;
+    }
+    { FILE *chk = fopen(out, "rb"); unsigned char sig[4] = {0};
+      size_t got = chk ? fread(sig, 1, 4, chk) : 0; if (chk) fclose(chk);
+      if (got != 4 || sig[0] != 0x89 || sig[1] != 'P' || sig[2] != 'N' || sig[3] != 'G'){
+          tea_err("graph export: %s ran, and %s is not a PNG file\n", used, out); return 603; } }
+    if (!c->quiet) printf("(file %s written in PNG format, by %s)\n", out, used);
+    return 0;
+}
+#endif
+
 int do_graph(Cmd *c){
     char sub[24]="";
     sscanf(c->varlist, "%23s", sub);
@@ -1214,10 +1349,14 @@ int do_graph(Cmd *c){
         return 0;
     }
     if (!strcmp(sub,"export")){
-        /* graph export FILE.svg [, replace name(NAME) as(svg) width() height()]
-         * tea draws SVG and nothing else.  Any other format (png, pdf,
-         * eps ...) is an error: no file is written.  (v1.6.79 and v1.6.80
-         * wrote the .svg beside the name asked for, with a note.) */
+        /* graph export FILE.svg | FILE.png [, replace name(NAME) as(svg|png) width() height()]
+         * tea draws SVG.  A PNG is made from the SVG by a program outside
+         * tea, rsvg-convert or inkscape, when one of them is installed
+         * (v1.6.99); with neither it is an error that names them, and no
+         * file is written.  The browser edition can run no program: there
+         * it is a warning, and no file.  Any other format (pdf, eps ...)
+         * is an error.  (v1.6.79 and v1.6.80 wrote the .svg beside the
+         * name asked for, with a note; v1.6.81 to v1.6.98 refused PNG.) */
         const char *p = c->varlist + 6; while (*p==' ') p++;
         char fname[1024]; snprintf(fname, sizeof fname, "%s", p);
         { char *e = fname + strlen(fname); while (e>fname && e[-1]==' ') *--e = 0; }
@@ -1227,10 +1366,22 @@ int do_graph(Cmd *c){
         char nm[64]="", scratch[64];
         opt_value(c->options, "name", nm, sizeof nm);
         scratch[0] = 0;
-        if (opt_value(c->options, "as", scratch, sizeof scratch) && scratch[0] && strcmp(scratch, "svg")){
-            tea_err("graph export: tea writes SVG only, not as(%s)\n", scratch); return 198; }
-        opt_value(c->options, "width", scratch, sizeof scratch);
-        opt_value(c->options, "height", scratch, sizeof scratch);
+        int as_png = 0, as_given = 0;
+        if (opt_value(c->options, "as", scratch, sizeof scratch) && scratch[0]){
+            as_given = 1;
+            if (!strcmp(scratch, "png")) as_png = 1;
+            else if (strcmp(scratch, "svg")){
+                tea_err("graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not as(%s)\n", scratch); return 198; }
+        }
+        long png_w = 0, png_h = 0;
+        scratch[0] = 0;
+        if (opt_value(c->options, "width", scratch, sizeof scratch) && scratch[0]){
+            char *e; png_w = strtol(scratch, &e, 10);
+            if (e == scratch || *e || png_w < 1 || png_w > 32000){ tea_err("graph export: width(#) is a number of pixels\n"); return 198; } }
+        scratch[0] = 0;
+        if (opt_value(c->options, "height", scratch, sizeof scratch) && scratch[0]){
+            char *e; png_h = strtol(scratch, &e, 10);
+            if (e == scratch || *e || png_h < 1 || png_h > 32000){ tea_err("graph export: height(#) is a number of pixels\n"); return 198; } }
         const char *svg = g_current_svg;
         if (nm[0]){
             char *q = nm; while (*q==' ') q++;
@@ -1244,9 +1395,12 @@ int do_graph(Cmd *c){
         const char *dot = strrchr(fname, '.');
         if (dot && slash && dot < slash) dot = NULL;
         int is_svg = dot && (!strcmp(dot, ".svg") || !strcmp(dot, ".SVG"));
+        int is_png = dot && (!strcmp(dot, ".png") || !strcmp(dot, ".PNG"));
         if (!dot){ tea_err("graph export: %s has no extension; write %s.svg\n", fname, fname); return 198; }
-        if (!is_svg){
-            tea_err("graph export: tea writes SVG only, not %s\n"
+        /* as() decides when it is given; the extension otherwise */
+        if (as_given){ is_png = as_png; is_svg = !as_png; }
+        if (!is_svg && !is_png){
+            tea_err("graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not %s\n"
                     "    (use  graph export %.*s.svg, replace  and convert the file outside tea)\n",
                     dot, (int)(dot - fname), fname);
             return 198;
@@ -1254,6 +1408,18 @@ int do_graph(Cmd *c){
         if (!replace){
             FILE *t = fopen(out, "r");
             if (t){ fclose(t); tea_err("graph export: file %s already exists (use the replace option)\n", out); return 602; }
+        }
+        if (is_png){
+#ifdef __EMSCRIPTEN__
+            /* a warning, not an error: a do-file written for the desktop
+             * goes on in the browser */
+            tea_err("warning: graph export: the browser edition of tea cannot make a PNG file\n"
+                    "    (that takes a program outside tea, and a browser runs none).  No file is written;\n"
+                    "    the graph is on the page, and  graph export NAME.svg  saves it.\n");
+            return 0;
+#else
+            return graph_png_via_converter(c, svg, out, png_w, png_h);
+#endif
         }
         FILE *o = fopen(out, "w");
         if (!o){ tea_err("graph export: cannot write %s\n", out); return 603; }

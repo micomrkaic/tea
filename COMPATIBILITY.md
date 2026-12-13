@@ -2840,3 +2840,55 @@ message says so.
 ### State of the comparison
 
 `stata19.pins`: 1695 of the 1704 results `compare.do` prints.
+
+## PNG graphs through a converter (v1.6.99)
+
+Run 26, against tea 1.6.98: 1685 agreed, 20 differed: the 20 that
+stand, and nothing else.  Blocks u1 (`expand`, `fillin`, `tsfill`,
+`xtile`, `split`) and v1 (the estout family) are confirmed whole.
+
+### Ruling of 2026-12-13 (second)
+
+`graph export NAME.png` makes a PNG.  tea still draws SVG and nothing
+else; the PNG is made from the SVG by a program outside tea:
+
+- `rsvg-convert` if it is installed, otherwise `inkscape`;
+- with neither, an error (198) that names them and how to install one;
+  no file is written;
+- in the browser edition, which can run no program, a warning; no file
+  is written and the do-file goes on.
+
+`width(#)` and `height(#)` give the size in pixels, `as(png)` asks for
+a PNG whatever the extension.  Other formats (`.pdf`, `.eps`) remain an
+error.  No file is ever written under a name other than the one asked
+for.
+
+Stata writes PNG itself; the picture is not Stata's picture in either
+case, so there is nothing here for the comparison file.  `make
+more-test` checks that the file is a PNG of the width asked for when a
+converter is installed, and the error when none is in reach.
+
+### State of the comparison
+
+`stata19.pins`: 1696 of the 1704 results `compare.do` prints.  The
+eight others are the differences that stand.
+
+### A fault found on the way: a line that was not drawn
+
+`lcolor(forest_green)`, and any other color name of Stata's that SVG
+does not have, went into the SVG as it stood, where it is no color:
+the series was not drawn and nothing said so.  The residual chart of
+the fertility paper showed two of its three series.  Stata's names of
+that kind are colors now, `gs0` to `gs16` are grays, and any other
+name tea does not know is a warning, drawn in the first color of the
+palette.
+
+Seen on the same chart and not fixed here: `subtitle()` is not drawn,
+`legend(order(1 "text" ...))` keeps the variable names, `connected`
+draws no markers, `xline()` and `yline()` with suboptions draw no
+line, `ylabel(, format())` is not applied.  None of them says so.
+
+A second one: `saving(g.svg, replace)`, Stata's usual form, wrote a
+file named `g.svg, replace`.  The name is what stands before the comma
+now, in `twoway`, `graph box`, `graph combine`, `scatter`, `histogram`
+and the other plots.

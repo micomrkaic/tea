@@ -203,6 +203,7 @@ more-test: tea
 	    python3 tests/embed/more_pty_test.py ./tea; \
 	    python3 tests/embed/complete_pty_test.py ./tea; \
 	else echo "more-test skipped: python3 not found"; fi
+	@sh tests/png_export.sh ./tea
 
 QT_PRESENT := $(shell pkg-config --exists Qt6Widgets 2>/dev/null && echo y)
 gate: test decaf-test embed-test more-test qual-test compare-test $(if $(QT_PRESENT),gui-test,)
