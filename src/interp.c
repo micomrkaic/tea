@@ -1076,7 +1076,9 @@ char *macro_expand(Interp *ip,const char *line){
                 } else if(*q=='(' && (!strcmp(id,"rowsof") || !strcmp(id,"colsof"))){
                     const char *rp=strchr(q,')');
                     if(rp){
-                        char nm[64]; snprintf(nm,sizeof nm,"%.*s",(int)(rp-q-1)<63?(int)(rp-q-1):63,q+1);
+                        char nm0[64]; snprintf(nm0,sizeof nm0,"%.*s",(int)(rp-q-1)<63?(int)(rp-q-1):63,q+1);
+                        /* the name may be a macro: rowsof(`C') after tempname C */
+                        char *nx=macro_expand(ip,nm0); char nm[64]; snprintf(nm,sizeof nm,"%.63s",nx); free(nx);
                         char *t=nm; while(*t==' ')t++; size_t tl=strlen(t); while(tl && t[tl-1]==' ') t[--tl]=0;
                         TeaMat *M=tea_mat_get(t);
                         if(M){ char nb[24]; snprintf(nb,sizeof nb,"%d", id[0]=='r'?M->r:M->c); PUT(nb); }
@@ -1086,6 +1088,41 @@ char *macro_expand(Interp *ip,const char *line){
                 }
             }
             if(!done){ while(p<q){ char c2[2]={*p,0}; PUT(c2); p++; } }
+        } else if(!in_dquote && !cq && *p=='[' && len>0 && (isalnum((unsigned char)out[len-1]) || out[len-1]=='_')){
+            /* [i,j] after a name that a macro wrote: `C'[1,2] after
+             * tempname C (v1.6.97).  The name is at the end of what has
+             * been written; the number takes its place. */
+            size_t st=len; while(st>0 && (isalnum((unsigned char)out[st-1]) || out[st-1]=='_')) st--;
+            int done=0;
+            if(len-st<64 && (st==0 || out[st-1]!='.') && !isdigit((unsigned char)out[st])){
+                char id[64]; memcpy(id,out+st,len-st); id[len-st]=0;
+                TeaMat *M=tea_mat_get(id);
+                const char *rb=M?strchr(p,']'):NULL;
+                if(M && rb && memchr(p,',',(size_t)(rb-p))){
+                    char raw[256]; snprintf(raw,sizeof raw,"%.*s",(int)(rb-p-1)<255?(int)(rb-p-1):255,p+1);
+                    char *ix=macro_expand(ip,raw);
+                    char *e1,*e2; long i1=strtol(ix,&e1,10);
+                    while(*e1==' ')e1++;
+                    long i2=0; int ok=(*e1==',');
+                    if(ok){ i2=strtol(e1+1,&e2,10); while(*e2==' ')e2++; ok=(e2!=e1+1 && *e2==0 && e1!=ix); }
+                    len=st; out[len]=0;
+                    if(!ok){
+                        if(!g_expand_err[0]){ snprintf(g_expand_err,sizeof g_expand_err,
+                            "%s[%.40s]: the subscripts of a matrix are two whole numbers", id, ix); g_expand_rc=198; }
+                        PUT(".");
+                    } else if(i1<1 || i1>M->r || i2<1 || i2>M->c){
+                        if(!g_expand_err[0]){ snprintf(g_expand_err,sizeof g_expand_err,
+                            "%s[%ld,%ld]: the matrix is %d by %d", id, i1, i2, M->r, M->c); g_expand_rc=503; }
+                        PUT(".");
+                    } else {
+                        double x=M->v[(size_t)(i1-1)*M->c+(i2-1)];
+                        if(x!=x || sv_is_miss(x)) PUT(".");
+                        else { char nb[48]; snprintf(nb,sizeof nb,"%.17g",x); PUT(nb); }
+                    }
+                    free(ix); p=rb+1; done=1;
+                }
+            }
+            if(!done){ char c2[2]={*p,0}; PUT(c2); p++; }
         } else { char c2[2]={*p,0}; PUT(c2); p++; }
     }
     #undef PUT
@@ -1178,6 +1215,11 @@ int run_line(Interp *ip,const char *raw){
         else break;
         while(*s==' ')s++;
     }
+    /* eststo: command  -- the colon stands against the word; the command
+     * is looked up as eststo */
+    char es_local[8192];
+    if(!strncmp(s,"eststo:",7) && strlen(s)<sizeof es_local-4){
+        snprintf(es_local,sizeof es_local,"eststo :%s",s+7); s=es_local; }
     /* a line-level noisily overrides an enclosing quietly { } block */
     quiet = quiet || (ip->quiet && !noisy);
     int _mfd[2] = {-1,-1};

@@ -31,6 +31,7 @@
 #include "cmd.h"
 #include "interp.h"
 #include "matrix.h"
+#include "expr.h"
 
 extern int g_current_line;
 /* an error message, with the do-file line in front when one is running */
@@ -142,6 +143,9 @@ static int is_name(const char *s){
     return 1;
 }
 
+/* the first stored matrix; follow ->next for the others */
+TeaMat *tea_mat_first(void){ return g_mats; }
+
 int do_matrix(Cmd *c);
 int do_matrix(Cmd *c){
     const char *s=c->args; while(*s==' ')s++;
@@ -220,6 +224,41 @@ int do_matrix(Cmd *c){
         free(v);
         return 0;
     }
+    /* a matrix times or divided by a number (v1.6.97): M * 2, 2 * M,
+     * M / 4.  That much arithmetic and no more: a do-file that rescales
+     * what a command stored (matrix C = e(count) / 4) runs. */
+    {
+        int d=0; char *op=NULL;
+        for(char *q=srcb; *q; q++){
+            if(*q=='(') d++; else if(*q==')') d--;
+            else if(d==0 && (*q=='*' || *q=='/')) op=q;          /* the last one */
+        }
+        if(op && op>srcb && op[1]){
+            char L[512], R[512]; snprintf(L,sizeof L,"%.*s",(int)(op-srcb),srcb); snprintf(R,sizeof R,"%s",op+1);
+            for(char *t=L+strlen(L); t>L && t[-1]==' '; ) *--t=0;
+            const char *Rs=R; while(*Rs==' ') Rs++;
+            int mk=0; TeaMat *mm=mat_source(c,L,&mk); const char *num=Rs; int right_scalar=1;
+            if(!mm && *op=='*'){ mm=mat_source(c,Rs,&mk); num=L; right_scalar=0; }
+            if(mm){
+                const char *pe=NULL; Node *nd=expr_parse(num,c->f,&pe);
+                if(!nd){ tea_err("matrix: %s: %s\n        (tea multiplies or divides a matrix by a number; it has no other matrix arithmetic)\n", num, pe?pe:"not a number"); if(mk) mat_free(mm); return 198; }
+                EvalCtx ec={0}; ec.f=c->f; EVal ev=expr_eval(nd,&ec);
+                double k = ev.is_str ? SV_MISS : ev.num;
+                eval_free(&ev); node_free(nd); tsidx_free(ec.tsidx); accs_free(&ec.accs);
+                (void)right_scalar;
+                size_t nn=(size_t)mm->r*mm->c; double *v=malloc((nn?nn:1)*sizeof(double));
+                for(size_t i=0;i<nn;i++){
+                    double x=mm->v[i];
+                    if(sv_is_miss(x) || isnan(x) || sv_is_miss(k) || isnan(k)) v[i]=SV_MISS;
+                    else if(*op=='/') v[i] = k==0 ? SV_MISS : x/k;
+                    else v[i]=x*k;
+                }
+                tea_mat_set(name,mm->r,mm->c,v,(const char(*)[33])mm->rn,(const char(*)[33])mm->cn);
+                free(v); if(mk) mat_free(mm);
+                return 0;
+            }
+        }
+    }
     int made; TeaMat *m=mat_source(c,srcb,&made);
     if(!m){
         if(is_name(srcb) || strchr(srcb,'(')==srcb+1){
@@ -232,9 +271,10 @@ int do_matrix(Cmd *c){
           if(!strcmp(srcb,".") || (e!=srcb && !*e)){
               tea_err("matrix: no stored matrix of that name (the command line now reads  %s = %s)\n", name, srcb);
               return 111; } }
-        tea_err("matrix: %s is not something tea can copy.  It has\n"
+        tea_err("matrix: %s is not something tea can make.  It has\n"
                 "            matrix NAME = e(b) | e(V) | r(name) | e(name) | another matrix | (1,2\\3,4)\n"
-                "        and no matrix expressions\n", srcb);
+                "            matrix NAME = M * number | number * M | M / number\n"
+                "        and no other matrix expressions\n", srcb);
         return 198;
     }
     tea_mat_set(name,m->r,m->c,m->v,(const char(*)[33])m->rn,(const char(*)[33])m->cn);

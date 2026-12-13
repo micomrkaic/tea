@@ -2745,3 +2745,59 @@ is, and `notrim` when splitting at blanks is an error (198).
 ### State of the comparison
 
 `stata19.pins`: 1634 of the 1646 results `compare.do` prints.
+
+## The estout family for a table of summary statistics (v1.6.97)
+
+Run 24, against tea 1.6.96: 1626 agreed, 21 differed: the 20 that
+stand, and one of `split`.
+
+### What the run showed
+
+`split` with `parse(" ")` is not `split` with no `parse()`: two blanks
+in a row have an empty part between them (`"d  e"` is `d`, empty, `e`).
+tea 1.6.96 had treated the two alike.  Fixed.  Confirmed: `notrim`
+when splitting at blanks is an error in Stata too.
+
+### New: `eststo`, `estpost tabstat`, `estadd matrix`, `esttab`
+
+Commands of the `estout` package (not of Stata itself), as far as a
+table of summary statistics needs them:
+
+- `estpost tabstat varlist [if] [in], statistics(...) [listwise]`
+- `estadd matrix NAME = M [, replace]`
+- `eststo [NAME]`, `eststo clear`, `eststo [NAME]: command`
+- `esttab [NAMES] [using FILE], cells("a(fmt(2)) b(fmt(0))") [label
+  nonumbers mtitles() nomtitles collabels() refcat() title() note()
+  addnotes() noobs replace tab csv rtf fixed]`
+
+Also new, because that workflow uses them: a matrix times or divided
+by a number (`matrix C = e(count) / 4`); a matrix named through a macro
+(after `tempname C`, the matrix the macro names can be assigned,
+subscripted and sized); and in `import delimited` the options `delimiter()`,
+`varnames(nonames)` and `stringcols(_all)`.
+
+Not there, and each says so: `esttab` without `cells()` (regression
+tables: `outreg2`, `estout`), LaTeX and HTML output, `estpost` for
+other commands, `estadd scalar` and `estadd local`, `by()` in
+`estpost tabstat`.
+
+### How far it is checked
+
+- The summary-statistics do-file of the fertility paper runs from its
+  first line to its last and writes its two tables.  Its tab-separated
+  table agrees with the workbook kept with the paper's data in 335 of
+  338 cells; the other three are the house-price index of the
+  low-income group, which has no observations (`NA` in the workbook;
+  `.`, `.` and `0` here).  tea writes one row more, `Observations`.
+- The comma-separated form writes a cell as `="text"`, as a file the
+  package wrote does.
+- Not yet compared with the package itself: block v1 (56 pins) asks
+  for the vectors `estpost` leaves, `estadd`, the matrix arithmetic,
+  and the lines of two tab-separated tables read back as text.  It
+  needs `ssc install estout` in Stata; without it the pins are error
+  codes and the rest of the file runs.
+- The RTF is tea's own markup around the same cells.
+
+### State of the comparison
+
+`stata19.pins`: 1638 of the 1703 results `compare.do` prints.

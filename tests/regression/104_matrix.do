@@ -55,7 +55,7 @@ capture noisily display b[0,1]
 display "rc = " _rc
 capture noisily display b[1,x]
 display "rc = " _rc
-capture noisily matrix D = b*2
+capture noisily matrix D = b + b
 display "rc = " _rc
 capture noisily matrix D = (1, 2 \ 3)
 display "rc = " _rc

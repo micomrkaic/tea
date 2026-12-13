@@ -219,17 +219,17 @@ line 160: split: notrim does not go with splitting at blanks, which leaves the b
 rc = 198
 (1 variable created as string: t1)
 1 [  d  e ]
-(2 variables created as string: pb1 pb2)
-2 [d|e]
-line 166: split: k is not a string variable
+(3 variables created as string: pb1 pb2 pb3)
+3 [d||e]
+line 167: split: k is not a string variable
 rc = 109
-line 168: split: variable c1 already defined
+line 169: split: variable c1 already defined
 rc = 110
-line 170: split: force and ignore() go with destring
+line 171: split: force and ignore() go with destring
 rc = 198
-line 172: split: limit(#) is a whole number, 1 or more
+line 173: split: limit(#) is a whole number, 1 or more
 rc = 198
-line 174: split: one string variable
+line 175: split: one string variable
 rc = 103
 (no variable created: s is empty on the rows chosen)
 0 []

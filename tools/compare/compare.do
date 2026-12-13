@@ -3009,6 +3009,154 @@ capture noisily split u1s, parse(,) notrim generate(u1y)
 local zs ""
 capture local zs = "<" + u1y1[2] + ">"
 display "PIN u1.split.notrim.comma [`zs']"
+* (run 24: parse(" ") is not the default: two blanks have an empty part
+* between them.)  And notrim with it?
+capture split u1s, parse(" ") notrim generate(u1x)
+display "PIN u1.split.notrim.parse.blank " _rc " " r(nvars)
+
+* V1. eststo, estpost tabstat, estadd matrix, esttab: the estout package
+* (in Stata: ssc install estout), as far as a table of summary
+* statistics needs it; and a matrix divided or multiplied by a number.
+* tea has these from v1.6.97.  Without the package every pin here is an
+* error code in Stata, and the rest of the file runs.
+use grunfeld, clear
+capture which eststo
+display "PIN v1.which.rc " _rc
+capture eststo clear
+capture noisily quietly estpost tabstat invest value capital, statistics(mean sd count) columns(statistics)
+display "PIN v1.estpost.rc " _rc
+display "PIN v1.estpost.N " e(N)
+display "PIN v1.estpost.cmd [`e(cmd)'] [`e(subcmd)']"
+display "PIN v1.estpost.stats [`e(stats)']"
+display "PIN v1.estpost.vars [`e(vars)']"
+capture matrix drop v1m
+capture matrix v1m = e(mean)
+display "PIN v1.estpost.mean.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(v1m)
+scalar zzc = .
+capture scalar zzc = colsof(v1m)
+display "PIN v1.estpost.mean.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = v1m[1,1]
+display "PIN v1.estpost.mean.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = v1m[`zr',`zc']
+display "PIN v1.estpost.mean.2 " %21.15g zzpin
+capture matrix drop v1m
+capture matrix v1m = e(sd)
+display "PIN v1.estpost.sd.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(v1m)
+scalar zzc = .
+capture scalar zzc = colsof(v1m)
+display "PIN v1.estpost.sd.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = v1m[1,1]
+display "PIN v1.estpost.sd.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = v1m[`zr',`zc']
+display "PIN v1.estpost.sd.2 " %21.15g zzpin
+capture matrix drop v1m
+capture matrix v1m = e(count)
+display "PIN v1.estpost.count.rc " _rc
+scalar zzr = .
+capture scalar zzr = rowsof(v1m)
+scalar zzc = .
+capture scalar zzc = colsof(v1m)
+display "PIN v1.estpost.count.dim " zzr " " zzc
+scalar zzpin = .
+capture scalar zzpin = v1m[1,1]
+display "PIN v1.estpost.count.1 " %21.15g zzpin
+local zr = min(2, zzr)
+local zc = min(2, zzc)
+scalar zzpin = .
+capture scalar zzpin = v1m[`zr',`zc']
+display "PIN v1.estpost.count.2 " %21.15g zzpin
+* a matrix divided by a number, and multiplied
+capture matrix drop v1c
+capture matrix v1c = e(count) / 20
+display "PIN v1.matdiv.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = v1c[1,1] + 100*colsof(v1c)
+display "PIN v1.matdiv " zzpin
+capture matrix drop v1d
+capture matrix v1d = 3 * v1c
+scalar zzpin = .
+capture scalar zzpin = v1d[1,1]
+display "PIN v1.matmul.left " _rc " " zzpin
+capture matrix drop v1d
+capture matrix v1d = v1c * 0.5
+scalar zzpin = .
+capture scalar zzpin = v1d[1,1]
+display "PIN v1.matmul.right " _rc " " zzpin
+capture estadd matrix count = v1c
+display "PIN v1.estadd.exists.rc " _rc
+capture noisily quietly estadd matrix count = v1c, replace
+display "PIN v1.estadd.rc " _rc
+capture matrix drop v1m
+capture matrix v1m = e(count)
+scalar zzpin = .
+capture scalar zzpin = v1m[1,1]
+display "PIN v1.estadd.count " zzpin
+capture eststo v1all
+display "PIN v1.eststo.rc " _rc
+capture noisily quietly estpost tabstat invest value capital if firm <= 3, statistics(mean sd count) columns(statistics)
+capture matrix drop v1c
+capture matrix v1c = e(count) / 20
+capture noisily quietly estadd matrix count = v1c, replace
+capture eststo v1big
+* a variable with no observation on the rows chosen: its count and mean
+capture generate v1z = invest if firm > 5
+capture noisily quietly estpost tabstat invest v1z if firm <= 3, statistics(mean count)
+display "PIN v1.estpost.empty.rc " _rc
+capture matrix drop v1m
+capture matrix v1m = e(count)
+scalar zzpin = -1
+capture scalar zzpin = v1m[1,2]
+display "PIN v1.estpost.empty.count " zzpin
+capture matrix drop v1m
+capture matrix v1m = e(mean)
+scalar zzpin = -1
+capture scalar zzpin = v1m[1,2]
+display "PIN v1.estpost.empty.mean " zzpin
+* the table, tab-separated, read back as text: ten rows, four columns
+capture noisily quietly esttab v1all v1big using v1.tsv, replace tab cells("mean(fmt(2)) sd(fmt(2)) count(fmt(0))") label nostar nonumbers collabels("Mean" "SD" "Firms") mtitles("All" "Big") refcat(invest "Flows" value "Stocks", nolabel)
+display "PIN v1.esttab.rc " _rc
+capture import delimited using v1.tsv, delimiter(tab) varnames(nonames) stringcols(_all) clear
+display "PIN v1.tsv.import.rc " _rc
+display "PIN v1.tsv.N " _N
+capture local zs = v7[1]
+display "PIN v1.tsv.v7.rc " _rc
+capture local zs = v8[1]
+display "PIN v1.tsv.v8.rc " _rc
+forvalues r = 1/10 {
+    local zs ""
+    capture local zs = v1[`r'] + "|" + v2[`r'] + "|" + v3[`r'] + "|" + v4[`r'] + "|" + v5[`r']
+    display "PIN v1.tsv.row`r' [`zs']"
+}
+* the same with the model numbers, no labels, and the cells below one another
+use grunfeld, clear
+capture noisily quietly esttab v1all v1big using v1.tsv, replace tab cells(mean(fmt(1)) sd(fmt(3))) noobs
+display "PIN v1.esttab2.rc " _rc
+capture import delimited using v1.tsv, delimiter(tab) varnames(nonames) stringcols(_all) clear
+display "PIN v1.tsv2.N " _N
+capture local zs = v3[1]
+display "PIN v1.tsv2.v3.rc " _rc
+capture local zs = v4[1]
+display "PIN v1.tsv2.v4.rc " _rc
+forvalues r = 1/8 {
+    local zs ""
+    capture local zs = v1[`r'] + "|" + v2[`r'] + "|" + v3[`r']
+    display "PIN v1.tsv2.row`r' [`zs']"
+}
+capture erase v1.tsv
+capture eststo clear
+capture matrix drop v1c v1d v1m
 
 * S1. input, append, levelsof, ds, tempvar (tea has them from v1.6.91).
 * Kept near the end of the file: if Stata reads an input block

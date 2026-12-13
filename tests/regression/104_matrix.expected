@@ -49,9 +49,10 @@ line 54: b[0,1]: the matrix is 1 by 3
 rc = 503
 line 56: b[1,x]: the subscripts of a matrix are two whole numbers
 rc = 198
-line 58: matrix: b*2 is not something tea can copy.  It has
+line 58: matrix: b + b is not something tea can make.  It has
             matrix NAME = e(b) | e(V) | r(name) | e(name) | another matrix | (1,2\3,4)
-        and no matrix expressions
+            matrix NAME = M * number | number * M | M / number
+        and no other matrix expressions
 rc = 198
 line 60: matrix: the rows of the literal differ in length
 rc = 503

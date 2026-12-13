@@ -385,8 +385,10 @@ and an element is read as `NAME[i,j]`:
 
 `matrix A = (1, 2 \ 3, 4)` makes one from numbers; `matrix dir` lists
 them and `matrix drop NAME` or `matrix drop _all` removes them.
-`rowsof(NAME)` and `colsof(NAME)` give the size.  That is all of it:
-tea has no matrix expressions (no products, no inverses), and the
+`rowsof(NAME)` and `colsof(NAME)` give the size.  A matrix can be
+multiplied or divided by a number (`matrix C = e(count) / 4`,
+`matrix D = 2 * C`).  That is all of it: tea has no other matrix
+expressions (no products of matrices, no inverses), and the
 subscripts are whole numbers once their macros are expanded.  A
 subscript past the size of the matrix is an error (503); Stata gives a
 missing value there and goes on, which is one of the few places tea is
@@ -493,6 +495,10 @@ digit (`1960`) falls back to the Excel column letter (`F`, `BQ`, ...) —
 following Stata's rule.  Without `firstrow`, columns are named `A`, `B`,
 ... and row 1 is kept as a data row, again as in Stata; columns mixing a
 text header with numeric data become string columns.
+
+`delimiter(tab)` or `delimiter(";")` names the separator;
+`varnames(nonames)` says that the first row is data (the variables are
+then `v1`, `v2`, ...); `stringcols(_all)` reads every column as text.
 
 `import delimited` follows Stata's naming rule for CSV/TSV headers:
 names are lowercased and invalid characters removed (`Country Code` →
@@ -928,14 +934,59 @@ The parts of the string between the parse strings become new variables
 `generate()` gives one, and the parse string is a blank unless
 `parse()` gives others (a blank inside `parse()` is written `" "`).
 The string is trimmed of blanks at its ends first, unless `notrim`.
-Splitting at blanks takes the words: a run of blanks is one break, and
-`notrim` does not go with it.  At any other parse string, two in a row
-have an empty part between them.
+With no `parse()`, splitting takes the words: a run of blanks is one
+break, and `notrim` does not go with it.  With `parse()`, two parse
+strings in a row have an empty part between them, also when the string
+is a blank (`parse(" ")`).
 `limit(#)` makes at most that many variables, and what follows the
 last part made is left out.  `destring` makes a new variable numeric
 when all its parts are numbers (`force`: the others become missing;
 `ignore("$,")`: these characters are taken out first).  `r(nvars)` and
 `r(varlist)` say what was made.
+
+## Tables of summary statistics: `estpost`, `eststo`, `esttab`
+
+These are commands of the `estout` package, which many do-files use for
+the table of summary statistics.  tea has them as far as that table
+needs them:
+
+    eststo clear
+    estpost tabstat tfr gdp lur, statistics(mean sd count) columns(statistics)
+    eststo all
+    estpost tabstat tfr gdp lur if group == 1, statistics(mean sd count) columns(statistics)
+    eststo ae
+    esttab all ae using stats.rtf, replace                  ///
+        cells("mean(fmt(2)) sd(fmt(2)) count(fmt(0))")      ///
+        label nonumbers collabels("Mean" "SD" "N")          ///
+        mtitles("All" "Advanced")                           ///
+        refcat(tfr "Demography" gdp "Economy", nolabel)     ///
+        title("Table 1.  Summary statistics")
+
+`estpost tabstat` computes the statistics and leaves each as a vector,
+`e(mean)`, `e(sd)`, `e(count)`, ..., with the variables as its columns
+(`n` is `e(count)`, `median` is `e(p50)`).  `eststo NAME` keeps the
+current `e()` results under a name (`eststo` alone: `est1`, `est2`,
+...; `eststo NAME: command` runs the command first; `eststo clear`
+forgets them all).  `estadd matrix NAME = M, replace` puts a matrix
+into the current results as `e(NAME)`, for instance a count rescaled
+with `matrix C = e(count) / 4`.
+
+`esttab` writes the table: a row for each variable and, for each set
+of results, the columns that `cells()` names, each with its `fmt()`
+(a number of decimals or a format) and, if wanted, a `label()`.  A
+quoted group in `cells()` stands side by side; bare names stand below
+one another.  The file's extension or an option gives the form:
+tab-separated (`tab`), comma-separated (`.csv`, `csv`), fixed width
+(the screen, `.txt`, `fixed`), RTF for a word processor (`.rtf`).
+Options: `label`, `nonumbers`, `mtitles()`, `nomtitles`, `collabels()`,
+`refcat()`, `title()`, `note()`, `addnotes()`, `noobs`, `replace`.
+
+What is not there: `esttab` without `cells()` (the table of regression
+coefficients: use `outreg2` or `estout`), LaTeX and HTML output,
+`estpost` for commands other than `tabstat`, `estadd scalar` and
+`estadd local`, `by()` in `estpost tabstat`.  Each says so.  The
+tab- and comma-separated tables are meant to be the package's cell for
+cell; the RTF has the same cells in tea's own markup.
 
 ## Frames
 
@@ -2493,8 +2544,8 @@ A quick reference for Stata users adapting to `tea`.
 ## Stata commands that don’t exist in tea
 
 - Data management: `joinby`, `cross`, `stack`, `xpose`, `pctile`.
-  Programming: matrix expressions (`matrix` copies and
-  lists stored matrices and reads their elements; it computes nothing).
+  Programming: matrix expressions beyond a matrix times or divided by
+  a number.
 
 - GMM beyond `xtabond`: `gmm`, `xtdpd`, `xtdpdsys`.
 

@@ -314,6 +314,31 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
       e.g.  collapse (mean) gdp pop, by(region year)
 ```
 
+## `eststo`
+
+```
+  eststo [NAME]   keep the current e() results under a name;   eststo clear;   eststo [NAME]: command
+```
+
+## `estpost`
+
+```
+  estpost tabstat varlist [if] [in], statistics(mean sd count ...) [listwise]   post the statistics as e(mean), e(sd), ...
+```
+
+## `estadd`
+
+```
+  estadd matrix NAME = M [, replace]   add a matrix to the current e() results
+```
+
+## `esttab`
+
+```
+  esttab [NAMES] [using FILE], cells("mean(fmt(2)) sd(fmt(2))") [label nonumbers mtitles() collabels() refcat() title() note() noobs replace tab csv rtf]
+      a table of the statistics kept by eststo (tab-separated, comma-separated, fixed or RTF)
+```
+
 ## `matrix`
 
 ```
