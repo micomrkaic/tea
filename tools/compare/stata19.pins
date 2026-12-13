@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
+# Twenty-one runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-12, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -117,6 +117,18 @@
 #       file until it is decided.
 #     Blocks s1 (input, append, levelsof, ds, tempvar) and t1 (matrix,
 #     r(gstats)) are confirmed otherwise.
+#   Run 21, against tea 1.6.93: 1568 agreed, 23 differed: the 20 that
+#     stand (the 19, and t1.range.rc, which is tea's on purpose from
+#     the ruling of 2026-12-12) and three of lpirf.
+#     Block t2 otherwise confirmed, 47 of 50: e(b), e(V), e(Sigma) of
+#     var and the order within e(b); the vectors of vecrank (rows, as
+#     tea had them) and e(k_ce95); the irf file and its variables irf,
+#     oirf, cirf, coirf, fevd.
+#     lpirf: Stata's three numbers are the regression of y[t+h-1] on
+#     the lags, every step on the rows that have the furthest lead,
+#     with the variance divided by T (found by trying the candidates
+#     on the same 20 numbers).  tea 1.6.94 estimates that; the three
+#     pins here are Stata's.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -1674,3 +1686,53 @@ PIN s1.append.empty 3
 PIN s1.append.keep 111 5
 PIN s1.append.clash.rc 106 1
 PIN s1.append.force 0 3 7 .
+PIN t2.var.rc 0
+PIN t2.var.b.rc 0
+PIN t2.var.b.dim 1 10
+PIN t2.var.b.order 3
+PIN t2.var.V.rc 0
+PIN t2.var.V.diag 1
+PIN t2.var.V.cross       .03454044840637
+PIN t2.var.Sigma.rc 0
+PIN t2.var.Sigma.11      9578.40003440394
+PIN t2.var.Sigma.21      6112.53841222027
+PIN t2.vecrank.rc 0
+PIN t2.vecrank.N 18 2 1
+PIN t2.vecrank.trace.rc 0
+PIN t2.vecrank.trace.dim 1 2
+PIN t2.vecrank.trace.1      24.0579994031432
+PIN t2.vecrank.trace.2      .415679096790702
+PIN t2.vecrank.max.rc 0
+PIN t2.vecrank.max.dim 1 2
+PIN t2.vecrank.max.1      23.6423203063525
+PIN t2.vecrank.max.2      .415679096790702
+PIN t2.vecrank.lambda.rc 0
+PIN t2.vecrank.lambda.dim 1 2
+PIN t2.vecrank.lambda.1      .731112509887419
+PIN t2.vecrank.lambda.2     .0228286741026973
+PIN t2.vecrank.ll.rc 0
+PIN t2.vecrank.ll.dim 1 3
+PIN t2.vecrank.ll.1     -217.344807147863
+PIN t2.vecrank.ll.2     -205.523646994687
+PIN t2.vecrank.k_rank.rc 0
+PIN t2.vecrank.k_rank.dim 1 3
+PIN t2.vecrank.k_rank.1                     6
+PIN t2.vecrank.k_rank.2                     9
+PIN t2.lpirf.rc 0
+PIN t2.lpirf.b.rc 0
+PIN t2.lpirf.b.dim 1 3
+PIN t2.lpirf.b.1      1.03721160298811
+PIN t2.lpirf.b.2      1.14651742232861
+PIN t2.lpirf.se.1      .267954486365373
+PIN t2.irf.create.rc 0
+PIN t2.irf.use.rc 0
+PIN t2.irf.N 20
+PIN t2.irf.irf      .370302606912017
+PIN t2.irf.irf.b      .704355694620553
+PIN t2.irf.oirf.0       62.456136538707
+PIN t2.irf.oirf.2      21.2428859919433
+PIN t2.irf.cirf      6.83376185431071
+PIN t2.irf.coirf      31.4351184690717
+PIN t2.irf.fevd.1      .574217960335809
+PIN t2.irf.fevd.4      .432574389998198
+PIN t2.irf.fevd.0                     0

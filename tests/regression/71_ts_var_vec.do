@@ -14,5 +14,5 @@ vargranger
 irf create, step(4)
 irf table oirf
 irf table irf
-lpirf ngdp_rpch, step(4) lags(2)
+lpirf ngdp_rpch, step(4) lags(1/2)
 vecrank ngdp_rpch pcpipch lur, lags(2)

@@ -141,6 +141,11 @@ is the whole list; a difference from Stata that is not here is a bug.
   coefficients unchanged (run 15 of the comparison).  Rather than print
   a table that lacks a row Stata's has, tea asks for the option that
   makes the two tables the same.  (v1.6.88.)
+- **A matrix subscript out of range is an error** (code 503): `b[1,4]`
+  where `b` is 1 by 3.  Stata gives a missing value and no error (run
+  20 of the comparison, pin `t1.range.rc`), and the missing value then
+  travels through whatever is computed from it.  (v1.6.92; ruled
+  2026-12-12.)
 
 ## Reporting compatibility breaks
 
@@ -2614,3 +2619,48 @@ be one lag longer than Stata's for the same `lags()`.
 ### State of the comparison
 
 `stata19.pins`: 1532 of the 1590 results `compare.do` prints.
+
+## `lpirf` as Stata estimates it; a fifth stricter-than-Stata entry (v1.6.94)
+
+Run 21, against tea 1.6.93: 1568 agreed, 23 differed: the 20 that
+stand, and three of `lpirf`.
+
+### Confirmed
+
+Block t2, 47 of 50: `e(b)`, `e(V)` and `e(Sigma)` of `var`, and the
+order of the coefficients within `e(b)`; the vectors of `vecrank`
+(`e(trace)`, `e(max)`, `e(lambda)`, `e(ll)`, `e(k_rank)`, as rows) and
+`e(k_ce95)`; the irf file: Stata reads it with `use`, and its `irf`,
+`oirf`, `cirf`, `coirf` and `fevd` are tea's.
+
+### `lpirf`
+
+Stata's three numbers differed from tea's.  They are reproduced, to
+the ten digits Stata's log gives, by this and by none of the other
+candidates tried on the same 20 observations:
+
+- the response at step h is the coefficient of `L.y` in the regression
+  of y[t+h-1] on the lags of `lags()` and a constant;
+- every step is estimated on the same rows, those that have the
+  furthest lead;
+- the variance divides by T.
+
+tea estimated y[t+h] on y[t] and the lags (one regressor more), each
+step on its own rows, with Newey-West errors.  It now estimates what
+Stata does.  `e(V)` has the covariances between steps (the regressors
+are the same at every step, so they are e_h'e_k / T times (X'X)^-1);
+the next run compares one of them, `e(N)`, and the defaults of
+`step()` and `lags()`.
+
+- `newey`, tea's own option, keeps the Newey-West errors.
+- `lags(#)` with # above 1 is refused: in Stata it is lag # alone, and
+  tea read it as the lags 1 to #.  `lags(1/#)` is the form for both.
+
+### Ruling of 2026-12-12 (fourth set)
+
+A matrix subscript out of range stays an error.  It is the fifth entry
+of "Stricter than Stata, on purpose".
+
+### State of the comparison
+
+`stata19.pins`: 1582 of the 1595 results `compare.do` prints.
