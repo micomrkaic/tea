@@ -4562,6 +4562,262 @@ static int do_merge(Cmd *c){
     #undef APPLYUPDATE
 }
 
+/* ---- joinby ---------------------------------------------------------- *
+ * joinby [varlist] using FILE [, unmatched(none|both|master|using)
+ *                               _merge(newvar) nolabel]
+ * Every row of the data in memory with every row of the file that has
+ * the same values of varlist (the variables the two have in common when
+ * none is given): the pairs within each group.  A variable that both
+ * have and that is no key keeps the value of the data in memory.  Rows
+ * of a group that only one side has are dropped, unless unmatched() says
+ * to keep them; then _merge tells 1 master, 2 using, 3 both.  The result
+ * is sorted by varlist.                                                  */
+typedef struct { char *k; size_t r; } JbKey;
+static int jbkey_cmp(const void *a,const void *b){
+    const JbKey *x=a,*y=b; int q=strcmp(x->k,y->k);
+    return q ? q : (x->r>y->r)-(x->r<y->r);
+}
+static int do_joinby(Cmd *c){
+    const char *s=c->args; while(*s==' ')s++;
+    const char *up=strstr(s," using ");
+    const char *u = up ? up+7 : (!strncmp(s,"using ",6) ? s+6 : NULL);
+    if(!u){ tea_err("joinby: `using FILE' is required:  joinby id using other\n"); return 198; }
+    char kspec[1024]="";
+    if(up) snprintf(kspec,sizeof kspec,"%.*s",(int)(up-s),s);
+    char fn[1024]=""; const char *ul=u; scan_filename(&ul,fn,sizeof fn);
+    if(!fn[0]){ tea_err("joinby: a file name after using\n"); return 198; }
+    if(!strstr(fn,".")) strcat(fn,".dta");
+    if(opt_present(c->options,"update") || opt_present(c->options,"replace")){
+        tea_err("joinby: update and replace are not available\n"); return 198; }
+    int keep_m=0, keep_u=0; char ub[32]="";
+    if(opt_value(c->options,"unmatched",ub,sizeof ub) || opt_value(c->options,"unm",ub,sizeof ub)){
+        if(!strcmp(ub,"none")){}
+        else if(!strcmp(ub,"both")){ keep_m=keep_u=1; }
+        else if(!strcmp(ub,"master")){ keep_m=1; }
+        else if(!strcmp(ub,"using")){ keep_u=1; }
+        else { tea_err("joinby: unmatched(none|both|master|using)\n"); return 198; }
+    }
+    char mgname[33]="_merge"; int mg_named = opt_value(c->options,"_merge",mgname,sizeof mgname);
+    int wantmg = keep_m || keep_u || mg_named;
+    if(wantmg){ int nrc=check_new_varname(mgname,"joinby"); if(nrc) return nrc;
+        if(var_find(c->f,mgname)>=0){ tea_err("joinby: variable %s already defined\n", mgname); return 110; } }
+    Frame *U=frame_create(c->ws,"__joinby_using");
+    const char *lerr=NULL;
+    int rc=load_into(U,c->ws,fn,&lerr);
+    #define JB_DROP(F) do{ for(Frame**pp_=&c->ws->frames;*pp_;pp_=&(*pp_)->next) if(*pp_==(F)){*pp_=(F)->next;break;} \
+                           frame_clear(F); free((F)->sortvars); free(F); }while(0)
+    if(rc){ if(lerr) tea_err("joinby: %s\n",lerr); else tea_err("joinby: cannot read %s (rc=%d)\n",fn,rc);
+            JB_DROP(U); return rc; }
+    /* the keys */
+    int *km=NULL, nk=0, ku[64];
+    { const char *t=kspec; while(*t==' ')t++;
+      if(*t){ nk=varlist_expand(c->f,kspec,&km);
+              if(nk<1){ tea_err("joinby: key variables not found\n"); free(km); JB_DROP(U); return 111; } }
+      else {  /* none given: the variables the two have in common */
+          km=malloc((size_t)(c->f->nvar?c->f->nvar:1)*sizeof(int));
+          for(int j=0;j<c->f->nvar;j++) if(var_find(U,c->f->vars[j].name)>=0) km[nk++]=j;
+          if(!nk){ tea_err("joinby: the two data sets have no variable in common\n"); free(km); JB_DROP(U); return 198; } } }
+    if(nk>64){ tea_err("joinby: at most 64 key variables\n"); free(km); JB_DROP(U); return 103; }
+    for(int j=0;j<nk;j++){
+        ku[j]=var_find(U,c->f->vars[km[j]].name);
+        if(ku[j]<0){ tea_err("joinby: variable %s not found in the using data\n",c->f->vars[km[j]].name); free(km); JB_DROP(U); return 111; }
+        if(c->f->vars[km[j]].type != U->vars[ku[j]].type){
+            tea_err("joinby: key variable %s is %s in the master data and %s in the using data\n", c->f->vars[km[j]].name,
+                    c->f->vars[km[j]].type==VT_STR?"a string":"numeric", U->vars[ku[j]].type==VT_STR?"a string":"numeric");
+            free(km); JB_DROP(U); return 106; }
+    }
+    /* the using variables the master does not have */
+    int *uonly=malloc((size_t)(U->nvar?U->nvar:1)*sizeof(int)), nuo=0;
+    for(int j=0;j<U->nvar;j++){
+        int isk=0; for(int q=0;q<nk;q++) if(ku[q]==j) isk=1;
+        if(isk || var_find(c->f,U->vars[j].name)>=0) continue;
+        uonly[nuo++]=j;
+    }
+    /* the rows of the file, by key */
+    char kb[2048];
+    JbKey *uk=malloc((U->nobs?U->nobs:1)*sizeof *uk);
+    for(size_t r=0;r<U->nobs;r++){ keystr(U,ku,nk,r,kb,sizeof kb); uk[r].k=strdup(kb); uk[r].r=r; }
+    qsort(uk,U->nobs,sizeof *uk,jbkey_cmp);
+    char *usedu = calloc(U->nobs?U->nobs:1,1);
+    Frame *R=frame_create(c->ws,"__joinby_res");
+    for(int j=0;j<c->f->nvar;j++){ Variable*sv=&c->f->vars[j]; Variable*d=var_add(R,sv->name,sv->type);
+        snprintf(d->format,sizeof d->format,"%s",sv->format); snprintf(d->vlabel,sizeof d->vlabel,"%s",sv->vlabel); snprintf(d->vallab,sizeof d->vallab,"%s",sv->vallab); }
+    for(int j=0;j<nuo;j++){ Variable*sv=&U->vars[uonly[j]]; Variable*d=var_add(R,sv->name,sv->type);
+        snprintf(d->format,sizeof d->format,"%s",sv->format); snprintf(d->vlabel,sizeof d->vlabel,"%s",sv->vlabel); snprintf(d->vallab,sizeof d->vallab,"%s",sv->vallab); }
+    int mgvar=-1;
+    if(wantmg){ var_add(R,mgname,VT_NUM); mgvar=R->nvar-1; }
+    int nmv=c->f->nvar;
+    size_t outn=0, cap=0;
+    #define JB_ROW() do{ if(outn==cap){ cap = cap ? cap*2 : 256; frame_set_nobs(R,cap); } }while(0)
+    #define JB_MASTER(rr) do{ for(int j_=0;j_<nmv;j_++){ Variable*S=&c->f->vars[j_],*D=&R->vars[j_]; \
+        if(S->type==VT_NUM) D->num[outn]=S->num[rr]; else str_set(D,outn,S->str[rr]?S->str[rr]:""); } }while(0)
+    #define JB_UONLY(ur) do{ for(int j_=0;j_<nuo;j_++){ Variable*S=&U->vars[uonly[j_]],*D=&R->vars[nmv+j_]; \
+        if(S->type==VT_NUM) D->num[outn]=S->num[ur]; else str_set(D,outn,S->str[ur]?S->str[ur]:""); } }while(0)
+    progress_begin("joinby", c->f->nobs);
+    for(size_t i=0;i<c->f->nobs;i++){
+        progress_step(1);
+        keystr(c->f,km,nk,i,kb,sizeof kb);
+        size_t lo=0, hi=U->nobs;                 /* the first row of the file with this key */
+        while(lo<hi){ size_t mid=(lo+hi)/2; if(strcmp(uk[mid].k,kb)<0) lo=mid+1; else hi=mid; }
+        if(lo<U->nobs && !strcmp(uk[lo].k,kb)){
+            for(size_t z=lo; z<U->nobs && !strcmp(uk[z].k,kb); z++){
+                JB_ROW(); JB_MASTER(i); JB_UONLY(uk[z].r);
+                if(mgvar>=0) R->vars[mgvar].num[outn]=3;
+                usedu[uk[z].r]=1; outn++;
+            }
+        } else if(keep_m){
+            JB_ROW(); JB_MASTER(i);
+            for(int j=0;j<nuo;j++){ Variable*D=&R->vars[nmv+j]; if(D->type==VT_NUM) D->num[outn]=SV_MISS; else str_set(D,outn,""); }
+            if(mgvar>=0) R->vars[mgvar].num[outn]=1;
+            outn++;
+        }
+    }
+    if(keep_u) for(size_t r=0;r<U->nobs;r++) if(!usedu[r]){
+        JB_ROW();
+        for(int j=0;j<nmv;j++){ Variable*D=&R->vars[j]; if(D->type==VT_NUM) D->num[outn]=SV_MISS; else str_set(D,outn,""); }
+        for(int q=0;q<nk;q++){ Variable*S=&U->vars[ku[q]],*D=&R->vars[km[q]];
+            if(S->type==VT_NUM) D->num[outn]=S->num[r]; else str_set(D,outn,S->str[r]?S->str[r]:""); }
+        JB_UONLY(r);
+        if(mgvar>=0) R->vars[mgvar].num[outn]=2;
+        outn++;
+    }
+    progress_end();
+    #undef JB_ROW
+    #undef JB_MASTER
+    #undef JB_UONLY
+    frame_set_nobs(R,outn);
+    for(size_t r=0;r<U->nobs;r++) free(uk[r].k);
+    free(uk); free(usedu); free(uonly);
+    /* the result takes the place of the data, sorted by the keys */
+    frame_clear(c->f);
+    c->f->vars=R->vars; c->f->nvar=R->nvar; c->f->cap_var=R->cap_var; c->f->nobs=R->nobs;
+    R->vars=NULL; R->nvar=R->cap_var=0; R->nobs=0;
+    for(Frame**pp=&c->ws->frames;*pp;){ if(*pp==R||*pp==U){ Frame*g=*pp; *pp=g->next; if(g==U)frame_clear(g); free(g->sortvars); free(g);} else pp=&(*pp)->next; }
+    frame_unsort(c->f);
+    frame_rows_replaced(c->f);
+    frame_physical_sort(c->f,km,nk,NULL);
+    free(km);
+    return 0;
+    #undef JB_DROP
+}
+
+/* ---- pctile, _pctile -------------------------------------------------- *
+ * pctile newvar = exp [if] [in] [weight] [, nquantiles(#) genp(newvar)]
+ *     the nquantiles()-1 quantiles of the expression in the first rows of
+ *     a new variable (the median when nquantiles() is not given), and
+ *     with genp() the percents they stand at.
+ * _pctile exp [if] [in] [weight] [, nquantiles(#) | percentiles(numlist)]
+ *     the same numbers in r(r1), r(r2), ...
+ * A quantile is that of summarize, detail and of xtile: with P the
+ * share of the weight, the first value whose cumulated weight is above
+ * P, or its mean with the value before it when that one's is P.        */
+typedef struct { double x, w; } XtW;
+static int xtw_cmp(const void *a,const void *b);
+static int dc_rows_selected(Cmd *c, const char *who, unsigned char **out);
+static int dc_rows_eval(Cmd *c, const char *who, const char *src, double **out);
+static int pct_sample(Cmd *c, const char *who, const char *src, XtW **out, size_t *mo, double *Wo){
+    double *x=NULL, *w=NULL; unsigned char *sel=NULL;
+    int rc=dc_rows_eval(c,who,src,&x); if(rc) return rc;
+    rc=dc_rows_selected(c,who,&sel); if(rc){ free(x); return rc; }
+    if(c->wexp[0]){
+        if(c->wtype==4){ tea_err("%s: iweights are not allowed\n",who); free(x); free(sel); return 101; }
+        rc=dc_rows_eval(c,who,c->wexp,&w); if(rc){ free(x); free(sel); return rc; }
+    }
+    size_t n=c->f->nobs, m=0; double W=0;
+    XtW *s=malloc((n?n:1)*sizeof(XtW));
+    for(size_t i=0;i<n;i++){
+        if(!sel[i] || sv_is_miss(x[i]) || isnan(x[i])) continue;
+        double wi=1;
+        if(w){ wi=w[i]; if(sv_is_miss(wi) || isnan(wi) || wi<=0) continue; }
+        s[m].x=x[i]; s[m].w=wi; m++; W+=wi;
+    }
+    qsort(s,m,sizeof(XtW),xtw_cmp);
+    free(x); free(w); free(sel);
+    *out=s; *mo=m; *Wo=W;
+    return 0;
+}
+static double pct_quantile(const XtW *s, size_t m, double W, double frac){
+    double P=W*frac, cw=0;
+    for(size_t i=0;i<m;i++){
+        double before=cw; cw+=s[i].w;
+        if(cw>P*(1+1e-12)) return (i>0 && fabs(before-P)<=1e-12*W) ? (s[i-1].x+s[i].x)/2.0 : s[i].x;
+    }
+    return m ? s[m-1].x : SV_MISS;
+}
+static int pct_nq(Cmd *c, const char *who, int *nq){
+    char nb[32]="";
+    *nq=2;
+    if(opt_present(c->options,"altdef")){ tea_err("%s: tea does not have altdef (the other definition of a quantile)\n",who); return 198; }
+    if(opt_value(c->options,"nquantiles",nb,sizeof nb) || opt_value(c->options,"nq",nb,sizeof nb) || opt_value(c->options,"n",nb,sizeof nb)){
+        char *e=NULL; long t=strtol(nb,&e,10);
+        if(e==nb || *e || t<2 || t>100000){ tea_err("%s: nquantiles(#) is a whole number, 2 or more\n",who); return 198; }
+        *nq=(int)t;
+    }
+    return 0;
+}
+static int do_pctile(Cmd *c){
+    char *eq=strchr(c->varlist,'=');
+    if(!eq){ tea_err("pctile: newvar = expression is required:  pctile p = income, nquantiles(10)\n"); return 198; }
+    char lhs[128]; snprintf(lhs,sizeof lhs,"%.*s",(int)(eq-c->varlist),c->varlist);
+    char nm[64]="", a2[64]="";
+    int nw=sscanf(lhs,"%63s %63s",nm,a2);
+    if(nw==2 && (!strcmp(nm,"double")||!strcmp(nm,"float")||!strcmp(nm,"long")||!strcmp(nm,"int")||!strcmp(nm,"byte")))
+        snprintf(nm,sizeof nm,"%s",a2);
+    else if(nw!=1){ tea_err("pctile: one new variable before the = sign\n"); return 198; }
+    { int nrc=check_new_varname(nm,"pctile"); if(nrc) return nrc; }
+    if(var_find(c->f,nm)>=0){ tea_err("pctile: variable %s already defined\n", nm); return 110; }
+    const char *rhs=eq+1; while(*rhs==' ')rhs++;
+    if(!*rhs){ tea_err("pctile: an expression after the = sign\n"); return 198; }
+    int nq; int rc=pct_nq(c,"pctile",&nq); if(rc) return rc;
+    char gp[64]="";
+    if(opt_value(c->options,"genp",gp,sizeof gp)){
+        int nrc=check_new_varname(gp,"pctile"); if(nrc) return nrc;
+        if(var_find(c->f,gp)>=0 || !strcmp(gp,nm)){ tea_err("pctile: variable %s already defined\n", gp); return 110; }
+    }
+    if((size_t)(nq-1) > c->f->nobs){
+        tea_err("pctile: nquantiles(%d) needs %d rows for the quantiles, and the data has %zu\n", nq, nq-1, c->f->nobs); return 198; }
+    XtW *s=NULL; size_t m=0; double W=0;
+    rc=pct_sample(c,"pctile",rhs,&s,&m,&W); if(rc) return rc;
+    Variable *nv=var_add(c->f,nm,VT_NUM);
+    for(size_t i=0;i<c->f->nobs;i++) nv->num[i]=SV_MISS;
+    if(m) for(int k=1;k<nq;k++) nv->num[k-1]=pct_quantile(s,m,W,(double)k/(double)nq);
+    if(gp[0]){
+        Variable *pv=var_add(c->f,gp,VT_NUM);
+        for(size_t i=0;i<c->f->nobs;i++) pv->num[i]=SV_MISS;
+        for(int k=1;k<nq;k++) pv->num[k-1]=100.0*(double)k/(double)nq;
+    }
+    free(s);
+    return 0;
+}
+static int do__pctile(Cmd *c){
+    const char *src=c->varlist; while(*src==' ')src++;
+    if(!*src){ tea_err("_pctile: a variable or an expression:  _pctile income, percentiles(10 50 90)\n"); return 100; }
+    int nq; int rc=pct_nq(c,"_pctile",&nq); if(rc) return rc;
+    double pl[1000]; int np=0; char pb[2048]="";
+    if(opt_value(c->options,"percentiles",pb,sizeof pb) || opt_value(c->options,"p",pb,sizeof pb)){
+        /* numbers, and a(b)c for a, a+b, ..., c */
+        char *sp=NULL;
+        for(char *t=strtok_r(pb," ,",&sp); t; t=strtok_r(NULL," ,",&sp)){
+            double a,b,d;
+            if(sscanf(t,"%lf(%lf)%lf",&a,&b,&d)==3 && b>0){ for(double v=a; v<=d+1e-9 && np<1000; v+=b) pl[np++]=v; }
+            else { char *e=NULL; a=strtod(t,&e); if(e==t || *e){ tea_err("_pctile: percentiles(): %s is no number\n",t); return 198; } if(np<1000) pl[np++]=a; }
+        }
+        for(int k=0;k<np;k++) if(!(pl[k]>0 && pl[k]<100)){ tea_err("_pctile: percentiles() are above 0 and below 100\n"); return 198; }
+        if(!np){ tea_err("_pctile: percentiles() is a list of numbers\n"); return 198; }
+    } else { for(int k=1;k<nq && np<1000;k++) pl[np++]=100.0*(double)k/(double)nq; }
+    XtW *s=NULL; size_t m=0; double W=0;
+    rc=pct_sample(c,"_pctile",src,&s,&m,&W); if(rc) return rc;
+    if(!m){ free(s); tea_err("no observations\n"); return 2000; }
+    for(int k=0;k<np;k++){
+        char key[24], val[40];
+        snprintf(key,sizeof key,"r(r%d)",k+1);
+        snprintf(val,sizeof val,"%.17g",pct_quantile(s,m,W,pl[k]/100.0));
+        mac_set(&c->ip->rret,key,val);
+    }
+    free(s);
+    return 0;
+}
+
 /* drop a temporary workspace frame (e.g. the reshape result buffer) on
  * error paths: unlink from the frame list and free it. */
 static void ws_drop_frame(Workspace *ws, Frame *R){
@@ -6425,7 +6681,6 @@ static int do_tsappend(Cmd *c){
  * first value whose cumulated weight is above P, or its mean with the
  * value before it when that one's cumulated weight is P), or, with
  * cutpoints(), the values of a variable.                                */
-typedef struct { double x, w; } XtW;
 static int xtw_cmp(const void *a,const void *b){ double x=((const XtW*)a)->x, y=((const XtW*)b)->x; return x<y?-1:x>y; }
 static int xt_dcmp(const void *a,const void *b){ double x=*(const double*)a, y=*(const double*)b; return x<y?-1:x>y; }
 static int do_xtile(Cmd *c){
@@ -7812,7 +8067,7 @@ static int do_help(Cmd *c){
          "corr pwcorr isid duplicates"},
 #endif
         {"reshape",    "Sort, reshape & combine",
-         "sort gsort reshape merge append expand fillin tsfill tsappend collapse"},
+         "sort gsort reshape merge joinby append expand fillin tsfill tsappend collapse"},
         {"graphics",   "Graphics",
          "twoway graph scatter line tsline histogram kdensity twoway__histogram_gen"},
 #ifndef TEA_DECAF
@@ -8520,6 +8775,13 @@ Disp TABLE[]={
         "      e.g.  tsappend, add(8)   then   predict f, xb   after arima: the rows added hold the forecasts",0},
     {"tsfill",do_tsfill,1,"tsfill [, full]                               a row for every time the data skip (after tsset or xtset)"},
     {"xtile",do_xtile,1,"xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]   quantile groups"},
+    {"pctile",do_pctile,1,"pctile newvar = exp [if] [in] [weight] [, nquantiles(#) genp(newvar)]   the quantiles themselves, in the first rows of newvar\n"
+        "      e.g.  pctile dec = income, nquantiles(10) genp(pct)"},
+    {"_pctile",do__pctile,1,"_pctile exp [if] [in] [weight] [, nquantiles(#) | percentiles(numlist)]   quantiles in r(r1), r(r2), ...\n"
+        "      e.g.  _pctile income, percentiles(10 50 90)   then   display r(r2)"},
+    {"joinby",do_joinby,0,"joinby [varlist] using FILE [, unmatched(none|both|master|using) _merge(newvar)]\n"
+        "      every row of the data with every row of the file that has the same values of varlist (all pairs within a group);\n"
+        "      unmatched() keeps the rows only one side has, and _merge then tells 1 master, 2 using, 3 both"},
     {"split",do_split,1,"split strvar [if] [in] [, generate(stub) parse(strings) limit(#) notrim destring ignore(\"chars\") force]\n"
         "      the parts of a string as new variables stub1, stub2, ...; r(nvars), r(varlist)"},
     {"tempvar",do_tempvar,0,"tempvar name [name ...]                       local macros holding unused variable names; dropped when the do-file ends"},
@@ -8746,7 +9008,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
     {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",Q_ROWS},{"xtsum",Q_ROWS},
     {"reshape",0},{"merge",0},{"append",0},{"ds",0},{"levelsof",Q_ROWS},
-    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"tsappend",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"split",Q_ROWS},
+    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"tsappend",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"pctile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"_pctile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"joinby",0},{"split",Q_ROWS},
 #ifndef TEA_DECAF
     /* estimation */
     {"regress",Q_ROWS|Q_W},{"reg",Q_ROWS|Q_W},
