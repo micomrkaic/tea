@@ -1293,6 +1293,14 @@ static int do_describe(Cmd *c){
     if(c->f->data_label[0]) printf("  data label: %s\n", c->f->data_label);
     printf("  observations: %zu\n  variables:    %d%s\n",
            c->f->nobs, ndisp, c->varlist[0] ? " (filtered)" : "");
+    /* describe, short: the header alone, no table of the variables */
+    if(opt_present(c->options, "short") || opt_present(c->options, "s")){
+        free(vs);
+        char bb[32];
+        snprintf(bb,sizeof bb,"%zu",c->f->nobs); mac_set(&c->ip->rret,"r(N)",bb);
+        snprintf(bb,sizeof bb,"%d",c->f->nvar);  mac_set(&c->ip->rret,"r(k)",bb);
+        return 0;
+    }
     printf("-------------------------------------------------------------\n");
     /* name column: pad to the longest name in view (16..32) so 26-char
      * WPP names don't shove the type/format columns out of line */
@@ -3832,6 +3840,13 @@ static int do_export(Cmd *c){
     }
     free(vv); free(rows);
     if(rc) return rc;
+    /* export excel FILE.xls: Stata writes the old binary format there;
+     * tea has the one writer, of the .xlsx format, and says so.  (Until
+     * v1.6.104 it wrote that format under the .xls name without a word,
+     * and Excel then complains that format and name do not agree.) */
+    { size_t fl = strlen(fn);
+      if(fl > 4 && !strcmp(fn + fl - 4, ".xls") && !strcmp(sub, "excel"))
+          tea_err("warning: export excel: %s is written in the .xlsx format; tea does not write the old .xls format\n", fn); }
     if(!c->quiet) printf("(saved %s: %zu observations, %d variables)\n", fn, nsel, nv);
     return 0;
 }
@@ -8087,7 +8102,7 @@ static int do_help(Cmd *c){
          "xtset xtdescribe xtsum tsset"},
 #endif
         {"files",      "Session, files & programming",
-         "help pwd cd mkdir dir ls rmdir erase copy do log history version "
+         "help pwd cd mkdir dir ls rmdir erase copy do args log history version "
          "exit which ssc net file type confirm tempfile tempname tempvar matrix error status"},
         {NULL,NULL,NULL}
     };
@@ -8424,11 +8439,76 @@ extern int g_exit_code;
 extern int g_exit_all;
 extern int g_do_depth;
 static void tempvars_drop(Frame *f, int depth);
+/* args NAME1 NAME2 ...: the arguments of the do-file, `1' `2' ..., under
+ * names of their own.  A name with no argument is an empty macro. */
+static int do_args(Cmd *c){
+    const char *p = c->args;
+    int k = 0;
+    for(;;){
+        while(*p == ' ' || *p == '\t') p++;
+        if(!*p) break;
+        char nm[64]; size_t w = 0;
+        while(*p && *p != ' ' && *p != '\t' && w < sizeof nm - 1) nm[w++] = *p++;
+        nm[w] = 0;
+        if(!(isalpha((unsigned char)nm[0]) || nm[0] == '_') || strlen(nm) > 31){
+            tea_err("args: %s: invalid name\n", nm); return 198; }
+        for(const char *q = nm; *q; q++) if(!(isalnum((unsigned char)*q) || *q == '_')){
+            tea_err("args: %s: invalid name\n", nm); return 198; }
+        char num[16]; snprintf(num, sizeof num, "%d", ++k);
+        const char *v = mac_get(c->ip->locals, num);
+        char *copy = strdup(v ? v : "");
+        mac_set(&c->ip->locals, nm, copy);
+        free(copy);
+    }
+    return 0;
+}
+/* do FILE [arguments]: the do-file has locals of its own, as in Stata:
+ * it does not see those of whoever ran it, and leaves none behind.  Its
+ * arguments are `1', `2', ... and `0' is all of them as typed; an
+ * argument in double quotes, or in compound quotes, is one argument,
+ * given without them.  (Until v1.6.104 arguments were not read, and
+ * the locals of a do-file were those of its caller.) */
 static int do_dofile(Cmd *c){
-    char fn[1024]=""; const char *s=c->varlist; scan_filename(&s, fn, sizeof fn);
+    char fn[1024]=""; const char *s=c->args; scan_filename(&s, fn, sizeof fn);
     if(!fn[0]){ tea_err("do: filename required\n"); return 198; }
     FILE *fp = fopen(fn,"r");
+    if(!fp && !strchr(fn, '.')){                 /* do NAME is do NAME.do */
+        char fn2[1040]; snprintf(fn2, sizeof fn2, "%s.do", fn);
+        fp = fopen(fn2, "r");
+    }
     if(!fp){ tea_err("do: cannot open %s\n",fn); return 601; }
+    MacroKV *saved_locals = c->ip->locals;
+    c->ip->locals = NULL;
+    {
+        mac_set(&c->ip->locals, "0", s);
+        int k = 0;
+        const char *p = s;
+        char *tok = malloc(strlen(s) + 1);
+        for(;;){
+            while(*p == ' ' || *p == '\t') p++;
+            if(!*p) break;
+            size_t w = 0;
+            if(p[0] == '`' && p[1] == '"'){
+                p += 2;
+                int d = 1;
+                while(*p){
+                    if(p[0] == '`' && p[1] == '"'){ d++; tok[w++] = *p++; tok[w++] = *p++; continue; }
+                    if(p[0] == '"' && p[1] == '\''){ if(--d == 0){ p += 2; break; } tok[w++] = *p++; tok[w++] = *p++; continue; }
+                    tok[w++] = *p++;
+                }
+            } else if(*p == '"'){
+                p++;
+                while(*p && *p != '"') tok[w++] = *p++;
+                if(*p == '"') p++;
+            } else {
+                while(*p && *p != ' ' && *p != '\t') tok[w++] = *p++;
+            }
+            tok[w] = 0;
+            char num[16]; snprintf(num, sizeof num, "%d", ++k);
+            mac_set(&c->ip->locals, num, tok);
+        }
+        free(tok);
+    }
     extern int g_current_line;
     int saved = g_current_line; g_current_line = 0;
     bool had_preserve = (c->ws->preserve_path != NULL);
@@ -8439,6 +8519,8 @@ static int do_dofile(Cmd *c){
     g_loop_depth = 0;
     g_do_depth++;
     int rc = run_stream(c->ip, fp, false);
+    mac_clear(&c->ip->locals);
+    c->ip->locals = saved_locals;
     tempvars_drop(c->ws->cur, g_do_depth);   /* the do-file's tempvars go with it */
     g_do_depth--;
     g_loop_depth = saved_depth;
@@ -8657,7 +8739,7 @@ Disp TABLE[]={
         "ipolate YVAR XVAR [if] [in], generate(NEW) [epolate]\n"
         "      linear interpolation of YVAR on XVAR into NEW; epolate also extrapolates;\n"
         "      by GROUP: ipolate ... interpolates within each group"},
-    {"describe",do_describe,1,"describe [varlist]                           show variables, types, formats"},
+    {"describe",do_describe,1,"describe [varlist] [, short]                 show variables, types, formats"},
     {"desc",do_describe,1,NULL},{"des",do_describe,1,NULL},{"d",do_describe,1,NULL},
     {"drop",wrap_drop,1,
         "drop varlist | if exp | in range             remove vars or observations\n"
@@ -8943,7 +9025,8 @@ Disp TABLE[]={
     {"erase",do_erase,0,"erase FILE  |  rm FILE                       delete a file"},
     {"rm",do_erase,0,NULL},
     {"copy",do_copy,0,"copy SRC DST [, replace]                     copy a file"},
-    {"do",do_dofile,0,"do FILENAME                                  run another do-file"},
+    {"do",do_dofile,0,"do FILENAME [arguments]                      run another do-file; it has locals of its own, and its arguments are `1' `2' ...",1},
+    {"args",do_args,0,"args NAME1 [NAME2 ...]                       the do-file's arguments under names: local NAME1 is `1', NAME2 is `2' ...",1},
     {"preserve",do_preserve,1,"preserve                                     snapshot the data in memory"},
     {"restore",do_restore,0,"restore [, not preserve]                     bring the preserve snapshot back"},
     {"version",do_version,0,"version                                      tea version & build info"},

@@ -1,0 +1,188 @@
+number of observations set to 6
+(2 missing values generated)
+(1 real change made)
+(0 real changes made)
+(1 real change made, 1 to missing)
+(3 real changes made)
+     +          +
+     | q        |
+   1.| 1970.25  |
+   2.| 1970.5   |
+   3.| 1970.75  |
+block 1
+after 1
+block 2
+after 2
+number of observations set to 40
+    time: t
+    step: 1 unit
+  44
+  40
+line 37: tsappend: last() is not available; give the number of periods in add(#)
+198
+
+ARIMA model                                     Observations    =       40
+Sample (after differencing): 40 obs
+Log-likelihood = 54.9759                          
+
+------------------------------------------------------------------------------
+           z |   Estimate  Std. error      z p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+ARMA model   |
+       _cons |    1.02902     .127411    8.08 0.000      .779296     1.27874
+AR           |
+         ar1 |    1.90913    .0335406   56.92 0.000      1.84339     1.97487
+         ar2 |   -.983509    .0361776  -27.19 0.000     -1.05442    -.912602
+/sigma       |
+       sigma |   .0543966
+------------------------------------------------------------------------------
+Iterations: 51.  Exact ML via the Kalman filter (state-space engine).
+Standard errors: outer product of gradients (vce(oim) for the observed information).
+(4 missing values generated)
+  44
+  40
+ 0.000000
+arima: ar(1 3): tea has the lags 1 to p without a gap, ar(1/p); a list with a gap is another model
+198
+
+ARIMA model                                     Observations    =       39
+                                                D.z                 
+Sample (after differencing): 39 obs
+Log-likelihood = 43.8556                          
+
+------------------------------------------------------------------------------
+           z |   Estimate  Std. error      z p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+ARMA model   |
+       _cons |    .190201     .274115    0.69 0.488     -.347054     .727456
+AR           |
+         ar1 |    .947163    .0731178   12.95 0.000      .803855     1.09047
+/sigma       |
+       sigma |   .0763371
+------------------------------------------------------------------------------
+Iterations: 110.  Exact ML via the Kalman filter (state-space engine).
+Standard errors: outer product of gradients (vce(oim) for the observed information).
+(1 missing value generated)
+ 0.000000
+predict: mse is not available after arima (tea has xb, y, residuals, yresiduals)
+198
+predict: dynamic is not available after arima (tea has xb, y, residuals, yresiduals)
+198
+(1 real change made, 1 to missing)
+arima: the sample has a gap (a missing value, or a period that is not in the data, between the first
+       and the last observation); tea's arima fits a series without gaps
+198
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(option residuals assumed; 200 observations)
+(option residuals assumed; 200 observations)
+ 0.000000
+[alpha] [two words] [three more words] [alpha] [three more words] [fourth] []
+all of them: alpha "two words" `"three more words"' fourth
+the caller's local, seen from here: []
+[kept] [] []
+[] [] [] [] [] [] []
+all of them: 
+the caller's local, seen from here: []
+
+Dataset in memory
+  observations: 200
+  variables:    7
+(saved /tmp/tea_t112_m.dta)
+(saved /tmp/tea_t112_u.dta)
+(3 vars, 4 obs)
+     +          +          +          +          +          +
+     | id       | a        | x        | y        | b        |
+   1.| 1        | p        | 10       | 100      | aa       |
+   2.| 1        | p        | 10       | 101      | bb       |
+   3.| 1        | p        | 10       | 102      | cc       |
+   4.| 1        | q        | 11       | 100      | aa       |
+   5.| 1        | q        | 11       | 101      | bb       |
+   6.| 1        | q        | 11       | 102      | cc       |
+   7.| 2        | r        | 20       | 200      | dd       |
+(3 vars, 4 obs)
+     +          +          +          +          +          +          +
+     | id       | a        | x        | y        | b        | _merge   |
+   1.| 1        | p        | 10       | 100      | aa       | 3        |
+   2.| 1        | p        | 10       | 101      | bb       | 3        |
+   3.| 1        | p        | 10       | 102      | cc       | 3        |
+   4.| 1        | q        | 11       | 100      | aa       | 3        |
+   5.| 1        | q        | 11       | 101      | bb       | 3        |
+   6.| 1        | q        | 11       | 102      | cc       | 3        |
+   7.| 2        | r        | 20       | 200      | dd       | 3        |
+   8.| 3        |          | .        | 300      | ee       | 2        |
+   9.| 4        | s        | 40       | .        |          | 1        |
+
+      _merge |      Freq.     Percent        Cum.
+-------------+-----------------------------------
+           1 |          1       11.11       11.11
+           2 |          1       11.11       22.22
+           3 |          7       77.78      100.00
+-------------+-----------------------------------
+       Total |          9      100.00
+(3 vars, 4 obs)
+     +          +          +          +          +          +          +
+     | id       | a        | x        | y        | b        | mm       |
+   1.| 1        | p        | 10       | 100      | aa       | 3        |
+   2.| 1        | p        | 10       | 101      | bb       | 3        |
+   3.| 1        | p        | 10       | 102      | cc       | 3        |
+   4.| 1        | q        | 11       | 100      | aa       | 3        |
+   5.| 1        | q        | 11       | 101      | bb       | 3        |
+   6.| 1        | q        | 11       | 102      | cc       | 3        |
+   7.| 2        | r        | 20       | 200      | dd       | 3        |
+   8.| 4        | s        | 40       | .        |          | 1        |
+line 102: joinby: update and replace are not available
+198
+line 104: joinby: key variables not found
+111
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+     +          +          +
+     | dec      | pc       |
+   1.| 9.73     | 10       |
+   2.| 29.715   | 20       |
+   3.| 39.985   | 30       |
+   4.| 49.16    | 40       |
+   5.| 57.485   | 50       |
+   6.| 70.57    | 60       |
+   7.| 92.7     | 70       |
+   8.| 199.75   | 80       |
+   9.| 460.25   | 90       |
+  10.| .        | .        |
+9.73 57.485 460.25
+33.405 57.485 140.36
+9.73 57.485 460.25 33.405 140.36
+91.9
+429.3 538.35 665.5
+line 122: pctile: variable dec already defined
+110
+line 124: _pctile: percentiles() are above 0 and below 100
+198
+line 127: warning: export excel: /tmp/tea_t112.xls is written in the .xlsx format; tea does not write the old .xls format
+(saved /tmp/tea_t112.xls: 10 observations, 3 variables)
+number of observations set to 800
+Arellano-Bond dynamic panel GMM                Observations    =      600
+Panel variable: id                             Number of panels=      100
+Number of instruments = 22                     Two-step GMM
+Note: two-step standard errors are biased downward; with robust they carry Windmeijer's correction.
+------------------------------------------------------------------------------
+           y |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+         L.y |   0.431463   0.0560049    7.70  0.000      0.321696    0.541231
+           x |   0.906589   0.0470143   19.28  0.000      0.814443    0.998736
+------------------------------------------------------------------------------
+Sargan overidentification test: chi2(20) = 22.6444,  p = 0.3066
+Arellano-Bond dynamic panel GMM                Observations    =      600
+Panel variable: id                             Number of panels=      100
+Number of instruments = 22                     Two-step GMM
+Standard errors: robust, with Windmeijer's finite-sample correction
+------------------------------------------------------------------------------
+           y |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+         L.y |   0.431463   0.0828319    5.21  0.000      0.269116    0.593811
+           x |   0.906589   0.0609174   14.88  0.000      0.787193     1.02599
+------------------------------------------------------------------------------
+Sargan overidentification test: chi2(20) = 22.6444,  p = 0.3066
+ 0.0828319  0.0609174
+ 0.0828319  0.0609174
+ 0.0828319  0.0609174
+xtabond: vce(cluster id) is not available; use vce(robust) or vce(gmm)
+198
