@@ -96,9 +96,9 @@ the png, or else the svg: 1
 (file /tmp/t96b.svg written in SVG format)
 line 121: graph export: file /tmp/t96b.svg already exists (use the replace option)
 602
-line 124: graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not .pdf
-    (use  graph export /tmp/t96c.svg, replace  and convert the file outside tea)
-198
+line 124: warning: graph export: tea does not write .pdf files; the graph is written as /tmp/t96c.svg
+(file /tmp/t96c.svg written in SVG format)
+0
 line 126: graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not as(pdf)
 198
 line 128: graph export: width(#) is a number of pixels

@@ -218,11 +218,26 @@ static const char *dash_for(const char *pat){
     if(!strcmp(pat,"shortdash")) return "4,3";
     if(!strcmp(pat,"longdash"))  return "12,4";
     if(!strcmp(pat,"dash_dot"))  return "8,4,2,4";
+    if(!strcmp(pat,"shortdash_dot")) return "4,3,2,3";
+    if(!strcmp(pat,"longdash_dot"))  return "12,4,2,4";
+    if(!strcmp(pat,"blank"))     return "0,10000";     /* no line */
     return "";                    /* solid */
+}
+/* Stata's names of line patterns.  Another name, or a formula ("-.."),
+ * is drawn solid, and the warning says so.  (longdash_dot and
+ * shortdash_dot were drawn solid without a word until v1.6.104.) */
+static void graph_note_undrawn(const char *what);
+static void lpattern_check(const char *pat){
+    static const char *const known[] = { "solid","dash","dot","dash_dot","shortdash","shortdash_dot","longdash","longdash_dot","blank",NULL };
+    for (int k=0; known[k]; k++) if (!strcmp(pat, known[k])) return;
+    if (!pat[0]) return;
+    char w[80]; snprintf(w, sizeof w, "lpattern(%.40s)", pat);
+    graph_note_undrawn(w);
 }
 
 /* ---- series model ------------------------------------------------------- */
-typedef enum { GS_SCATTER, GS_LINE, GS_LOWESS, GS_BAR, GS_AREA } GSKind;
+typedef enum { GS_SCATTER, GS_LINE, GS_LOWESS, GS_BAR, GS_AREA,
+               GS_RAREA, GS_RLINE, GS_RCAP, GS_RSPIKE, GS_RBAR } GSKind;   /* the last five: a range, y to y2 */
 enum { MK_CIRCLE, MK_DIAMOND, MK_TRIANGLE, MK_SQUARE, MK_X, MK_PLUS, MK_POINT };
 
 typedef struct {
@@ -243,6 +258,8 @@ typedef struct {
     double barw;                  /* GS_BAR: x is the left edge of a bar, y its height */
     double *w;                    /* scatter with weights: a weight for each point, or NULL */
     double base;                  /* GS_BAR, GS_AREA: where the bars and the area stand (0) */
+    double *y2;                   /* the range plots: the other end of each range, or NULL */
+    int    yax2;                  /* drawn on the second y axis, at the right (yaxis(2)) */
     double bargap;                /* GS_BAR: the share of its width a bar leaves free (gap(#)/100) */
     int    barlab;                /* GS_BAR: the height written over each bar (addlabels) */
     int   do_sort;                /* line, connected: sort by x first */
@@ -270,7 +287,12 @@ typedef struct {
     int  legend_off;
     int  leg_norder, leg_order[32];           /* legend(order()): the series shown, 0-based */
     char leg_text[32][96]; int leg_has[32];   /* the text of a key, when the legend gives it */
-    int  leg_pos;                             /* clock position inside the plot; 0 = top right */
+    int  leg_pos;                             /* legend(position(#)): a clock position; 0: not given */
+    int  leg_inside;                          /* legend(ring(0)): inside the plot, at that position */
+    int  leg_cols, leg_rows;                  /* legend(cols(#)), legend(rows(#)) */
+    /* the second y axis, at the right: yaxis(2) on a plot */
+    char ytitle2[96]; int ytitle2_set; char ydef2[96]; int ydef2_n;
+    GLab yl2; int has_yscale2; double ysc2_lo, ysc2_hi;
     int    has_yscale; double ysc_lo, ysc_hi;
     int    has_xscale; double xsc_lo, xsc_hi;
     GLab   xl, yl;
@@ -287,7 +309,7 @@ static double gspec_wmax(const GSpec *g){
 }
 static void gspec_free(GSpec *g){
     for (int i=0; i<g->ns; i++){
-        free(g->s[i].x); free(g->s[i].y); free(g->s[i].w);
+        free(g->s[i].x); free(g->s[i].y); free(g->s[i].w); free(g->s[i].y2);
         if (g->s[i].mlab){ for(size_t r=0;r<g->s[i].n;r++) free(g->s[i].mlab[r]); free(g->s[i].mlab); }
     }
 }
@@ -518,30 +540,135 @@ static int axis_ticks(const GLab *L, double dmin, double dmax, double *t, int ma
     return nt;
 }
 
-/* the extent of the data of a graph; 0 when it has none */
+/* the extent of the data of a graph; 0 when it has none.  x: of every
+ * series; y: of those on the first y axis. */
 static int gspec_extent(const GSpec *g, double *x0, double *x1, double *y0, double *y1){
-    double xmin=0, xmax=0, ymin=0, ymax=0; int first=1;
+    double xmin=0, xmax=0, ymin=0, ymax=0; int firstx=1, firsty=1;
     for (int s=0; s<g->ns; s++) for (size_t i=0;i<g->s[s].n;i++){
-        double X=g->s[s].x[i], Y=g->s[s].y[i];
-        if (first){ xmin=xmax=X; ymin=ymax=Y; first=0; }
+        const GSeries *S = &g->s[s];
+        double X=S->x[i], Y=S->y[i];
+        if (firstx){ xmin=xmax=X; firstx=0; }
         if (X<xmin)xmin=X; if(X>xmax)xmax=X;
+        if ((S->kind == GS_BAR || S->kind == GS_RBAR) && X + S->barw > xmax) xmax = X + S->barw;
+        if (S->yax2) continue;
+        if (firsty){ ymin=ymax=Y; firsty=0; }
         if (Y<ymin)ymin=Y; if(Y>ymax)ymax=Y;
-        if (g->s[s].kind == GS_BAR || g->s[s].kind == GS_AREA){   /* down, or up, to the base */
-            double b = g->s[s].base;
-            if (g->s[s].kind == GS_BAR && X + g->s[s].barw > xmax) xmax = X + g->s[s].barw;
+        if (S->y2){ double Y2 = S->y2[i]; if (Y2<ymin) ymin=Y2; if (Y2>ymax) ymax=Y2; }
+        if (S->kind == GS_BAR || S->kind == GS_AREA){   /* down, or up, to the base */
+            double b = S->base;
             if (b < ymin) ymin = b;
             if (b > ymax) ymax = b;
         }
     }
+    if (firsty){ ymin = 0; ymax = 1; }
     *x0 = xmin; *x1 = xmax; *y0 = ymin; *y1 = ymax;
+    return !firstx;
+}
+/* the extent of the series on the second y axis; 0 when there is none */
+static int gspec_extent2(const GSpec *g, double *y0, double *y1){
+    double ymin=0, ymax=0; int first=1;
+    for (int s=0; s<g->ns; s++) if (g->s[s].yax2) for (size_t i=0;i<g->s[s].n;i++){
+        const GSeries *S = &g->s[s];
+        double Y=S->y[i];
+        if (first){ ymin=ymax=Y; first=0; }
+        if (Y<ymin)ymin=Y; if(Y>ymax)ymax=Y;
+        if (S->y2){ double Y2 = S->y2[i]; if (Y2<ymin) ymin=Y2; if (Y2>ymax) ymax=Y2; }
+        if (S->kind == GS_BAR || S->kind == GS_AREA){ double b = S->base; if (b < ymin) ymin = b; if (b > ymax) ymax = b; }
+    }
+    *y0 = ymin; *y1 = ymax;
     return !first;
 }
+/* ---- the legend: where it goes and how its keys are laid out ----------- *
+ * As in Stata it stands outside the plot, under it, unless legend() says
+ * otherwise: position(#) is a clock position (6 under, 12 over, 3 at the
+ * right, 9 at the left) and ring(0) puts it inside the plot at that
+ * position.  (Until v1.6.104 it was always inside, and covered data.) */
+enum { LG_NONE, LG_INSIDE, LG_BELOW, LG_ABOVE, LG_RIGHT, LG_LEFT };
+typedef struct { int where, n, keys[32], w[32], row[32], x[32], rows, lw, bh; } LegLay;
+static void legend_layout(const GSpec *g, int availW, LegLay *L){
+    memset(L, 0, sizeof *L);
+    if (g->leg_norder){ for (int i=0;i<g->leg_norder;i++) L->keys[L->n++] = g->leg_order[i]; }
+    else for (int s=0;s<g->ns;s++) L->keys[L->n++] = s;
+    if (g->legend_off || !(g->ns > 1 || g->leg_norder) || L->n < 1){ L->where = LG_NONE; return; }
+    int wmax = 0;
+    for (int k=0;k<L->n;k++){
+        const char *t = g->leg_has[L->keys[k]] ? g->leg_text[L->keys[k]] : g->s[L->keys[k]].legend_label;
+        L->w[k] = 36 + (int)(strlen(t)*6.3);
+        if (L->w[k] > wmax) wmax = L->w[k];
+    }
+    int p = g->leg_pos;
+    if (g->leg_inside) L->where = LG_INSIDE;
+    else if (p == 0 || (p >= 5 && p <= 7)) L->where = LG_BELOW;
+    else if (p == 11 || p == 12 || p == 1) L->where = LG_ABOVE;
+    else if (p >= 2 && p <= 4) L->where = LG_RIGHT;
+    else L->where = LG_LEFT;
+    if (L->where == LG_BELOW || L->where == LG_ABOVE){
+        int cols = g->leg_cols;
+        if (cols <= 0 && g->leg_rows > 0) cols = (L->n + g->leg_rows - 1) / g->leg_rows;
+        if (cols > 0){
+            /* cols(#): columns of one width, filled row by row */
+            if (cols > L->n) cols = L->n;
+            while (cols > 1 && cols*wmax > availW - 16) cols--;
+            for (int k=0;k<L->n;k++){ L->row[k] = k / cols; L->x[k] = (k % cols) * wmax; }
+            L->rows = (L->n + cols - 1) / cols; L->lw = cols*wmax + 12;
+        } else {
+            /* as many keys in a row as the plot is wide */
+            int x = 0, row = 0, widest = 0;
+            for (int k=0;k<L->n;k++){
+                if (x && x + L->w[k] > availW - 16){ row++; x = 0; }
+                L->row[k] = row; L->x[k] = x; x += L->w[k];
+                if (x > widest) widest = x;
+            }
+            L->rows = row + 1; L->lw = widest + 12;
+        }
+        L->bh = L->rows*16 + 8;
+    } else {
+        for (int k=0;k<L->n;k++){ L->row[k] = k; L->x[k] = 0; }
+        L->rows = L->n; L->lw = wmax + 12; if (L->lw < 110) L->lw = 110;
+        L->bh = L->n*16 + 8;
+    }
+}
+static void draw_marker(FILE *o, int shape, int hollow, double r, double x, double y, const char *col);
+static void legend_draw(FILE *o, const GSpec *g, const LegLay *LL, int lx, int ly, int lw){
+    char esc[512];
+    fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" fill=\"white\" fill-opacity=\"0.85\" stroke=\"#999999\" stroke-width=\"0.5\"/>\n",
+            lx, ly, lw, LL->bh);
+    for (int k=0;k<LL->n;k++){
+        int s = LL->keys[k];
+        const GSeries *S = &g->s[s];
+        const char *col = S->color[0] ? S->color : palette(s);
+        const char *mcol = S->mcol[0] ? S->mcol : col;
+        int yy = ly + 12 + LL->row[k]*16, kx = lx + LL->x[k];
+        if (S->kind == GS_BAR || S->kind == GS_AREA || S->kind == GS_RAREA || S->kind == GS_RBAR)
+            fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"18\" height=\"9\" fill=\"%s\" fill-opacity=\"%s\"/>\n", kx+6, yy-9, col,
+                    S->kind == GS_BAR || S->kind == GS_RBAR ? "0.8" : S->kind == GS_AREA ? "0.5" : "0.35");
+        else if (S->kind != GS_SCATTER){
+            const char *kd = dash_for(S->lpattern);
+            fprintf(o, "<line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"%s\" stroke-width=\"2\"%s%s%s/>\n",
+                    kx+6, yy-4, kx+24, yy-4, col, kd[0]?" stroke-dasharray=\"":"", kd, kd[0]?"\"":"");
+        }
+        if ((S->kind == GS_SCATTER || S->connected) && !S->msym_none)
+            draw_marker(o, S->mshape, S->mhollow, 3.0, kx+15, yy-4, mcol);
+        g_xml_escape(g->leg_has[s] ? g->leg_text[s] : S->legend_label, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"%d\" font-size=\"11\">%s</text>\n", kx+30, yy, esc);
+    }
+}
 static void render_twoway(const GSpec *g, FILE *o){
-    /* margins: the bottom grows if a note is present, the top if a subtitle is */
-    int ML = 70, MB = g->note[0] ? 74 : 60;
+    /* margins: the bottom grows if a note is present, the top if a
+     * subtitle is; the right for a second y axis; and the side the legend
+     * stands on by the room it takes */
+    double y2min = 0, y2max = 1;
+    int has2 = gspec_extent2(g, &y2min, &y2max);
+    int ML = 70, MB = g->note[0] ? 74 : 60, MR = has2 ? (g->ytitle2[0] ? 76 : 58) : GMR;
     int MT = GMT + (g->subtitle[0] ? 16 : 0);
-    int PW = GW - ML - GMR, PH = GH - MT - MB;
-    double pxlo, pxhi, pylo, pyhi;
+    int MT0 = MT;
+    LegLay LL; legend_layout(g, GW - ML - MR, &LL);
+    if (LL.where == LG_BELOW) MB += LL.bh + 6;
+    else if (LL.where == LG_ABOVE) MT += LL.bh + 6;
+    else if (LL.where == LG_RIGHT) MR += LL.lw + 8;
+    else if (LL.where == LG_LEFT)  ML += LL.lw + 8;
+    int PW = GW - ML - MR, PH = GH - MT - MB;
+    double pxlo, pxhi, pylo, pyhi, p2lo, p2hi;
 
     /* data extent over all series */
     double xmin=0, xmax=0, ymin=0, ymax=0;
@@ -576,8 +703,19 @@ static void render_twoway(const GSpec *g, FILE *o){
     }
     if (pxhi <= pxlo) pxhi = pxlo + 1;
     if (pyhi <= pylo) pyhi = pylo + 1;
+    /* the second y axis has its own ticks and its own range */
+    double yt2[80]; int nyt2 = 0;
+    p2lo = y2min; p2hi = y2max;
+    if (has2){
+        nyt2 = axis_ticks(&g->yl2, y2min, y2max, yt2, 80);
+        for (int i=0;i<nyt2;i++){ if (yt2[i]<p2lo) p2lo=yt2[i]; if (yt2[i]>p2hi) p2hi=yt2[i]; }
+        if (g->has_yscale2){ if (g->ysc2_lo < p2lo) p2lo = g->ysc2_lo; if (g->ysc2_hi > p2hi) p2hi = g->ysc2_hi; }
+    }
+    if (p2hi <= p2lo) p2hi = p2lo + 1;
     #define PX(v) snap2(ML + ((v)-pxlo)/(pxhi-pxlo)*PW)
     #define PY(v) snap2(MT + PH - ((v)-pylo)/(pyhi-pylo)*PH)
+    #define PY2(v) snap2(MT + PH - ((v)-p2lo)/(p2hi-p2lo)*PH)
+    #define PYS(v) (S->yax2 ? PY2(v) : PY(v))
 
     fprintf(o, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" "
                "viewBox=\"0 0 %d %d\" font-family=\"Helvetica,Arial,sans-serif\">\n",
@@ -603,6 +741,12 @@ static void render_twoway(const GSpec *g, FILE *o){
         tick_text(&g->yl, v, lab, sizeof lab);
         fprintf(o, "<text x=\"%d\" y=\"%.2f\" text-anchor=\"end\" dominant-baseline=\"middle\" font-size=\"12\">%s</text>\n", ML-9, Y, lab);
     }
+    for (int i=0;i<nyt2;i++){                      /* the second axis: ticks at the right, no grid */
+        double v = yt2[i], Y = PY2(v);
+        fprintf(o, "<line x1=\"%d\" y1=\"%.2f\" x2=\"%d\" y2=\"%.2f\" stroke=\"black\" stroke-width=\"1\"/>\n", ML+PW, Y, ML+PW+5, Y);
+        tick_text(&g->yl2, v, lab, sizeof lab);
+        fprintf(o, "<text x=\"%d\" y=\"%.2f\" text-anchor=\"start\" dominant-baseline=\"middle\" font-size=\"12\">%s</text>\n", ML+PW+9, Y, lab);
+    }
 
     /* reference lines */
     for (int i=0;i<g->nyline;i++){
@@ -627,11 +771,45 @@ static void render_twoway(const GSpec *g, FILE *o){
         const GSeries *S = &g->s[s];
         const char *col = S->color[0] ? S->color : palette(s);
         const char *mcol = S->mcol[0] ? S->mcol : col;
-        if (S->kind == GS_BAR){
+        if (S->kind >= GS_RAREA && S->y2){
+            /* the range plots: an area, two lines, spikes with or without
+             * caps, or bars, between y and y2 */
+            const char *dash = dash_for(S->lpattern);
+            double lw = S->lwidth > 0 ? S->lwidth : 1.2;
+            if (S->kind == GS_RAREA && S->n >= 2){
+                fprintf(o, "<polygon fill=\"%s\" fill-opacity=\"0.35\" stroke=\"%s\" stroke-width=\"0.5\" points=\"", col, S->mcol[0] ? S->mcol : col);
+                for (size_t i=0;i<S->n;i++) fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PYS(S->y[i]));
+                for (size_t i=S->n;i-- > 0;) fprintf(o, " %.2f,%.2f", PX(S->x[i]), PYS(S->y2[i]));
+                fprintf(o, "\"/>\n");
+            } else if (S->kind == GS_RLINE && S->n >= 2){
+                for (int e=0;e<2;e++){
+                    fprintf(o, "<polyline fill=\"none\" stroke=\"%s\" stroke-width=\"%.4g\"%s%s%s points=\"", col, lw,
+                            dash[0]?" stroke-dasharray=\"":"", dash, dash[0]?"\"":"");
+                    for (size_t i=0;i<S->n;i++) fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PYS(e ? S->y2[i] : S->y[i]));
+                    fprintf(o, "\"/>\n");
+                }
+            } else if (S->kind == GS_RBAR){
+                for (size_t i=0;i<S->n;i++){
+                    double x0 = PX(S->x[i]), x1 = PX(S->x[i] + S->barw), y0 = PYS(S->y[i]), y1 = PYS(S->y2[i]);
+                    if (y0 > y1){ double t = y0; y0 = y1; y1 = t; }
+                    fprintf(o, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" fill=\"%s\" fill-opacity=\"0.8\" stroke=\"%s\" stroke-width=\"0.5\"/>\n",
+                            x0, y0, snap2(x1 - x0), snap2(y1 - y0), col, S->mcol[0] ? S->mcol : "white");
+                }
+            } else if (S->kind == GS_RCAP || S->kind == GS_RSPIKE){
+                for (size_t i=0;i<S->n;i++){
+                    double X = PX(S->x[i]), y0 = PYS(S->y[i]), y1 = PYS(S->y2[i]);
+                    fprintf(o, "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\" stroke=\"%s\" stroke-width=\"%.4g\"/>\n", X, y0, X, y1, col, lw);
+                    if (S->kind == GS_RCAP){
+                        fprintf(o, "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\" stroke=\"%s\" stroke-width=\"%.4g\"/>\n", snap2(X-4), y0, snap2(X+4), y0, col, lw);
+                        fprintf(o, "<line x1=\"%.2f\" y1=\"%.2f\" x2=\"%.2f\" y2=\"%.2f\" stroke=\"%s\" stroke-width=\"%.4g\"/>\n", snap2(X-4), y1, snap2(X+4), y1, col, lw);
+                    }
+                }
+            }
+        } else if (S->kind == GS_BAR){
             for (size_t i=0;i<S->n;i++){
                 double gl = S->barw * S->bargap / 2;
                 double x0 = PX(S->x[i] + gl), x1 = PX(S->x[i] + S->barw - gl);
-                double y0 = PY(S->y[i]), y1 = PY(S->base);
+                double y0 = PYS(S->y[i]), y1 = PYS(S->base);
                 double ytop = y0;
                 if (y0 > y1){ double t = y0; y0 = y1; y1 = t; }
                 fprintf(o, "<rect x=\"%.2f\" y=\"%.2f\" width=\"%.2f\" height=\"%.2f\" "
@@ -645,11 +823,11 @@ static void render_twoway(const GSpec *g, FILE *o){
             }
         } else if (S->kind == GS_AREA){
             if (S->n >= 2){
-                fprintf(o, "<polygon fill=\"%s\" fill-opacity=\"0.5\" stroke=\"none\" points=\"%.2f,%.2f", col, PX(S->x[0]), PY(S->base));
-                for (size_t i=0;i<S->n;i++) fprintf(o, " %.2f,%.2f", PX(S->x[i]), PY(S->y[i]));
-                fprintf(o, " %.2f,%.2f\"/>\n", PX(S->x[S->n-1]), PY(S->base));
+                fprintf(o, "<polygon fill=\"%s\" fill-opacity=\"0.5\" stroke=\"none\" points=\"%.2f,%.2f", col, PX(S->x[0]), PYS(S->base));
+                for (size_t i=0;i<S->n;i++) fprintf(o, " %.2f,%.2f", PX(S->x[i]), PYS(S->y[i]));
+                fprintf(o, " %.2f,%.2f\"/>\n", PX(S->x[S->n-1]), PYS(S->base));
                 fprintf(o, "<polyline fill=\"none\" stroke=\"%s\" stroke-width=\"%.4g\" points=\"", S->mcol[0] ? S->mcol : col, S->lwidth > 0 ? S->lwidth : 1.0);
-                for (size_t i=0;i<S->n;i++) fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PY(S->y[i]));
+                for (size_t i=0;i<S->n;i++) fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PYS(S->y[i]));
                 fprintf(o, "\"/>\n");
             }
         } else if (S->kind == GS_LINE || S->kind == GS_LOWESS){
@@ -659,7 +837,7 @@ static void render_twoway(const GSpec *g, FILE *o){
                         S->lwidth > 0 ? S->lwidth : 1.5,
                         dash[0]?" stroke-dasharray=\"":"", dash, dash[0]?"\"":"");
                 for (size_t i=0;i<S->n;i++)
-                    fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PY(S->y[i]));
+                    fprintf(o, "%s%.2f,%.2f", i?" ":"", PX(S->x[i]), PYS(S->y[i]));
                 fprintf(o, "\"/>\n");
             }
             if (S->connected && !S->msym_none){
@@ -667,13 +845,13 @@ static void render_twoway(const GSpec *g, FILE *o){
                 for (size_t i=0;i<S->n;i++){
                     double r = S->msize > 0 ? S->msize : 3.0;
                     if (S->w && wmax > 0){ r = 14.0 * sqrt(S->w[i] / wmax); if (r < 1) r = 1; }
-                    draw_marker(o, S->mshape, S->mhollow, r, PX(S->x[i]), PY(S->y[i]), mcol);
+                    draw_marker(o, S->mshape, S->mhollow, r, PX(S->x[i]), PYS(S->y[i]), mcol);
                 }
             }
         } else {
             double wmax = S->w ? gspec_wmax(g) : 0;
             for (size_t i=0;i<S->n;i++){
-                double X=PX(S->x[i]), Y=PY(S->y[i]);
+                double X=PX(S->x[i]), Y=PYS(S->y[i]);
                 if (!S->msym_none){
                     if (S->w && wmax > 0){
                         /* the area of a marker is in proportion to its weight; the
@@ -699,53 +877,29 @@ static void render_twoway(const GSpec *g, FILE *o){
         }
     }
 
-    /* legend: a list of keys inside the plot, top right unless
-     * legend(position()) says where; on unless legend(off).  The keys are
-     * the series, or those legend(order()) names, in its order. */
-    int keys[32], nk = 0;
-    if (g->leg_norder){ for (int i=0;i<g->leg_norder;i++) keys[nk++] = g->leg_order[i]; }
-    else for (int s=0;s<g->ns;s++) keys[nk++] = s;
-    if (!g->legend_off && (g->ns > 1 || g->leg_norder) && nk > 0){
-        size_t longest = 0;
-        for (int k=0;k<nk;k++){
-            const char *t = g->leg_has[keys[k]] ? g->leg_text[keys[k]] : g->s[keys[k]].legend_label;
-            if (strlen(t) > longest) longest = strlen(t);
-        }
-        int lh = 16, lw = 40 + (int)(longest*6.3);
-        if (lw < 130) lw = 130;
-        if (lw > PW - 12) lw = PW - 12;
-        int bh = lh*nk + 8;
-        int lx = ML + PW - lw - 6, ly = MT + 6;                       /* top right */
-        switch (g->leg_pos){
-        case 3:           ly = MT + (PH-bh)/2; break;
-        case 4: case 5:   ly = MT + PH - bh - 6; break;
-        case 6:           lx = ML + (PW-lw)/2; ly = MT + PH - bh - 6; break;
-        case 7: case 8:   lx = ML + 6; ly = MT + PH - bh - 6; break;
-        case 9:           lx = ML + 6; ly = MT + (PH-bh)/2; break;
-        case 10: case 11: lx = ML + 6; break;
-        case 12:          lx = ML + (PW-lw)/2; break;
-        default: break;
-        }
-        fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" fill=\"white\" fill-opacity=\"0.85\" stroke=\"#999999\" stroke-width=\"0.5\"/>\n",
-                lx, ly, lw, bh);
-        for (int k=0;k<nk;k++){
-            int s = keys[k];
-            const GSeries *S = &g->s[s];
-            const char *col = S->color[0] ? S->color : palette(s);
-            const char *mcol = S->mcol[0] ? S->mcol : col;
-            int yy = ly + 12 + k*lh;
-            if (S->kind == GS_BAR || S->kind == GS_AREA)
-                fprintf(o, "<rect x=\"%d\" y=\"%d\" width=\"18\" height=\"9\" fill=\"%s\" fill-opacity=\"%s\"/>\n", lx+6, yy-9, col, S->kind == GS_BAR ? "0.8" : "0.5");
-            else if (S->kind != GS_SCATTER){
-                const char *kd = dash_for(S->lpattern);
-                fprintf(o, "<line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" stroke=\"%s\" stroke-width=\"2\"%s%s%s/>\n",
-                        lx+6, yy-4, lx+24, yy-4, col, kd[0]?" stroke-dasharray=\"":"", kd, kd[0]?"\"":"");
+    /* the legend: on unless legend(off).  The keys are the series, or
+     * those legend(order()) names, in its order. */
+    if (LL.where != LG_NONE){
+        int lw = LL.lw, bh = LL.bh, lx, ly;
+        if (LL.where == LG_INSIDE){
+            if (lw > PW - 12) lw = PW - 12;
+            lx = ML + PW - lw - 6; ly = MT + 6;                       /* top right */
+            switch (g->leg_pos){
+            case 3:           ly = MT + (PH-bh)/2; break;
+            case 4: case 5:   ly = MT + PH - bh - 6; break;
+            case 6:           lx = ML + (PW-lw)/2; ly = MT + PH - bh - 6; break;
+            case 7: case 8:   lx = ML + 6; ly = MT + PH - bh - 6; break;
+            case 9:           lx = ML + 6; ly = MT + (PH-bh)/2; break;
+            case 10: case 11: lx = ML + 6; break;
+            case 12:          lx = ML + (PW-lw)/2; break;
+            default: break;
             }
-            if ((S->kind == GS_SCATTER || S->connected) && !S->msym_none)
-                draw_marker(o, S->mshape, S->mhollow, 3.0, lx+15, yy-4, mcol);
-            g_xml_escape(g->leg_has[s] ? g->leg_text[s] : S->legend_label, esc, sizeof esc);
-            fprintf(o, "<text x=\"%d\" y=\"%d\" font-size=\"11\">%s</text>\n", lx+30, yy, esc);
-        }
+        } else if (LL.where == LG_BELOW){ lx = ML + (PW - lw)/2; ly = MT + PH + (g->xtitle[0] ? 50 : 30); }
+        else if (LL.where == LG_ABOVE){ lx = ML + (PW - lw)/2; ly = MT0 - 2; }
+        else if (LL.where == LG_RIGHT){ lx = GW - lw - 6; ly = MT + (PH - bh)/2; }
+        else { lx = 6; ly = MT + (PH - bh)/2; }
+        if (lx < 2) lx = 2;
+        legend_draw(o, g, &LL, lx, ly, lw);
     }
 
     if (g->title[0]){
@@ -762,14 +916,21 @@ static void render_twoway(const GSpec *g, FILE *o){
     }
     if (g->ytitle[0]){
         g_xml_escape(g->ytitle, esc, sizeof esc);
-        fprintf(o, "<text x=\"%d\" y=\"%.1f\" text-anchor=\"middle\" font-size=\"13\" transform=\"rotate(-90 18 %.1f)\">%s</text>\n",
-                18, MT+PH/2.0, MT+PH/2.0, esc);
+        fprintf(o, "<text x=\"%d\" y=\"%.1f\" text-anchor=\"middle\" font-size=\"13\" transform=\"rotate(-90 %d %.1f)\">%s</text>\n",
+                ML-52, MT+PH/2.0, ML-52, MT+PH/2.0, esc);
+    }
+    if (has2 && g->ytitle2[0]){
+        g_xml_escape(g->ytitle2, esc, sizeof esc);
+        fprintf(o, "<text x=\"%d\" y=\"%.1f\" text-anchor=\"middle\" font-size=\"13\" transform=\"rotate(-90 %d %.1f)\">%s</text>\n",
+                ML+PW+66, MT+PH/2.0, ML+PW+66, MT+PH/2.0, esc);
     }
     if (g->note[0]){
         g_xml_escape(g->note, esc, sizeof esc);
         fprintf(o, "<text x=\"%d\" y=\"%d\" font-size=\"10\" fill=\"#555555\">%s</text>\n", ML, GH-6, esc);
     }
     fprintf(o, "</svg>\n");
+    #undef PY2
+    #undef PYS
     #undef PX
     #undef PY
 }
@@ -1156,6 +1317,9 @@ static int do_graph_combine(Cmd *c){
     if (nn < 1){ tea_err("graph combine: at least one graph name required\n"); return 198; }
     GEntry *ent[16];
     for (int i=0;i<nn;i++){
+        /* u_l.gph: the graph that graph save kept under u_l */
+        { size_t L = strlen(names[i]); if (L > 4 && !strcmp(names[i] + L - 4, ".gph")) names[i][L-4] = 0;
+          char *sl = strrchr(names[i], '/'); if (sl) memmove(names[i], sl+1, strlen(sl+1)+1); }
         ent[i] = registry_find(names[i]);
         if (!ent[i]){ tea_err("graph combine: graph %s not found (was it made with name(%s)?)\n",
                               names[i], names[i]); return 111; }
@@ -1277,7 +1441,7 @@ static int is_global_opt(const char *nm){
 static int is_series_opt(const char *nm){
     static const char *const so[] = { "lcolor","clcolor","mcolor","color","lpattern","clpattern","lwidth","clwidth",
         "msymbol","msym","msize","mlabel","mlabcolor","mlabposition","bwidth","mean","adjust","sort",
-        "mlabsize","mlabgap",
+        "mlabsize","mlabgap","yaxis",
         /* bar, area, histogram, kdensity */
         "barwidth","base","fcolor","bin","bins","width","start","discrete","density","fraction","frequency","freq","percent",
         "gap","addlabels","kernel","bw","n","range",
@@ -1585,6 +1749,66 @@ static int normal_line(const USample *u, double lo, double hi, double unit, GSer
     return 1;
 }
 
+/* The names of options may be shortened as in Stata: lw() for lwidth(),
+ * lp() for lpattern(), ysc() for yscale(), xli() for xline(), leg() for
+ * legend() ...  Each is written out in full before the options are read.
+ * (Until v1.6.104 a short name was an option tea did not know: named in
+ * the warning, and not drawn.)  {shortest form, full name}. */
+static const char *const g_opt_short[][2] = {
+    {"lw","lwidth"},{"lp","lpattern"},{"lc","lcolor"},{"mc","mcolor"},{"ms","msymbol"},{"msiz","msize"},
+    {"mlabp","mlabposition"},{"mlabc","mlabcolor"},{"mlab","mlabel"},{"clw","clwidth"},{"clp","clpattern"},{"clc","clcolor"},
+    {"ysc","yscale"},{"xsc","xscale"},{"tsc","tscale"},{"yli","yline"},{"xli","xline"},{"tli","tline"},
+    {"yti","ytitle"},{"xti","xtitle"},{"tti","ttitle"},{"ti","title"},{"sub","subtitle"},
+    {"ylab","ylabel"},{"xlab","xlabel"},{"tlab","tlabel"},{"leg","legend"},{"yax","yaxis"},{"xax","xaxis"},
+    {"barw","barwidth"},{"bw","bwidth"},{"fc","fcolor"},{"col","color"},{NULL,NULL} };
+static void opts_canon(char *opts, size_t cap){
+    char out[4200]; size_t w = 0;
+    int d = 0, q = 0;
+    const char *p = opts;
+    while (*p && w + 1 < sizeof out){
+        if (*p=='"'){ q = !q; out[w++] = *p++; continue; }
+        if (!q && *p=='('){ d++; out[w++] = *p++; continue; }
+        if (!q && *p==')'){ d--; out[w++] = *p++; continue; }
+        if (!q && d==0 && (isalpha((unsigned char)*p) || *p=='_') && (p==opts || p[-1]==' ' || p[-1]==',')){
+            const char *e = p; while (isalnum((unsigned char)*e) || *e=='_') e++;
+            size_t L = (size_t)(e - p);
+            const char *full = NULL;
+            for (int k=0; g_opt_short[k][0] && !full; k++){
+                size_t ml = strlen(g_opt_short[k][0]), fl = strlen(g_opt_short[k][1]);
+                if (L >= ml && L < fl && !strncmp(p, g_opt_short[k][1], L)) full = g_opt_short[k][1];
+            }
+            if (full){ w += (size_t)snprintf(out+w, sizeof out-w, "%s", full); p = e; if (w >= sizeof out) w = sizeof out - 1; continue; }
+            while (p < e && w + 1 < sizeof out) out[w++] = *p++;
+            continue;
+        }
+        out[w++] = *p++;
+    }
+    out[w] = 0;
+    snprintf(opts, cap, "%s", out);
+}
+/* yscale(range(a b)), ysc(r(a b)), and a list or a rule in it: the
+ * smallest and the largest of its numbers */
+static int scale_range(const char *arg, double *lo, double *hi){
+    const char *r = NULL;
+    for (const char *z = arg; *z; z++)
+        if ((z==arg || z[-1]==' ' || z[-1]==',') && (!strncmp(z,"range(",6) || !strncmp(z,"r(",2))){ r = strchr(z,'(') + 1; break; }
+    if (!r) return 0;
+    int n = 0; double mn = 0, mx = 0; int d = 1;
+    while (*r && d > 0){
+        if (*r=='('){ d++; r++; continue; }
+        if (*r==')'){ d--; r++; continue; }
+        char *e; double v = strtod(r, &e);
+        if (e == r){ r++; continue; }
+        /* a(b)c: the step b is no end of the range */
+        int is_step = (r > arg && r[-1]=='(' && d == 2);
+        if (!is_step){ if (!n || v < mn) mn = v; if (!n || v > mx) mx = v; n++; }
+        r = e;
+    }
+    if (n < 2) return 0;
+    *lo = mn; *hi = mx;
+    return 1;
+}
+
 /* the k-th word of a style option that lists one value for each y
  * variable -- lcolor(navy maroon) -- or the whole text when it is one word */
 static const char *kth_word(const char *arg, int k, int nk, char *buf, size_t n){
@@ -1618,7 +1842,7 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
     else if (!strcmp(kind,"qfit")){ S->kind = GS_LINE; fit = 2; }
     else if (!strcmp(kind,"bar"))       S->kind = GS_BAR;
     else if (!strcmp(kind,"area"))      S->kind = GS_AREA;
-    else { tea_err("twoway: unknown plot type `%s' (tea has: scatter line connected tsline area bar histogram kdensity lowess lfit qfit)\n", kind); return 198; }
+    else { tea_err("twoway: unknown plot type `%s' (tea has: scatter line connected tsline area bar rarea rline rcap rspike rbar histogram kdensity lowess lfit qfit)\n", kind); return 198; }
     double barwidth = 1;
     int filled = S->kind == GS_BAR || S->kind == GS_AREA;
     /* weights size the markers of a scatter and enter a fit; a line and
@@ -1660,7 +1884,7 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
             if (S->kind == GS_SCATTER && !S->color[0]) snprintf(S->color,sizeof S->color,"%s",hx);
         }
         else if (!strcmp(nm,"color")){ const char *hx = color_hex(arg); snprintf(S->color,sizeof S->color,"%s",hx); if (!filled) snprintf(S->mcol,sizeof S->mcol,"%s",hx); }
-        else if (!strcmp(nm,"lpattern")||!strcmp(nm,"clpattern")) snprintf(S->lpattern,sizeof S->lpattern,"%s",arg);
+        else if (!strcmp(nm,"lpattern")||!strcmp(nm,"clpattern")){ snprintf(S->lpattern,sizeof S->lpattern,"%s",arg); lpattern_check(S->lpattern); }
         else if (!strcmp(nm,"lwidth")||!strcmp(nm,"clwidth")){ S->lwidth = line_width(arg); }
         else if (!strcmp(nm,"msymbol")||!strcmp(nm,"msym")){ marker_shape(arg, S); }
         else if (!strcmp(nm,"msize")){ S->msize = marker_size(arg); }
@@ -1671,6 +1895,7 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
         else if (!strcmp(nm,"mean"))     S->lw_mean = 1;
         else if (!strcmp(nm,"adjust"))   S->lw_adjust = 1;
         else if (!strcmp(nm,"sort"))     S->do_sort = 1;
+        else if (!strcmp(nm,"yaxis"))    S->yax2 = (atoi(arg) == 2);
         /* axis-level options are legal inside a series in Stata and apply
          * to the whole graph — merge upward (first one wins) */
         else if (!strcmp(nm,"xtitle")){ if(!g->xtitle_set){ char a[512]; snprintf(a,sizeof a,"%s",arg0); title_text(a); snprintf(g->xtitle,sizeof g->xtitle,"%s",a); g->xtitle_set=1; } }
@@ -1744,8 +1969,13 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
       }
       else if (strcmp(g->xdef, xl)) g->xdef_n = 2;
       if (!fit && S->kind != GS_LOWESS){
-          if (!g->ydef_n){ snprintf(g->ydef, sizeof g->ydef, "%.95s", yl); g->ydef_n = 1; }
-          else if (strcmp(g->ydef, yl)) g->ydef_n = 2;
+          if (S->yax2){
+              if (!g->ydef2_n){ snprintf(g->ydef2, sizeof g->ydef2, "%.95s", yl); g->ydef2_n = 1; }
+              else if (strcmp(g->ydef2, yl)) g->ydef2_n = 2;
+          } else {
+              if (!g->ydef_n){ snprintf(g->ydef, sizeof g->ydef, "%.95s", yl); g->ydef_n = 1; }
+              else if (strcmp(g->ydef, yl)) g->ydef_n = 2;
+          }
       } }
     return 0;
 }
@@ -1754,7 +1984,7 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
 static void curve_style(const char *opts, GSeries *S){
     char a[128];
     if (opt_find_nth(opts,"lcolor",0,a,sizeof a) || opt_find_nth(opts,"color",0,a,sizeof a)) snprintf(S->color,sizeof S->color,"%s",color_hex(a));
-    if (opt_find_nth(opts,"lpattern",0,a,sizeof a)) snprintf(S->lpattern,sizeof S->lpattern,"%s",a);
+    if (opt_find_nth(opts,"lpattern",0,a,sizeof a)) snprintf(S->lpattern,sizeof S->lpattern,"%s",a); lpattern_check(S->lpattern);
     if (opt_find_nth(opts,"lwidth",0,a,sizeof a)) S->lwidth = line_width(a);
 }
 /* color() fcolor() lcolor() gap() addlabels of bars */
@@ -1797,11 +2027,86 @@ static int add_uni(Cmd *c, const char *kind, const char *vn, const char *ifexp, 
         bar_style(opts, S);
     }
     usample_free(&u);
+    { char ya[16]; if (opt_find_nth(opts,"yaxis",0,ya,sizeof ya)) S->yax2 = (atoi(ya) == 2); }
     g->ns++;
     if (!g->xdef_n){ snprintf(g->xdef, sizeof g->xdef, "%.95s", xl); g->xdef_n = 1; }
     else if (strcmp(g->xdef, xl)) g->xdef_n = 2;
     if (!g->ydef_n){ snprintf(g->ydef, sizeof g->ydef, "%.95s", S->legend_label); g->ydef_n = 1; }
     else if (strcmp(g->ydef, S->legend_label)) g->ydef_n = 2;
+    return 0;
+}
+
+/* the range plots: (rarea lo hi x), (rline lo hi x), (rcap lo hi x),
+ * (rspike lo hi x), (rbar lo hi x) -- an area, two lines, spikes with
+ * caps or without, bars, between two variables */
+static int add_range(Cmd *c, const char *kind, const char *v1, const char *v2, const char *xv,
+                     const char *ifexp, long in_lo, long in_hi, const char *opts, GSpec *g){
+    if (g->ns >= 32){ tea_err("twoway: at most 32 series\n"); return 198; }
+    int y1i = gvar_num(c, v1, g_who); if (y1i < 0) return g_gvar_rc;
+    int y2i = gvar_num(c, v2, g_who); if (y2i < 0) return g_gvar_rc;
+    int xi  = gvar_num(c, xv, g_who); if (xi < 0) return g_gvar_rc;
+    GSeries *S = &g->s[g->ns];
+    memset(S, 0, sizeof *S);
+    S->kind = !strcmp(kind,"rarea") ? GS_RAREA : !strcmp(kind,"rline") ? GS_RLINE : !strcmp(kind,"rcap") ? GS_RCAP
+            : !strcmp(kind,"rspike") ? GS_RSPIKE : GS_RBAR;
+    Frame *f = c->f;
+    Node *ifn = NULL;
+    if (ifexp && ifexp[0]){
+        const char *perr;
+        ifn = expr_parse(ifexp, f, &perr);
+        if (!ifn){ tea_err("twoway: bad if expression: %s\n", perr?perr:ifexp); return 198; }
+    }
+    size_t cap = f->nobs ? f->nobs : 1, n = 0;
+    S->x = malloc(cap*sizeof(double)); S->y = malloc(cap*sizeof(double)); S->y2 = malloc(cap*sizeof(double));
+    EvalCtx ec = {0}; ec.f = f;
+    for (size_t r = 0; r < f->nobs; r++){
+        if (in_lo > 0 && (long)r+1 < in_lo) continue;
+        if (in_hi > 0 && (long)r+1 > in_hi) continue;
+        if (ifn){
+            ec.i = r; ec.n = (long)r+1; ec.N = (long)f->nobs;
+            EVal v = expr_eval(ifn, &ec);
+            int keep = !v.is_str && (sv_is_miss(v.num) || v.num != 0);
+            eval_free(&v);
+            if (!keep) continue;
+        }
+        double a = f->vars[y1i].num[r], b = f->vars[y2i].num[r], x = f->vars[xi].num[r];
+        if (sv_is_miss(a) || sv_is_miss(b) || sv_is_miss(x)) continue;
+        S->x[n] = x; S->y[n] = a; S->y2[n] = b; n++;
+    }
+    if (ifn) node_free(ifn);
+    tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    S->n = n;
+    g->ns++;
+    char a[128]; double barwidth = 1; int do_sort = 0;
+    if (opt_find_nth(opts,"color",0,a,sizeof a) || opt_find_nth(opts,"fcolor",0,a,sizeof a)) snprintf(S->color,sizeof S->color,"%s",color_hex(a));
+    if (opt_find_nth(opts,"lcolor",0,a,sizeof a)){
+        if (S->kind == GS_RAREA || S->kind == GS_RBAR) snprintf(S->mcol,sizeof S->mcol,"%s",color_hex(a));
+        else snprintf(S->color,sizeof S->color,"%s",color_hex(a));
+    }
+    if (opt_find_nth(opts,"lpattern",0,a,sizeof a)) snprintf(S->lpattern,sizeof S->lpattern,"%s",a); lpattern_check(S->lpattern);
+    if (opt_find_nth(opts,"lwidth",0,a,sizeof a)) S->lwidth = line_width(a);
+    if (opt_find_nth(opts,"barwidth",0,a,sizeof a)){ barwidth = atof(a); if (!(barwidth > 0)) barwidth = 1; }
+    if (opt_find_nth(opts,"sort",0,a,sizeof a)) do_sort = 1;
+    if (opt_find_nth(opts,"yaxis",0,a,sizeof a)) S->yax2 = (atoi(a) == 2);
+    if (do_sort && n > 1){
+        /* by x, the two ends of a range staying together */
+        SortPt *t = malloc(n * sizeof *t);
+        for (size_t i=0;i<n;i++){ t[i].x = S->x[i]; t[i].y = S->y[i]; t[i].w = S->y2[i]; t[i].l = NULL; t[i].i = i; }
+        qsort(t, n, sizeof *t, sortpt_cmp);
+        for (size_t i=0;i<n;i++){ S->x[i] = t[i].x; S->y[i] = t[i].y; S->y2[i] = t[i].w; }
+        free(t);
+    }
+    if (S->kind == GS_RBAR){ for (size_t i=0;i<n;i++) S->x[i] -= barwidth/2; S->barw = barwidth; }
+    { const char *l1 = f->vars[y1i].vlabel[0] ? f->vars[y1i].vlabel : v1, *l2 = f->vars[y2i].vlabel[0] ? f->vars[y2i].vlabel : v2;
+      const char *xl = f->vars[xi].vlabel[0] ? f->vars[xi].vlabel : xv;
+      snprintf(S->legend_label, sizeof S->legend_label, "%.44s/%.44s", l1, l2);
+      if (!g->xdef_n){ snprintf(g->xdef, sizeof g->xdef, "%.95s", xl); g->xdef_n = 1;
+          const char *xf = f->vars[xi].format;
+          if (strncmp(xf, "%t", 2) && xi == f->ts_time) xf = f->ts_fmt;
+          if (!strncmp(xf, "%t", 2) && strlen(xf) < sizeof g->xfmt_def) snprintf(g->xfmt_def, sizeof g->xfmt_def, "%s", xf); }
+      else if (strcmp(g->xdef, xl)) g->xdef_n = 2;
+      if (S->yax2){ if (!g->ydef2_n){ snprintf(g->ydef2, sizeof g->ydef2, "%.95s", S->legend_label); g->ydef2_n = 1; } else g->ydef2_n = 2; }
+      else { if (!g->ydef_n){ snprintf(g->ydef, sizeof g->ydef, "%.95s", S->legend_label); g->ydef_n = 1; } else if (strcmp(g->ydef, S->legend_label)) g->ydef_n = 2; } }
     return 0;
 }
 
@@ -1822,7 +2127,7 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
     for (;;){
         while (*p==' ') p++;
         if (!*p) break;
-        if (*p==','){ p++; while(*p==' ')p++; snprintf(opts,sizeof opts,"%s",p); break; }
+        if (*p==','){ p++; while(*p==' ')p++; snprintf(opts,sizeof opts,"%s",p); opts_canon(opts, sizeof opts); break; }
         if (*p=='['){
             /* [aweight=exp], [fw=exp], [pw=exp], [weight=exp] */
             char wt[24]; int tw = 0; p++;
@@ -1905,6 +2210,11 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
         snprintf(c0,sizeof c0,"%s", ifx);
     with_by(c0, combined, sizeof combined);
     if (uni) return add_uni(c, kind, vars[0], combined, in_lo, in_hi, wx, wty, opts, g);
+    if (!strcmp(kind,"rarea") || !strcmp(kind,"rline") || !strcmp(kind,"rcap") || !strcmp(kind,"rspike") || !strcmp(kind,"rbar")){
+        if (nvars != 3){ tea_err("%s: `%s' takes two y variables and x:  (%s lower upper x)\n", g_who, kind, kind); return nvars < 3 ? 102 : 103; }
+        if (wx[0]){ tea_err("%s: weights are not supported by `%s'\n", g_who, kind); return 101; }
+        return add_range(c, kind, vars[0], vars[1], vars[2], combined, in_lo, in_hi, opts, g);
+    }
     for (int y=0; y<nvars-1; y++){
         int rc = add_series(c, kind, vars[y], vars[nvars-1], combined, in_lo, in_hi, wx, opts, y, nvars-1, g);
         if (rc) return rc;
@@ -1984,6 +2294,9 @@ static void parse_legend(const char *arg, GSpec *g){
         if (!strcmp(n2,"off")) g->legend_off = 1;
         else if (!strcmp(n2,"on")) g->legend_off = 0;
         else if (!strcmp(n2,"position") || !strcmp(n2,"pos")){ int p = atoi(a2); if (p >= 1 && p <= 12) g->leg_pos = p; }
+        else if (!strcmp(n2,"ring")){ g->leg_inside = (atoi(a2) == 0); }
+        else if (!strcmp(n2,"cols") || !strcmp(n2,"col") || !strcmp(n2,"c")){ g->leg_cols = atoi(a2); }
+        else if (!strcmp(n2,"rows") || !strcmp(n2,"row") || !strcmp(n2,"r")){ g->leg_rows = atoi(a2); }
         else if (!strcmp(n2,"order")){
             const char *q = a2; int last = -1;
             while (*q){
@@ -2021,34 +2334,48 @@ static void parse_legend(const char *arg, GSpec *g){
     }
 }
 
-static int parse_globals(const char *options, GSpec *g, const char *const *also){
+static int parse_globals(const char *options0, GSpec *g, const char *const *also){
     char arg[512];
+    static char options[4200];                    /* with the short names of options written out */
+    snprintf(options, sizeof options, "%s", options0);
+    opts_canon(options, sizeof options);
     struct { const char *options; } cc = { options }, *c = &cc;
     if (opt_find_nth(c->options,"title", 0,arg,sizeof arg)){ title_text(arg); snprintf(g->title, sizeof g->title, "%s",arg); }
     if (opt_find_nth(c->options,"subtitle",0,arg,sizeof arg)){ title_text(arg); snprintf(g->subtitle,sizeof g->subtitle,"%s",arg); }
     if (opt_find_nth(c->options,"xtitle",0,arg,sizeof arg)){ title_text(arg); snprintf(g->xtitle,sizeof g->xtitle,"%s",arg); g->xtitle_set=1; }
-    if (opt_find_nth(c->options,"ytitle",0,arg,sizeof arg)){ title_text(arg); snprintf(g->ytitle,sizeof g->ytitle,"%s",arg); g->ytitle_set=1; }
+    /* ytitle("text") is the first axis's; ytitle("text", axis(2)) the second's */
+    for (int i=0; opt_find_nth(c->options,"ytitle",i,arg,sizeof arg); i++){
+        int ax2 = strstr(arg, "axis(2)") != NULL;
+        title_text(arg);
+        if (ax2){ if (!g->ytitle2_set){ snprintf(g->ytitle2,sizeof g->ytitle2,"%.95s",arg); g->ytitle2_set=1; } }
+        else if (!g->ytitle_set){ snprintf(g->ytitle,sizeof g->ytitle,"%s",arg); g->ytitle_set=1; }
+    }
     if (!g->xl.fmt[0] && g->xfmt_def[0]) snprintf(g->xl.fmt, sizeof g->xl.fmt, "%s", g->xfmt_def);
     /* no title given for an axis: the variable's label, as in Stata */
     if (!g->xtitle_set && g->xdef_n == 1) snprintf(g->xtitle, sizeof g->xtitle, "%s", g->xdef);
     if (!g->ytitle_set && g->ydef_n == 1) snprintf(g->ytitle, sizeof g->ytitle, "%s", g->ydef);
+    if (!g->ytitle2_set && g->ydef2_n == 1) snprintf(g->ytitle2, sizeof g->ytitle2, "%s", g->ydef2);
     if (opt_find_nth(c->options,"note",  0,arg,sizeof arg)){ title_text(arg); snprintf(g->note,  sizeof g->note,  "%s",arg); }
     for (int i=0; opt_find_nth(c->options,"legend",i,arg,sizeof arg); i++) parse_legend(arg, g);
     for (int i=0; opt_find_nth(c->options,"yline",i,arg,sizeof arg); i++)
         parse_reflines(arg, g->yline_v, g->yline_pat, g->yline_col, g->yline_w, &g->nyline);
     for (int i=0; opt_find_nth(c->options,"xline",i,arg,sizeof arg); i++)
         parse_reflines(arg, g->xline_v, g->xline_pat, g->xline_col, g->xline_w, &g->nxline);
-    if (opt_find_nth(c->options,"yscale",0,arg,sizeof arg)){
-        char *r = strstr(arg,"range(");
-        if (r){ double lo,hi; if (sscanf(r+6,"%lf %lf",&lo,&hi)==2){ g->has_yscale=1; g->ysc_lo=lo; g->ysc_hi=hi; } }
+    for (int i=0; opt_find_nth(c->options,"yscale",i,arg,sizeof arg); i++){
+        double lo, hi; int ax2 = strstr(arg, "axis(2)") != NULL;
+        if (scale_range(arg, &lo, &hi)){
+            if (ax2){ g->has_yscale2=1; g->ysc2_lo=lo; g->ysc2_hi=hi; }
+            else { g->has_yscale=1; g->ysc_lo=lo; g->ysc_hi=hi; }
+        }
         if (strstr(arg,"log") || strstr(arg,"reverse")) graph_note_undrawn("yscale(log) or yscale(reverse)");
     }
     if (opt_find_nth(c->options,"xscale",0,arg,sizeof arg)){
-        char *r = strstr(arg,"range(");
-        if (r){ double lo,hi; if (sscanf(r+6,"%lf %lf",&lo,&hi)==2){ g->has_xscale=1; g->xsc_lo=lo; g->xsc_hi=hi; } }
+        double lo, hi;
+        if (scale_range(arg, &lo, &hi)){ g->has_xscale=1; g->xsc_lo=lo; g->xsc_hi=hi; }
         if (strstr(arg,"log") || strstr(arg,"reverse")) graph_note_undrawn("xscale(log) or xscale(reverse)");
     }
-    if (opt_find_nth(c->options,"ylabel",0,arg,sizeof arg) || opt_find_nth(c->options,"ylab",0,arg,sizeof arg)) parse_axis_label(arg, &g->yl);
+    for (int i=0; opt_find_nth(c->options,"ylabel",i,arg,sizeof arg); i++)
+        parse_axis_label(arg, strstr(arg, "axis(2)") ? &g->yl2 : &g->yl);
     if (opt_find_nth(c->options,"xlabel",0,arg,sizeof arg) || opt_find_nth(c->options,"xlab",0,arg,sizeof arg)) parse_axis_label(arg, &g->xl);
     /* an option tea does not draw is named, once: until v1.6.99 it was
      * passed over without a word */
@@ -2246,11 +2573,19 @@ static int bylevel_cmp(const void *a, const void *b){
     return 0;
 }
 typedef int (*PanelFn)(Cmd *c, void *ctx, const char *opts, GSpec *g, size_t *npts);
-typedef struct { GSpec *P; int np, cols; char title[200], subtitle[200], note[240]; } ByCtx;
+typedef struct { GSpec *P; int np, cols; char title[200], subtitle[200], note[240]; int legend; } ByCtx;
 static void by_render(void *v, FILE *o){
     ByCtx *b = v;
     int rows = (b->np + b->cols - 1) / b->cols;
     int mt = (b->title[0] ? 34 : 0) + (b->subtitle[0] ? 18 : 0), mb = b->note[0] ? 20 : 0;
+    /* one legend for all the panels, under them: that of the first panel */
+    LegLay LL; memset(&LL, 0, sizeof LL);
+    if (b->legend && b->np > 0){
+        b->P[0].legend_off = 0; b->P[0].leg_inside = 0; b->P[0].leg_pos = 6;
+        legend_layout(&b->P[0], b->cols*GW - 40, &LL);
+        b->P[0].legend_off = 1;
+        if (LL.where != LG_NONE) mb += LL.bh + 10;
+    }
     int CW = b->cols*GW, CH = rows*GH + mt + mb;
     char esc[512];
     fprintf(o, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\" "
@@ -2278,6 +2613,8 @@ static void by_render(void *v, FILE *o){
         }
         free(body);
     }
+    if (LL.where != LG_NONE)
+        legend_draw(o, &b->P[0], &LL, (CW - LL.lw)/2, mt + rows*GH + 4, LL.lw);
     if (b->note[0]){
         g_xml_escape(b->note, esc, sizeof esc);
         fprintf(o, "<text x=\"12\" y=\"%d\" font-size=\"11\" fill=\"#555555\">%s</text>\n", CH-7, esc);
@@ -2383,7 +2720,8 @@ static int by_run(Cmd *c, const char *byarg, const char *opts, PanelFn fn, void 
         if (!P[np].title[0]) snprintf(P[np].title, sizeof P[np].title, "%.120s", lab);
         else if (!P[np].subtitle[0]) snprintf(P[np].subtitle, sizeof P[np].subtitle, "%.150s", lab);
         else { char t2[160]; snprintf(t2, sizeof t2, "%.60s, %.90s", lab, P[np].subtitle); snprintf(P[np].subtitle, sizeof P[np].subtitle, "%s", t2); }
-        if (np > 0 || leg_off) P[np].legend_off = 1;          /* one legend, in the first panel */
+        if (np == 0 && !leg_off && !P[np].legend_off && (P[np].ns > 1 || P[np].leg_norder)) bc.legend = 1;
+        P[np].legend_off = 1;                                 /* one legend for the graph, under the panels */
         if (i < nl) npts_all += npts;                         /* the panel of all counts no row twice */
         np++;
     }
@@ -2443,6 +2781,7 @@ static int twoway_run(Cmd *c, const char *first){
     static char gopts[4200];
     int rc = twoway_parse(c, first, g, gopts, sizeof gopts);
     if (!rc){
+        opts_canon(gopts, sizeof gopts);
         t_synonyms(gopts);
         char byarg[1200];
         if (opts_take(gopts, "by", byarg, sizeof byarg)){
@@ -3412,6 +3751,34 @@ int do_graph(Cmd *c){
     if (!strcmp(sub,"box"))     return do_graph_box(c);
     if (!strcmp(sub,"bar"))     return do_graph_bar(c, 0);
     if (!strcmp(sub,"hbar"))    return do_graph_bar(c, 1);
+    if (!strcmp(sub,"save")){
+        /* graph save [NAME] FILE [, replace]: Stata writes its own .gph
+         * format, which tea cannot.  tea keeps the graph under the name of
+         * the file, so that graph combine FILE.gph finds it, and writes
+         * FILE.svg beside it, with a note. */
+        const char *p2 = c->varlist + 4; while (*p2==' ') p2++;
+        char w1[512]="", w2[512]="";
+        int nw = sscanf(p2, "%511s %511s", w1, w2);
+        if (nw < 1){ tea_err("graph save: a file name is needed\n"); return 198; }
+        const char *svg = g_current_svg; char *fn = w1;
+        if (nw == 2){ GEntry *e = registry_find(w1); if (!e){ tea_err("graph save: graph %s not found\n", w1); return 111; } svg = e->svg; fn = w2; }
+        unquote(fn);
+        if (!svg){ tea_err("graph save: no graph has been drawn yet\n"); return 198; }
+        { size_t L = strlen(fn); if (L > 4 && !strcmp(fn + L - 4, ".gph")) fn[L-4] = 0; }
+        char out[600]; snprintf(out, sizeof out, "%s.svg", fn);
+        int replace = opt_present(c->options, "replace");
+        if (!replace){ FILE *t = fopen(out, "r"); if (t){ fclose(t); tea_err("graph save: file %s already exists (use the replace option)\n", out); return 602; } }
+        const char *base = strrchr(fn, '/'); base = base ? base + 1 : fn;
+        char *copy = strdup(svg);
+        int rc = registry_put(base, copy, 1);
+        free(copy);
+        if (rc) return rc;
+        FILE *o = fopen(out, "w");
+        if (!o){ tea_err("graph save: cannot write %s\n", out); return 603; }
+        fputs(svg, o); fclose(o);
+        tea_err("note: graph save: tea has no .gph format; the graph is kept as %s and written to %s\n", base, out);
+        return 0;
+    }
     if (!strcmp(sub,"combine")){
         /* shift the subword off the varlist for the name list */
         char *p = c->varlist + 7; while(*p==' ')p++;
@@ -3486,10 +3853,21 @@ int do_graph(Cmd *c){
         /* as() decides when it is given; the extension otherwise */
         if (as_given){ is_png = as_png; is_svg = !as_png; }
         if (!is_svg && !is_png){
-            tea_err("graph export: tea writes SVG, and PNG through rsvg-convert or inkscape; not %s\n"
-                    "    (use  graph export %.*s.svg, replace  and convert the file outside tea)\n",
-                    dot, (int)(dot - fname), fname);
-            return 198;
+            /* .emf, .wmf, .pdf, .eps, .ps, .tif ...: formats tea does not
+             * write.  As for a PNG that cannot be made, the graph is
+             * written as SVG under the same name and a warning says so
+             * (v1.6.105; until then an error). */
+            snprintf(out, sizeof out, "%.*s.svg", (int)(dot - fname), fname);
+            if (!replace){
+                FILE *t = fopen(out, "r");
+                if (t){ fclose(t); tea_err("graph export: file %s already exists (use the replace option)\n", out); return 602; }
+            }
+            FILE *o2 = fopen(out, "w");
+            if (!o2){ tea_err("graph export: cannot write %s\n", out); return 603; }
+            fputs(svg, o2); fclose(o2);
+            tea_err("warning: graph export: tea does not write %s files; the graph is written as %s\n", dot, out);
+            if (!c->quiet) printf("(file %s written in SVG format)\n", out);
+            return 0;
         }
         if (!replace){
             FILE *t = fopen(out, "r");

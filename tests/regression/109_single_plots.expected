@@ -50,7 +50,7 @@ reference lines from inside the plot: 1
 === 4. what is not drawn is named; what is wrong is an error ===
 line 104: warning: scatter: not drawn by tea: jitter, connect
 (graph written to tea_graph.svg, n=20)
-line 105: warning: line: not drawn by tea: recast, text, caption, yaxis
+line 105: warning: line: not drawn by tea: recast, text, caption
 (graph written to tea_graph.svg, n=20)
 === 4b. weights: the size of a marker, and the fit ===
 (graph written to /tmp/t109.svg, n=20)
@@ -88,7 +88,7 @@ line 148: syntax: histogram var [if] [in] [, bin(#) width(#) start(#) frequency 
 rc = 103
 line 151: line: variable nosuch not found
 rc = 111
-line 153: twoway: unknown plot type `spike' (tea has: scatter line connected tsline area bar histogram kdensity lowess lfit qfit)
+line 153: twoway: unknown plot type `spike' (tea has: scatter line connected tsline area bar rarea rline rcap rspike rbar histogram kdensity lowess lfit qfit)
 rc = 198
 line 155: observation numbers out of range
 rc = 198
