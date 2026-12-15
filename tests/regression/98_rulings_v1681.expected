@@ -1,7 +1,5 @@
 === 1. precision ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
-(200 values changed)
   0
       216.87529623
 macro and result agree to 1e-13: 1
@@ -10,7 +8,6 @@ digits in the macro: 1
 .3333333333333333 .5 -.25 123456789 .6666666666666666
 .3333333333333333
      .115562156361   .00583570955722     94.4084033323     .812408012545
-(200 values changed)
 (option xb assumed; 200 observations)
   0
 200 197 regress
@@ -50,7 +47,6 @@ ereturn list rc 0
 === 3. the rows stay where they were ===
 in order     0.1410629691 10
 (option u_i assumed; 140 observations)
-(200 values changed)
 out of it    0.1410629691 10
   0
   140
@@ -118,7 +114,6 @@ Test that the panel effects are jointly zero:  F(5, 43) = 79.91,  p = 0.0000
 50
 === 4. outreg2, excel ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
 (outreg2: column 1 written to /tmp/t98or.txt and /tmp/t98or.xls)
 (outreg2: column 2 written to /tmp/t98or.txt and /tmp/t98or.xls)
 		(1)	(2)

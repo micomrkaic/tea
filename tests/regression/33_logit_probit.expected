@@ -1,5 +1,4 @@
 number of observations set to 100
-(100 values changed)
 === Logit intercept-only on 50/50 ===
 Expected: _cons = 0 exactly (log(1) = 0), SE = 0.2 (= 1/sqrt(25))
 logit  _cons approx 0 : 1
@@ -12,19 +11,13 @@ probit SE(_cons) = 0.1253: 1
 
 === Logit and probit with regressor — convergence + ratio check ===
 number of observations set to 200
-(200 values changed)
-(200 values changed)
-(20 values changed)
+(20 real changes made)
 logit beta_x  = .37802948
 probit beta_x = .20472502
 ratio (should be ~1.81 by classical scaling) = 1.81
 
 === Logit with vce(robust) ===
 number of observations set to 500
-(500 values changed)
-(500 values changed)
-(500 values changed)
-(500 values changed)
 
 Log-likelihood at the start       =  -346.557590
 Log-likelihood after  5 steps     =  -339.486982
@@ -63,14 +56,10 @@ Log-likelihood = -339.486982                    McFadden R2     =     0.0204
 
 === logit rejects non-binary y ===
 number of observations set to 10
-(10 values changed)
-(10 values changed)
 rc=198
 
 === Logit detects perfect separation ===
 number of observations set to 20
-(20 values changed)
-(20 values changed)
 logit: convergence not achieved in 42 iterations
 logit: outcome perfectly predicted; reported coefficients and standard errors are not meaningful
 

@@ -1,6 +1,4 @@
 number of observations set to 4
-(4 values changed)
-(4 values changed)
 --- summarize ---
 summarize pweight: rejected
 
@@ -16,7 +14,6 @@ count pweight: rejected
 count iweight: rejected
   10
 --- regress accepts all four ---
-(4 values changed)
 
       Source |       SS           df       MS      Observations    =         10
 -------------+----------------------------------   F(1, 8)         =    1707.38

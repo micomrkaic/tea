@@ -36,9 +36,6 @@ g109b  g109
  279.5507
 === 3b. tsline, dates on the axis, an option of the graph inside a plot ===
 number of observations set to 24
-(24 values changed)
-(24 values changed)
-(24 values changed)
 line 84: tsline: time variable not set; use tsset
 rc = 111
 (graph written to /tmp/t109.svg, n=40)
@@ -83,7 +80,6 @@ rc = 402
 (graph written to tea_graph.svg, n=40)
 line 141: scatter: a plot needs `scatter yvar xvar'
 rc = 102
-(20 values changed)
 line 144: scatter: sv is a string variable
 rc = 109
 line 146: histogram: sv is a string variable
@@ -117,7 +113,6 @@ title, subtitle, y title: 3
 (start=1935, width=1)
 (graph written to tea_graph.svg, n=200)
 20 1 1935 1
-(200 values changed)
 (start=967.5, width=0.5)
 (graph written to tea_graph.svg, n=200)
 20 .5 967.5
@@ -129,7 +124,7 @@ title, subtitle, y title: 3
 7
 line 188: histogram: time-series operators not allowed (generate the variable first: generate d = D.invest)
 rc = 101
-(200 values changed)
+(10 missing values generated)
 (bin=6, start=-207.6, width=103.46667)
 (graph written to tea_graph.svg, n=190)
 190
@@ -156,7 +151,6 @@ line 208: syntax: histogram var [if] [in] [, bin(#) width(#) start(#) frequency 
 rc = 103
 line 210: no observations
 rc = 2000
-(200 values changed)
 line 213: histogram: s is a string variable
 rc = 109
 (bin=14, start=0.93, width=106.12643)

@@ -327,7 +327,18 @@ static void fmt_cell(Variable *v,size_t i,char *out,size_t n){
         }
     }
     if(x==floor(x)&&fabs(x)<1e15) snprintf(out,n,"%.0f",x);
-    else snprintf(out,n,"%.4g",x);
+    else {
+        /* %9.0g, as display writes it: 1970.75, 75.1427, 10040.12.  Until
+         * v1.6.104 list and tabulate wrote four digits: 1971, 75.14,
+         * 1.004e+04. */
+        extern int tea_display_format(const char *fmt, double x, char *out, size_t n);
+        char tmp[320];
+        if(tea_display_format("%9.0g", x, tmp, sizeof tmp) == 0){
+            const char *t = tmp; while(*t == ' ') t++;
+            snprintf(out, n, "%s", t);
+            size_t L = strlen(out); while(L > 0 && out[L-1] == ' ') out[--L] = 0;
+        } else snprintf(out,n,"%.4g",x);
+    }
 }
 
 /* ---- `more` pager -------------------------------------------------------
@@ -608,12 +619,39 @@ static int do_genrep(Cmd *c,int is_replace){
         }
         if(c->f->nobs==0) break;
     }
+    /* What Stata says (ruled 2026-12-15; until v1.6.104 both commands
+     * said "(N values changed)", N being the rows assigned):
+     *   generate: nothing, or "(n missing values generated)";
+     *   replace:  "(n real changes made)", n the rows whose value is now
+     *             another, and ", m to missing" when some became missing. */
+    (void)nch;
+    if(!c->quiet){
+        if(!is_replace){
+            size_t nmis=0;
+            for(size_t r2=0;r2<c->f->nobs;r2++)
+                if(v->type==VT_STR ? !(v->str[r2] && v->str[r2][0]) : sv_is_miss(v->num[r2])) nmis++;
+            if(nmis) printf("(%zu missing value%s generated)\n",nmis,nmis==1?"":"s");
+        } else {
+            size_t real=0, tomiss=0;
+            for(size_t r2=0;r2<c->f->nobs;r2++){
+                if(v->type==VT_STR){
+                    const char *o=snap_str&&snap_str[r2]?snap_str[r2]:"", *n2=v->str[r2]?v->str[r2]:"";
+                    if(strcmp(o,n2)){ real++; if(!n2[0]) tomiss++; }
+                } else if(snap_num){
+                    double o=snap_num[r2], n2=v->num[r2];
+                    int om=sv_is_miss(o), nm2=sv_is_miss(n2);
+                    if(om!=nm2 || (!om && o!=n2) || (om && nm2 && sv_miss_code(o)!=sv_miss_code(n2))){ real++; if(nm2) tomiss++; }
+                }
+            }
+            if(tomiss) printf("(%zu real change%s made, %zu to missing)\n",real,real==1?"":"s",tomiss);
+            else printf("(%zu real change%s made)\n",real,real==1?"":"s");
+        }
+    }
     free(snap_num);
     if(snap_str){ for(size_t r2=0;r2<c->f->nobs;r2++) free(snap_str[r2]); free(snap_str); }
     free(lo);free(hi);
     tsidx_free(ec.tsidx); accs_free(&ec.accs);
     node_free(ast); node_free(ifn);
-    if(!c->quiet) printf("(%zu value%s changed)\n",nch,nch==1?"":"s");
     /* a destructive replace on a sort key invalidates the sort */
     if(is_replace) for(int k=0;k<c->f->nsort;k++) if(c->f->sortvars[k]==vi){ frame_unsort(c->f); break; }
     return 0;
@@ -6324,6 +6362,61 @@ static int do_tsfill(Cmd *c){
     return rc;
 }
 
+/* ---- tsappend -------------------------------------------------------- *
+ * tsappend, add(#)
+ * # periods after the last one, for the time series or for each panel:
+ * the time variable goes on, every other variable is missing.           */
+static int do_tsappend(Cmd *c){
+    Frame *f=c->f;
+    { const char *a=c->varlist; while(*a==' ')a++; if(*a){ tea_err("tsappend: takes no variables\n"); return 198; } }
+    if(f->ts_time<0){ tea_err("tsappend: time variable not set (tsset or xtset the data first)\n"); return 111; }
+    char ab[32]="";
+    if(opt_value(c->options,"last",ab,sizeof ab)){ tea_err("tsappend: last() is not available; give the number of periods in add(#)\n"); return 198; }
+    if(!opt_value(c->options,"add",ab,sizeof ab)){ tea_err("tsappend: add(#) is required\n"); return 198; }
+    char *e2; long add=strtol(ab,&e2,10);
+    if(e2==ab || *e2 || add<1 || add>10000000){ tea_err("tsappend: add(#) is a whole number, 1 or more\n"); return 198; }
+    int pv=f->ts_panel, tv=f->ts_time;
+    if(f->vars[tv].type!=VT_NUM || (pv>=0 && f->vars[pv].type!=VT_NUM)){ tea_err("tsappend: the panel and time variables are numbers\n"); return 109; }
+    double delta = f->ts_delta>0 ? (double)f->ts_delta : 1.0;
+    char pname[33]="", tname[33];
+    if(pv>=0) snprintf(pname,sizeof pname,"%s",f->vars[pv].name);
+    snprintf(tname,sizeof tname,"%s",f->vars[tv].name);
+    int keys[2], nk=0; if(pv>=0) keys[nk++]=pv; keys[nk++]=tv;
+    frame_physical_sort(f,keys,nk,NULL);
+    size_t n0=f->nobs;
+    size_t cap=64, na=0; double *ap=malloc(cap*sizeof(double)), *at=malloc(cap*sizeof(double));
+    size_t i=0;
+    while(i<n0){
+        size_t j=i;
+        if(pv>=0){ double p=f->vars[pv].num[i];
+            while(j<n0 && (f->vars[pv].num[j]==p || (sv_is_miss(p) && sv_is_miss(f->vars[pv].num[j])))) j++; }
+        else j=n0;
+        double p = pv>=0 ? f->vars[pv].num[i] : 0;
+        size_t e=i; while(e<j && !sv_is_miss(f->vars[tv].num[e])) e++;       /* a missing time sorts last */
+        if(e>i && !(pv>=0 && sv_is_miss(p))){
+            double last=f->vars[tv].num[e-1];
+            for(long k=1;k<=add;k++){
+                if(na==cap){ cap*=2; ap=realloc(ap,cap*sizeof(double)); at=realloc(at,cap*sizeof(double)); }
+                ap[na]=p; at[na]=last+delta*(double)k; na++;
+            }
+        }
+        i=j;
+    }
+    if(na){
+        frame_set_nobs(f,n0+na);
+        for(size_t k=0;k<na;k++){
+            if(pv>=0) f->vars[var_find(f,pname)].num[n0+k]=ap[k];
+            f->vars[var_find(f,tname)].num[n0+k]=at[k];
+        }
+        frame_unsort(f);
+        nk=0; if(pv>=0) keys[nk++]=var_find(f,pname); keys[nk++]=var_find(f,tname);
+        frame_physical_sort(f,keys,nk,NULL);
+        frame_ts_sync(f);
+    }
+    free(ap); free(at);
+    return 0;
+}
+
 /* ---- xtile ----------------------------------------------------------- *
  * xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]
  * The quantile group of each row: 1 below or at the first cut point, 2
@@ -7719,7 +7812,7 @@ static int do_help(Cmd *c){
          "corr pwcorr isid duplicates"},
 #endif
         {"reshape",    "Sort, reshape & combine",
-         "sort gsort reshape merge append expand fillin tsfill collapse"},
+         "sort gsort reshape merge append expand fillin tsfill tsappend collapse"},
         {"graphics",   "Graphics",
          "twoway graph scatter line tsline histogram kdensity twoway__histogram_gen"},
 #ifndef TEA_DECAF
@@ -8417,11 +8510,14 @@ Disp TABLE[]={
         "      a table of the statistics kept by eststo (tab-separated, comma-separated, fixed or RTF)"},
     {"matrix",do_matrix,0,"matrix NAME = e(b)|e(V)|r(name)|e(name)|OTHER|(1,2\\3,4);  matrix list NAME;  matrix dir;  matrix drop NAME|_all\n"
         "      a copy of a stored matrix; NAME[i,j], rowsof(NAME), colsof(NAME) in an expression (no matrix expressions)",1},
+    {"mat",do_matrix,0,NULL,1},      /* matrix, as Stata shortens it */
     {"append",do_append,0,"append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below"},
     {"levelsof",do_levelsof,1,"levelsof var [if] [in] [, local(name) clean separate(text) missing]   the distinct values, in r(levels)"},
     {"ds",do_ds,0,"ds [varlist] [, has(type numeric|string) not(type ...)]   variable names, in r(varlist)"},
     {"expand",do_expand,1,"expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself"},
     {"fillin",do_fillin,1,"fillin varlist                                a row for every combination of the values; _fillin marks the rows added"},
+    {"tsappend",do_tsappend,1,"tsappend, add(#)                              # periods after the last one (for each panel), every variable but time missing\n"
+        "      e.g.  tsappend, add(8)   then   predict f, xb   after arima: the rows added hold the forecasts",0},
     {"tsfill",do_tsfill,1,"tsfill [, full]                               a row for every time the data skip (after tsset or xtset)"},
     {"xtile",do_xtile,1,"xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]   quantile groups"},
     {"split",do_split,1,"split strvar [if] [in] [, generate(stub) parse(strings) limit(#) notrim destring ignore(\"chars\") force]\n"
@@ -8650,7 +8746,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
     {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",Q_ROWS},{"xtsum",Q_ROWS},
     {"reshape",0},{"merge",0},{"append",0},{"ds",0},{"levelsof",Q_ROWS},
-    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"split",Q_ROWS},
+    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"tsappend",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"split",Q_ROWS},
 #ifndef TEA_DECAF
     /* estimation */
     {"regress",Q_ROWS|Q_W},{"reg",Q_ROWS|Q_W},

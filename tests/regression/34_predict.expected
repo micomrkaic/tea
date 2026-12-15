@@ -1,62 +1,53 @@
 number of observations set to 50
-(50 values changed)
-(50 values changed)
 (option xb assumed; 50 observations)
 (option residuals assumed; 50 observations)
 (option stdp assumed; 50 observations)
 Regress checks: yhat[1] = 2 + 3*0.1 = 2.3
      +          +          +          +           +
      | x        | y        | yhat     | resids    |
-   1.| 0.1      | 2.31     | 2.315    | -0.005271 |
-   2.| 0.2      | 2.62     | 2.615    | 0.00474   |
-   3.| 0.3      | 2.93     | 2.915    | 0.01475   |
+   1.| .1       | 2.31     | 2.315271 | -.0052706 |
+   2.| .2       | 2.62     | 2.61526  | .0047405  |
+   3.| .3       | 2.93     | 2.915248 | .0147515  |
 stdp non-zero:
      +          +
      | se       |
-   1.| 0.003128 |
-   2.| 0.003034 |
-   3.| 0.002941 |
+   1.| .0031281 |
+   2.| .0030338 |
+   3.| .0029406 |
 number of observations set to 100
-(100 values changed)
-(100 values changed)
-(10 values changed)
+(10 real changes made)
 (option Pr(y) assumed; 100 observations)
 (option xb assumed; 100 observations)
 
 Logit checks: at xb = idx, p should equal 1/(1+exp(-idx)):
-     +          +          +          +
-     | x        | idx      | p        |
-   1.| -4.95    | -3.743   | 0.02314  |
-   2.| -4.85    | -3.667   | 0.02491  |
-   3.| -4.75    | -3.592   | 0.02682  |
-     +          +          +          +
-     | x        | idx      | p        |
-  50.| -0.05    | -0.03781 | 0.4905   |
-  51.| 0.05     | 0.03781  | 0.5095   |
-  52.| 0.15     | 0.1134   | 0.5283   |
+     +          +           +          +
+     | x        | idx       | p        |
+   1.| -4.95    | -3.742829 | .0231389 |
+   2.| -4.85    | -3.667216 | .0249111 |
+   3.| -4.75    | -3.591604 | .0268152 |
+     +          +           +          +
+     | x        | idx       | p        |
+  50.| -.05     | -.0378064 | .4905495 |
+  51.| .05      | .0378064  | .5094505 |
+  52.| .15      | .1134191  | .5283244 |
 number of observations set to 100
-(100 values changed)
-(100 values changed)
-(10 values changed)
+(10 real changes made)
 (option Pr(y) assumed; 100 observations)
 (option xb assumed; 100 observations)
 
 Probit checks: p = normal(idx):
-     +          +          +          +
-     | x        | idx      | p        |
-   1.| -4.95    | -2.004   | 0.02251  |
-   2.| -4.85    | -1.964   | 0.02479  |
-   3.| -4.75    | -1.923   | 0.02726  |
+     +          +           +          +
+     | x        | idx       | p        |
+   1.| -4.95    | -2.004423 | .0225124 |
+   2.| -4.85    | -1.963544 | .0247915 |
+   3.| -4.75    | -1.922664 | .0272611 |
 number of observations set to 12
-(12 values changed)
-(4 values changed)
-(4 values changed)
-(12 values changed)
-(12 values changed)
-(12 values changed)
-(4 values changed)
-(4 values changed)
-(4 values changed)
+(4 real changes made)
+(4 real changes made)
+(12 missing values generated)
+(4 real changes made)
+(4 real changes made)
+(4 real changes made)
 panel id: panel
     time: year
     step: 1 unit
@@ -65,8 +56,8 @@ panel id: panel
 (option e_it assumed; 12 observations)
 (option u_i + e_it assumed; 12 observations)
 (option xb + u_i assumed; 12 observations)
-(12 values changed)
-(12 values changed)
+(0 real changes made)
+(0 real changes made)
 
 xtreg FE perfect-fit case:
   xb = beta*x = x (since beta=1, no _cons)
@@ -91,15 +82,12 @@ xtreg FE perfect-fit case:
 
 === TS-op coef name resolution after keep if ===
 number of observations set to 20
-(20 values changed)
-(20 values changed)
-(20 values changed)
 panel id: p
     time: t
     step: 1 unit
 (option xb assumed; 19 observations)
 (option residuals assumed; 19 observations)
-(20 values changed)
+(15 real changes made)
 First few rows (row 1 has L.g missing -> all missing):
      +          +          +          +          +
      | t        | g        | gh       | gr       |
@@ -111,17 +99,11 @@ First few rows (row 1 has L.g missing -> all missing):
 
 === predict ,pr after regress should error ===
 number of observations set to 10
-(10 values changed)
-(10 values changed)
 rc=198
 
 === predict ,resid after xtreg should error ===
 number of observations set to 12
-(12 values changed)
-(8 values changed)
-(12 values changed)
-(12 values changed)
-(12 values changed)
+(8 real changes made)
 panel id: p
     time: t
     step: 1 unit
@@ -129,6 +111,4 @@ rc=198
 
 === predict ,u after regress should error ===
 number of observations set to 10
-(10 values changed)
-(10 values changed)
 rc=198

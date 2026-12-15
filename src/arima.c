@@ -317,6 +317,150 @@ static void psi_to_theta(const ExactCtx *e, const double *psi, double *theta)
                for(int k = 0; k < e->Q2; k++) theta[idx++] = tmp[k]; }
 }
 
+/* The model of the last arima, kept for predict. */
+static struct {
+    int valid; long serial;
+    int hc, K_ex, p, P, q, Q2, s2, d, D2;
+    char dep[64]; char exn[MAX_EXOG][64];
+    double theta[MAX_EXOG + 40];
+} g_ar;
+
+/* predict newvar [, xb | y | residuals | yresiduals] after arima.
+ *
+ * xb: the one-step-ahead prediction of the (differenced) series, from
+ * the Kalman filter over the rows of the data in time order, started at
+ * the stationary distribution.  A row with no value is passed over, so
+ * the rows after the last observation hold the forecasts and the rows
+ * before the first hold the mean.  y: the same for the level, with one
+ * regular difference undone.  residuals, yresiduals: the value less its
+ * prediction. */
+int arima_predict(Cmd *c, Estimates *e);
+int arima_predict(Cmd *c, Estimates *e)
+{
+    if(!g_ar.valid || g_ar.serial != e->serial){
+        fprintf(stderr, "predict: the arima these estimates came from is no longer at hand (run arima again)\n");
+        return 301;
+    }
+    char newvar[33] = ""; sscanf(c->varlist, "%32s", newvar);
+    if(!newvar[0]){ fprintf(stderr, "predict: new variable name required\n"); return 198; }
+    if(var_find(c->f, newvar) >= 0){ fprintf(stderr, "predict: %s already exists\n", newvar); return 110; }
+    int want = 0, nwant = 0;                 /* 0 xb, 1 y, 2 residuals, 3 yresiduals */
+    if(opt_present(c->options, "xb")){ want = 0; nwant++; }
+    if(opt_present(c->options, "y")){ want = 1; nwant++; }
+    if(opt_present(c->options, "yresiduals") || opt_present(c->options, "yr")){ want = 3; nwant++; }
+    { static const char full[] = "residuals";
+      for(size_t L = 1; L <= sizeof full - 1; L++){
+          char ab[12]; snprintf(ab, sizeof ab, "%.*s", (int)L, full);
+          if(opt_present(c->options, ab)){ want = 2; nwant++; break; }
+      } }
+    if(nwant > 1){ fprintf(stderr, "predict: at most one of xb, y, residuals, yresiduals\n"); return 198; }
+    { static const char *const no[] = { "mse", "dynamic", "t0", "structural", "stdp", NULL };
+      for(int k = 0; no[k]; k++){
+          char tb[64];
+          if(opt_present(c->options, no[k]) || opt_value(c->options, no[k], tb, sizeof tb)){
+              fprintf(stderr, "predict: %s is not available after arima (tea has xb, y, residuals, yresiduals)\n", no[k]);
+              return 198;
+          }
+      } }
+    if(g_ar.D2 > 0){
+        fprintf(stderr, "predict: not available after an arima with a seasonal difference\n"); return 198; }
+    if((want == 1 || want == 3) && g_ar.d > 1){
+        fprintf(stderr, "predict: y and yresiduals are available for arima(p 0 q) and arima(p 1 q); use xb for the differenced series\n"); return 198; }
+    Frame *f = c->f;
+    int yi = var_find(f, g_ar.dep);
+    if(yi < 0 || f->vars[yi].type != VT_NUM){ fprintf(stderr, "predict: %s not in the data\n", g_ar.dep); return 111; }
+    int xi[MAX_EXOG];
+    for(int k = 0; k < g_ar.K_ex; k++){
+        xi[k] = var_find(f, g_ar.exn[k]);
+        if(xi[k] < 0){ fprintf(stderr, "predict: %s not in the data\n", g_ar.exn[k]); return 111; }
+    }
+    size_t N = f->nobs;
+    const double *th = g_ar.theta;
+    double mu = g_ar.hc ? th[0] : 0.0;
+    const double *beta = th + g_ar.hc;
+    int off = g_ar.hc + g_ar.K_ex;
+    double phi[16] = {0}, thq[16] = {0};
+    int pT = g_ar.p, qT = g_ar.q;
+    if(g_ar.s2){
+        seas_expand_ar(th + off, g_ar.p, th + off + g_ar.p, g_ar.P, g_ar.s2, phi, &pT);
+        seas_expand_ma(th + off + g_ar.p + g_ar.P, g_ar.q, th + off + g_ar.p + g_ar.P + g_ar.q, g_ar.Q2, g_ar.s2, thq, &qT);
+    } else {
+        memcpy(phi, th + off, (size_t)g_ar.p * sizeof(double));
+        memcpy(thq, th + off + g_ar.p + g_ar.P, (size_t)g_ar.q * sizeof(double));
+    }
+    int m = (pT > qT + 1) ? pT : qT + 1;
+    double s2 = e->sigma2;
+    double T[256] = {0}, RQR[256] = {0}, P[256], R[16] = {0}, a[16] = {0};
+    for(int j = 0; j < pT; j++) T[j] = phi[j];                   /* column-major, as in exact_negll */
+    for(int j = 0; j < m - 1; j++) T[(size_t)(j + 1)*m + j] = 1.0;
+    R[0] = 1.0; for(int j = 0; j < qT; j++) R[j + 1] = thq[j];
+    for(int r2 = 0; r2 < m; r2++) for(int c2 = 0; c2 < m; c2++) RQR[(size_t)c2*m + r2] = R[r2]*R[c2]*s2;
+    if(ss_lyapunov(T, RQR, m, P)){ fprintf(stderr, "predict: the fitted arima is not stationary\n"); return 498; }
+    /* the differenced series, and the part the regressors explain */
+    double *ys = malloc((N ? N : 1) * sizeof *ys), *out = malloc((N ? N : 1) * sizeof *out);
+    const double *Y = f->vars[yi].num;
+    for(size_t t = 0; t < N; t++){
+        double v = SV_MISS;
+        if(g_ar.d == 0) v = Y[t];
+        else if(g_ar.d == 1){ if(t >= 1 && !sv_is_miss(Y[t]) && !sv_is_miss(Y[t-1])) v = Y[t] - Y[t-1]; }
+        else { if(t >= 2 && !sv_is_miss(Y[t]) && !sv_is_miss(Y[t-1]) && !sv_is_miss(Y[t-2])) v = Y[t] - 2*Y[t-1] + Y[t-2]; }
+        ys[t] = v;
+    }
+    double ylev_prev = SV_MISS;                  /* y and yresiduals with d = 1: the level the prediction stands on */
+    const double *tvv = f->ts_time >= 0 ? f->vars[f->ts_time].num : NULL;
+    for(size_t t = 0; t < N; t++){
+        /* a row with no time is in no period: nothing is predicted for it */
+        if(tvv && sv_is_miss(tvv[t])){ out[t] = SV_MISS; continue; }
+        double mm = mu; int xmiss = 0;
+        for(int k = 0; k < g_ar.K_ex; k++){
+            double xv = f->vars[xi[k]].num[t];
+            if(sv_is_miss(xv)){ xmiss = 1; break; }
+            mm += beta[k]*xv;
+        }
+        double pred = xmiss ? SV_MISS : mm + a[0];
+        int have = !xmiss && !sv_is_miss(ys[t]);
+        double res = SV_MISS;
+        if(want == 0) res = pred;
+        else if(want == 2) res = have ? ys[t] - pred : SV_MISS;
+        else {
+            double ypred = pred;
+            if(g_ar.d == 1){
+                double base = (t >= 1 && !sv_is_miss(Y[t-1])) ? Y[t-1] : ylev_prev;
+                ypred = (sv_is_miss(pred) || sv_is_miss(base)) ? SV_MISS : pred + base;
+                ylev_prev = !sv_is_miss(Y[t]) ? Y[t] : ypred;
+            }
+            res = want == 1 ? ypred : ((sv_is_miss(Y[t]) || sv_is_miss(ypred)) ? SV_MISS : Y[t] - ypred);
+        }
+        out[t] = res;
+        /* the value of this row, when it has one, corrects the state */
+        if(have){
+            double F = P[0];
+            if(F > 0){
+                double v = (ys[t] - mm) - a[0], K[16];
+                for(int j = 0; j < m; j++) K[j] = P[(size_t)0*m + j] / F;     /* P[row j, col 0] */
+                for(int j = 0; j < m; j++) a[j] += K[j]*v;
+                for(int r2 = 0; r2 < m; r2++) for(int c2 = 0; c2 < m; c2++) P[(size_t)c2*m + r2] -= K[r2]*K[c2]*F;
+            }
+        }
+        /* and the state moves on a period: a = T a, P = T P T' + RQR */
+        { double a2[16], TP[256], P2[256];
+          for(int r2 = 0; r2 < m; r2++){ double sv = 0; for(int k = 0; k < m; k++) sv += T[(size_t)k*m + r2]*a[k]; a2[r2] = sv; }
+          for(int r2 = 0; r2 < m; r2++) for(int c2 = 0; c2 < m; c2++){
+              double sv = 0; for(int k = 0; k < m; k++) sv += T[(size_t)k*m + r2]*P[(size_t)c2*m + k]; TP[(size_t)c2*m + r2] = sv; }
+          for(int r2 = 0; r2 < m; r2++) for(int c2 = 0; c2 < m; c2++){
+              double sv = 0; for(int k = 0; k < m; k++) sv += TP[(size_t)k*m + r2]*T[(size_t)k*m + c2]; P2[(size_t)c2*m + r2] = sv + RQR[(size_t)c2*m + r2]; }
+          memcpy(a, a2, sizeof a2); memcpy(P, P2, (size_t)m*m*sizeof(double)); }
+    }
+    Variable *nv = var_add(f, newvar, VT_NUM);
+    size_t nmiss = 0;
+    for(size_t t = 0; t < N; t++){ nv->num[t] = out[t]; if(sv_is_miss(out[t])) nmiss++; }
+    snprintf(nv->vlabel, sizeof nv->vlabel, "%s", want == 0 ? "xb prediction, one-step" : want == 1 ? "y prediction, one-step"
+                                                 : want == 2 ? "residual, one-step" : "y residual, one-step");
+    if(!c->quiet && nmiss) printf("(%zu missing value%s generated)\n", nmiss, nmiss == 1 ? "" : "s");
+    free(ys); free(out);
+    return 0;
+}
+
 static int parse_pdq(const char *spec, int *p, int *d, int *q)
 {
     *p = *d = *q = 0;
@@ -344,15 +488,43 @@ int do_arima(Cmd *c)
         fprintf(stderr,"arima: depvar required\n");
         return 198;
     }
-    /* Parse arima(p d q) option */
+    /* Parse arima(p d q), or ar(numlist) and ma(numlist) */
     char pdq[64] = "";
-    if(!opt_value(c->options, "arima", pdq, sizeof pdq)){
-        /* Also accept ar(...) and ma(...) separately, but for v1.0 require arima() */
-        fprintf(stderr,"arima: arima(p d q) option required\n");
-        return 198;
-    }
     int p = 0, d = 0, q = 0;
-    if(parse_pdq(pdq, &p, &d, &q) < 0){
+    if(!opt_value(c->options, "arima", pdq, sizeof pdq)){
+        /* ar(1/2) ma(1): the lags 1 to p and 1 to q, as arima(p 0 q)
+         * (v1.6.105).  A list with a gap, ar(1 4), is another model, which
+         * tea does not have, and is refused. */
+        char al[64] = "", ml[64] = "";
+        int has_ar = opt_value(c->options, "ar", al, sizeof al) && al[0];
+        int has_ma = opt_value(c->options, "ma", ml, sizeof ml) && ml[0];
+        if(!has_ar && !has_ma){
+            fprintf(stderr,"arima: arima(p d q), or ar(1/p) and ma(1/q), is required\n");
+            return 198;
+        }
+        for(int which = 0; which < 2; which++){
+            const char *lst = which ? ml : al;
+            if(!lst[0]) continue;
+            int seen[16] = {0}, top = 0, bad = 0;
+            char lb[64]; snprintf(lb, sizeof lb, "%s", lst);
+            char *sp3 = NULL;
+            for(char *t = strtok_r(lb, " ,", &sp3); t && !bad; t = strtok_r(NULL, " ,", &sp3)){
+                char *sl = strchr(t, '/');
+                int a = atoi(t), b = sl ? atoi(sl + 1) : a;
+                if(a < 1 || b < a || b > 15){ bad = 1; break; }
+                for(int k = a; k <= b; k++){ seen[k] = 1; if(k > top) top = k; }
+            }
+            for(int k = 1; k <= top && !bad; k++) if(!seen[k]) bad = 2;
+            if(bad || !top){
+                fprintf(stderr, bad == 2
+                    ? "arima: %s(%s): tea has the lags 1 to p without a gap, %s(1/p); a list with a gap is another model\n"
+                    : "arima: %s(%s) is a list of lags from 1 to 15, e.g. %s(1/2)\n",
+                    which ? "ma" : "ar", lst, which ? "ma" : "ar");
+                return 198;
+            }
+            if(which) q = top; else p = top;
+        }
+    } else if(parse_pdq(pdq, &p, &d, &q) < 0){
         fprintf(stderr,"arima: arima() must contain three nonnegative integers, e.g. arima(1 1 1)\n");
         return 198;
     }
@@ -470,6 +642,23 @@ int do_arima(Cmd *c)
         fprintf(stderr,"arima: no observations\n");
         free(used); free(exi); tsop_drop_temps(c->f, n_temps); return 2000;
     }
+    /* The rows that are used are taken as one period after another.  With
+     * a row missing between them they are not, and the model fitted would
+     * be of another series: refused (v1.6.105; until then such a sample
+     * was closed up and fitted without a word).  Missing values before
+     * the first and after the last observation are no hole. */
+    { long first = -1, last = -1;
+      for(size_t i = 0; i < Nfull; i++) if(used[i]){ if(first < 0) first = (long)i; last = (long)i; }
+      const double *tv = c->f->vars[c->f->ts_time].num;
+      int step = c->f->ts_delta > 0 ? c->f->ts_delta : 1;
+      for(long i = first; i <= last; i++){
+          int hole = !used[i] || (i > first && tv[i] - tv[i-1] != (double)step);
+          if(hole){
+              fprintf(stderr, "arima: the sample has a gap (a missing value, or a period that is not in the data, between the first\n"
+                              "       and the last observation); tea's arima fits a series without gaps\n");
+              free(used); free(exi); tsop_drop_temps(c->f, n_temps); return 198;
+          }
+      } }
     double *y = malloc(n * sizeof(double));
     double *X = K_ex ? malloc((size_t)n * K_ex * sizeof(double)) : NULL;
     long row = 0;
@@ -876,6 +1065,13 @@ int do_arima(Cmd *c)
     snprintf(e->fitted_frame, sizeof e->fitted_frame, "%s", c->f->name);
     est_free(c->ws->last_est);
     c->ws->last_est = e;
+    /* the model, for predict */
+    memset(&g_ar, 0, sizeof g_ar);
+    g_ar.valid = 1; g_ar.serial = e->serial;
+    g_ar.hc = hc; g_ar.K_ex = K_ex; g_ar.p = p; g_ar.P = P; g_ar.q = q; g_ar.Q2 = Q2; g_ar.s2 = s2; g_ar.d = d; g_ar.D2 = D2;
+    snprintf(g_ar.dep, sizeof g_ar.dep, "%s", c->f->vars[yi].name);
+    for(int k = 0; k < K_ex; k++) snprintf(g_ar.exn[k], sizeof g_ar.exn[k], "%s", c->f->vars[exi[k]].name);
+    memcpy(g_ar.theta, theta, (size_t)K * sizeof(double));
 
     /* r() macros */
     char bb[32];

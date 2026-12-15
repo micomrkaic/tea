@@ -833,7 +833,14 @@ enum PredKind {
 static int predict_resolve_kind(const Estimates *e, const char *options)
 {
     bool xb       = opt_present(options, "xb");
-    bool resid    = opt_present(options, "residuals") || opt_present(options, "resid");
+    /* residuals, and any beginning of the word: predict e, r (Stata takes
+     * it; a do-file of 2014 uses it) */
+    bool resid    = false;
+    { static const char full[] = "residuals";
+      for(size_t L = 1; L <= sizeof full - 1 && !resid; L++){
+          char ab[12]; snprintf(ab, sizeof ab, "%.*s", (int)L, full);
+          if(opt_present(options, ab)) resid = true;
+      } }
     bool stdp     = opt_present(options, "stdp");
     bool pr       = opt_present(options, "pr") || opt_present(options, "p");
     bool u        = opt_present(options, "u");
@@ -926,6 +933,7 @@ static int predict_core(Cmd *c)
 {
     Estimates *e = c->ws->last_est;
     if(!e){ fprintf(stderr,"predict: no estimates available\n"); return 301; }
+    if(!strcmp(e->cmd, "arima")){ extern int arima_predict(Cmd *c, Estimates *e); return arima_predict(c, e); }
     char newvar[33]=""; sscanf(c->varlist,"%32s",newvar);
     if(!newvar[0]){ fprintf(stderr,"predict: new variable name required\n"); return 198; }
     if(var_find(c->f, newvar) >= 0){

@@ -1,6 +1,4 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
-(200 values changed)
 line 9: describe: if is not supported by this command
         (to run it on part of the data:  preserve / keep if ... / the command / restore)
 describe if      rc=101
@@ -21,7 +19,7 @@ line 22: tabstat: weights are not supported by this command
 tabstat weight   rc=101
 line 24: collapse: pweight is not supported by this command
 collapse pweight rc=101
-(200 values changed)
+(199 missing values generated)
 invest[_n==1] in row 1 = 317.6, row 2 = .
 
           hi |      Freq.     Percent        Cum.

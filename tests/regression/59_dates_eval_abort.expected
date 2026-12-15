@@ -1,10 +1,10 @@
 number of observations set to 4
-(4 values changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(4 values changed)
+(4 missing values generated)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 missing value generated)
      +          +          +
      | t        | q        |
    1.| 2020-Q1  | 2020q1   |
@@ -20,7 +20,6 @@ number of observations set to 4
 2020
 133
 111
-(4 values changed)
 133
      +          +
      | x        |

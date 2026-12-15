@@ -1,8 +1,5 @@
 === Margins after regress: AME == β, SE == SE(β) ===
 number of observations set to 100
-(100 values changed)
-(100 values changed)
-(100 values changed)
 
       Source |       SS           df       MS      Observations    =        100
 -------------+----------------------------------   F(2, 97)        =     907.79
@@ -33,9 +30,6 @@ With respect to: * (averaged over the sample)
 
 === Margins after logit: AME ≈ avg-p(1-p) × β ===
 number of observations set to 500
-(500 values changed)
-(500 values changed)
-(500 values changed)
 
 Marginal effects                                Observations    =      500
 Standard errors: delta method, observed-information covariance
@@ -92,11 +86,7 @@ With respect to: x1 (averaged over the sample)
 
 === Margins after logit with TS-op regressor ===
 number of observations set to 50
-(50 values changed)
-(25 values changed)
-(50 values changed)
-(50 values changed)
-(50 values changed)
+(25 real changes made)
 panel id: p
     time: t
     step: 1 unit
@@ -114,8 +104,6 @@ With respect to: * (averaged over the sample)
 
 === Error: dydx(_cons) ===
 number of observations set to 50
-(50 values changed)
-(50 values changed)
 rc=198
 
 === Error: unknown variable ===
@@ -123,5 +111,4 @@ rc=111
 
 === Error: margins without estimates ===
 number of observations set to 5
-(5 values changed)
 rc=198

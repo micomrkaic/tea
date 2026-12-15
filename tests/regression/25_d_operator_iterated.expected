@@ -1,13 +1,10 @@
 number of observations set to 10
-(10 values changed)
-(10 values changed)
-(10 values changed)
 panel id: panel
     time: year
     step: 1 unit
-(10 values changed)
-(10 values changed)
-(10 values changed)
+(1 missing value generated)
+(2 missing values generated)
+(3 missing values generated)
      +          +          +          +          +          +
      | year     | x        | dx       | d2x      | d3x      |
    1.| 1        | 1        | .        | .        | .        |
@@ -22,7 +19,7 @@ panel id: panel
   10.| 10       | 100      | 19       | 2        | 0        |
 
 S vs D: S2.x = x[t]-x[t-2] (simple gap), not iterated
-(10 values changed)
+(2 missing values generated)
      +          +          +          +
      | year     | x        | s2x      |
    1.| 1        | 1        | .        |

@@ -1,16 +1,12 @@
 confirm missing file rc: 601
 confirm new missing rc: 0
 number of observations set to 3
-(3 values changed)
 confirm var rc: 0
 confirm ghost rc: 111
 confirm numeric rc: 0
 then-branch
 final else-branch
 number of observations set to 2
-(2 values changed)
-(2 values changed)
-(2 values changed)
 
 Dataset in memory
   observations: 2

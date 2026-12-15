@@ -1,8 +1,4 @@
 number of observations set to 12
-(12 values changed)
-(12 values changed)
-(12 values changed)
-(12 values changed)
 panel id: panel
     time: year
     step: 1 unit
@@ -49,11 +45,8 @@ Statistics: mean, sd, n
 
 === collapse (mean) L.x by panel ===
 number of observations set to 30
-(30 values changed)
-(10 values changed)
-(10 values changed)
-(30 values changed)
-(30 values changed)
+(10 real changes made)
+(10 real changes made)
 panel id: cid
     time: year
     step: 1 unit
@@ -66,11 +59,8 @@ panel id: cid
 
 === collapse with cross-product L(1/2).x ===
 number of observations set to 30
-(30 values changed)
-(10 values changed)
-(10 values changed)
-(30 values changed)
-(30 values changed)
+(10 real changes made)
+(10 real changes made)
 panel id: cid
     time: year
     step: 1 unit

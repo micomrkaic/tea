@@ -28,8 +28,6 @@ line 45: rename: nosuch not found
 111
 === 3. duplicates tag, long keys ===
 number of observations set to 6
-(6 values changed)
-(6 values changed)
 (5 observations with duplicates)
 +          +          +          +
 | id       | x        | tg       |
@@ -43,10 +41,9 @@ line 56: duplicates tag: tg already exists
 110
 line 58: duplicates tag: generate(newvar) is required
 198
-(6 values changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
+(1 real change made)
+(1 real change made)
+(1 real change made)
 Duplicate check on the varlist
   total observations: 6
   surplus (would drop): 3
@@ -65,12 +62,10 @@ yn:
           5 five
 === 5. ipolate ===
 number of observations set to 12
-(12 values changed)
-(12 values changed)
-(12 values changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
+(12 missing values generated)
+(1 real change made)
+(1 real change made)
+(1 real change made)
 (7 missing values generated)
 (5 missing values generated)
 (4 missing values generated)
@@ -114,7 +109,6 @@ line 133: warning: graph: no_such_color is not a color tea knows; the first colo
 === 7. extended macro functions in a line; stored results ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 Gross investment / Market value of the firm (millions)
-(200 values changed)
 fl / Foreign / Domestic / 7
 double %9.0g
 foreign firm year
@@ -149,8 +143,6 @@ regress invest 200 198
    1. 1         1935     
    2. 1         1936     
 number of observations set to 2
-(2 values changed)
-(2 values changed)
      +             +           +
      | a           | b         |
    1.| 2000.333333 | 1,234,567 |
@@ -158,7 +150,6 @@ number of observations set to 2
 === 9b. xtset lasts ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 ref          0.11012380 10
-(200 values changed)
 after drop   0.11012380 10
 
 Panel regression, fixed effects (within)        Observations      =        200
@@ -235,7 +226,7 @@ invest   overall |  166.4706   244.0599       0.93     1486.7 |     N =     144
          within  |             116.3841  -225.2647   1003.735 | T-bar =    14.4
 
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(20 values changed)
+(20 real changes made, 20 to missing)
              |    invest     value   capital
 -------------+------------------------------
       invest |    1.0000
@@ -254,7 +245,6 @@ line 245: pwcorr: the bonferroni and sidak adjustments are not in tea
 198
 === 14. outreg2 ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
 (outreg2: column 1 written to /tmp/t96or.txt)
 (outreg2: column 2 written to /tmp/t96or.txt)
 (outreg2: column 3 written to /tmp/t96or.txt)

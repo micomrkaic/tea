@@ -1,7 +1,5 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
-(4 values changed)
-(200 values changed)
+(4 real changes made, 4 to missing)
 
         firm |      Freq.     Percent        Cum.
 -------------+-----------------------------------
@@ -137,8 +135,8 @@ describe: r(N) = 200  r(k) = 10  c(N) = 200  c(k) = 10
 (collapsed to 10 observations)
 (observations now 9)
 number of observations set to 10
-(1 value changed)
-(1 value changed)
+(1 real change made)
+(1 real change made)
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 (observations now 180)
 
