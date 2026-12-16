@@ -82,6 +82,7 @@ From an empty working folder (the commands write a few files there):
 | x2 | `in` ranges beyond the data, at 0, backward and negative; value labels after `import delimited, clear` |
 | y1 | do-file arguments and locals, `#delimit` in a block, `tsappend`, `predict` after `arima`, `joinby`, `pctile`, `_pctile`, `xtabond` with robust standard errors (Windmeijer), the return codes of range plots, `yaxis(2)`, short option names, `graph save` |
 | y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
+| y3 | `sspace` with roots on the unit circle and inside it together; `predict, states` with `smethod(onestep)`, `filter`, `smooth`, and `if` |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
@@ -109,12 +110,11 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1889 of the
-1999 that `compare.do` prints, from twenty-nine runs in StataNow 19.5
-between 2026-12-09 and 2026-12-15.  Not there: 102 pins added or
-rewritten in 1.6.106 and not yet run in Stata (block y2, 63; the bins
-of block w2 through `gen()`, 22; `arima` and the weights of block y1,
-16; one of w1); six differences that
+`stata19.pins` holds the results confirmed in Stata so far: 1989 of the
+2033 that `compare.do` prints, from thirty runs in StataNow 19.5
+between 2026-12-09 and 2026-12-15.  Not there: block y3 (34 pins, added
+in 1.6.107) and one pin of w2g, not yet run in Stata; `arima` with a
+gapped list of lags, which tea does not have (1); six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local

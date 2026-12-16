@@ -2975,7 +2975,20 @@ int do_histogram_gen(Cmd *c){
     USample u;
     int rc = usample(c, vi, c->ifexp, c->in_lo, c->in_hi, c->wexp, 1, &u);
     if (rc) return rc;
-    if (u.n == 0){ usample_free(&u); tea_err("no observations\n"); return 2000; }
+    if (u.n == 0){
+        /* no observations: Stata returns 0 and, with gen(), makes the two
+         * variables with nothing in them (run 30).  tea stopped with 2000
+         * until v1.6.106. */
+        usample_free(&u);
+        for (int k=0;k<ngen;k++){
+            int gi = var_find(c->f, gen[k]);
+            Variable *v = gi >= 0 ? &c->f->vars[gi] : var_add(c->f, gen[k], VT_NUM);
+            if (v->type != VT_NUM){ tea_err("%s is a string variable\n", gen[k]); return 109; }
+            for (size_t r=0;r<c->f->nobs;r++) v->num[r] = SV_MISS;
+        }
+        mac_set(&c->ip->rret, "r(N)", "0");
+        return 0;
+    }
     HPlan h; rc = hist_plan(&u, c->options, &h);
     if (rc){ usample_free(&u); return rc; }
     GSeries S; hist_bars(&u, &h, &S);

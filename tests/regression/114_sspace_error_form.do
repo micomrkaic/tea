@@ -102,10 +102,8 @@ capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev nosuch e.fl
 display _rc
 capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant) if mod(year, 2) == 0, constraints(1)
 display _rc
-* roots on and inside the unit circle together
-constraint 2 [cy]L.cy = .5
-capture noisily sspace (lev L.lev e.lev, state noconstant) (cy L.cy e.cy, state noconstant) (flow lev cy, noconstant), constraints(1 2)
-display _rc
+* (roots on and inside the unit circle together were refused in
+* v1.6.106; test 116 has them)
 * constraints
 constraint 3 [flow]e.flow = [lev]e.lev*[lev]L.lev
 capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 3)
@@ -122,17 +120,13 @@ display _rc
 * predict
 constraint 2 [flow]lev = 1
 quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
-capture noisily predict p1, states
-display _rc
-capture noisily predict p1, states smethod(filter)
+capture noisily predict p1, states smethod(nosuch)
 display _rc
 capture noisily predict p1
 display _rc
 capture noisily predict p1, states smethod(smooth) equation(nosuch)
 display _rc
 capture noisily predict p1 p2, states smethod(smooth)
-display _rc
-capture noisily predict p1 if year > 1900, states smethod(smooth)
 display _rc
 predict p*, states smethod(smooth) rmse(q*)
 describe p1 q1

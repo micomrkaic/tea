@@ -62,9 +62,6 @@ sspace: nosuch: variable not found
 111
 sspace: if and in leave out periods inside the sample; tea fits one stretch of periods
 198
-sspace: the transition matrix has roots on the unit circle and roots inside it;
-        tea starts the states all stationary or all diffuse (option diffuse asks for the second)
-198
 constraint 3: two parameters are multiplied in `[lev]e.lev*[lev]L.lev'; a constraint is linear
 198
 constraint 3: a parameter is under a division in `3/[lev]e.lev'; a constraint is linear
@@ -73,20 +70,14 @@ constraint 3: `nosuchscalar' is not a parameter of this model, and not a number 
 198
 sspace: the constraints contradict one another
 198
-predict: after sspace tea has smethod(smooth), the states given all the data; the default, smethod(onestep),
-         is not available
+predict: smethod(nosuch): onestep, filter or smooth
 198
-predict: after sspace tea has smethod(smooth), the states given all the data; smethod(filter)
-         is not available
-198
-predict: after sspace tea has  predict NAME, states smethod(smooth) [equation(STATE) rmse(NAME)]
+predict: after sspace tea has  predict NAME, states [smethod(onestep|filter|smooth) equation(STATE) rmse(NAME)]
 198
 predict: equation(nosuch): no such state
 303
 predict: 2 names for 1 state
 103
-predict: if and in are not available after sspace; the states are for the estimation sample
-198
 
 Dataset in memory
   observations: 100
@@ -104,7 +95,7 @@ sspace: if and in are available for a model written in the error form (with e. t
 predict: after sspace, predict is for a model written in the error form (with e. terms),
          and that fit must be the last one; for the others, sspace's smstates(stub) saves the smoothed states
 301
-line 149: estat vif: not available; tea has  estat ic
+line 143: estat vif: not available; tea has  estat ic
 198
 
 Information criteria (sspace)

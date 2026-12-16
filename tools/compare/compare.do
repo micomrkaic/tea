@@ -3425,7 +3425,9 @@ use grunfeld, clear
 * follow from the two centers.
 capture twoway__histogram_gen invest
 display "PIN w2.default.rc " _rc
-generate w2half = year/2
+* (not a name that w2h, the height variable below, is short for: Stata takes
+* an abbreviation, and run 30 read this variable where w2h did not exist)
+generate w2zz = year/2
 local w2k1 "default"
 local w2c1 "invest,"
 local w2k2 "n45"
@@ -3447,7 +3449,7 @@ local w2c9 "invest, bin(10) start(-100) fraction"
 local w2k10 "discrete"
 local w2c10 "year, discrete"
 local w2k11 "discretehalf"
-local w2c11 "w2half, discrete fraction"
+local w2c11 "w2zz, discrete fraction"
 local w2k12 "discretewidth"
 local w2c12 "year, discrete width(2) frequency"
 local w2k13 "few"
@@ -4040,17 +4042,92 @@ constraint 2 [flow]lev = 1
 capture quietly sspace (lev L.lev e.lev, state) (flow lev e.flow, noconstant), constraints(1 2)
 display "PROBE y2.stateconstant.rc " _rc " " e(ll)
 capture quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
-capture predict double y2p1, states
-display "PROBE y2.predict.onestep.rc " _rc
-capture predict double y2p2, states smethod(filter)
-display "PROBE y2.predict.filter.rc " _rc
-capture predict double y2p3 if year > 1900, states smethod(smooth)
-display "PROBE y2.predict.if.rc " _rc
-capture quietly count if y2p3 < .
-display "PROBE y2.predict.if.n " r(N)
 constraint 3 [flow]e.flow = [lev]e.lev*[lev]L.lev
 capture quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2 3)
 display "PROBE y2.constraint.product.rc " _rc
+constraint drop _all
+
+* Y3. sspace with roots on the unit circle and roots inside it together
+* (tea from v1.6.107: the stable part starts at its stationary
+* distribution, the rest diffuse), and predict, states with the three
+* smethod()s, with if.
+use nile, clear
+quietly tsset year
+* a level that moves by a stationary AR(1): arima(1,1,0) without a constant
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [lev]L.u = 1
+constraint 3 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev L.u, state noconstant) (u L.u e.u, state noconstant) (flow lev, noconstant), constraints(1/3)
+display "PIN y3.ari.rc " _rc
+display "PIN y3.ari.ll " %21.15g e(ll)
+display "PIN y3.ari.N " e(N)
+capture matrix y3b = e(b)
+scalar zzpin = .
+capture scalar zzpin = y3b[1,3]
+display "PIN y3.ari.b.Lu " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = abs(y3b[1,4])
+display "PIN y3.ari.b.eu " %21.15g zzpin
+* a local level and a stationary AR(1) beside it
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+constraint 3 [flow]u = 1
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (u L.u e.u, state noconstant) (flow lev u, noconstant), constraints(1/3)
+display "PIN y3.levar.rc " _rc
+display "PIN y3.levar.ll " %21.15g e(ll)
+capture matrix y3b = e(b)
+scalar zzpin = .
+capture scalar zzpin = abs(y3b[1,2])
+display "PIN y3.levar.b.elev " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = y3b[1,3]
+display "PIN y3.levar.b.Lu " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = abs(y3b[1,4])
+display "PIN y3.levar.b.eu " %21.15g zzpin
+capture predict double y3a y3u, states smethod(smooth) rmse(y3ra y3ru)
+display "PIN y3.levar.predict.rc " _rc
+foreach v in y3a y3u y3ra y3ru {
+    capture quietly summarize `v'
+    display "PIN y3.levar.`v' " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+}
+* the stable part does not lie along the axes of the states: the level
+* feeds the second state
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [u]L.lev = .1
+constraint 3 [flow]u = 1
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (u L.lev L.u e.u, state noconstant) (flow u, noconstant), constraints(1/3)
+display "PIN y3.fed.rc " _rc
+display "PIN y3.fed.ll " %21.15g e(ll)
+* predict: the three methods on a local level
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
+capture predict double y3p1, states rmse(y3r1)
+display "PIN y3.onestep.rc " _rc
+capture predict double y3p2, states smethod(filter) rmse(y3r2)
+display "PIN y3.filter.rc " _rc
+capture predict double y3p3, states smethod(smooth) rmse(y3r3)
+display "PIN y3.smooth.rc " _rc
+foreach v in y3p1 y3r1 y3p2 y3r2 y3p3 y3r3 {
+    scalar zzpin = .
+    scalar zzpin2 = .
+    scalar zzpin3 = .
+    capture scalar zzpin = `v'[1]
+    capture scalar zzpin2 = `v'[2]
+    capture scalar zzpin3 = `v'[100]
+    display "PIN y3.first.`v' " %21.15g zzpin " " %21.15g zzpin2 " " %21.15g zzpin3
+    capture quietly summarize `v' in 3/100
+    display "PIN y3.rest.`v' " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+}
+capture predict double y3q1 if year > 1900, states smethod(smooth)
+display "PIN y3.predict.if.rc " _rc
+capture quietly count if y3q1 < .
+display "PIN y3.predict.if.n " r(N)
 constraint drop _all
 
 display "PIN z.done 1"

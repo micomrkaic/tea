@@ -197,11 +197,10 @@ static void sp_theta_to_psi(const SpSpec *sp, const double *th, double *psi)
  * Every coefficient, those of the errors too, is a parameter that a
  * constraint can fix or tie to another.
  *
- * The states start at their stationary distribution when the transition
- * matrix has all its roots inside the unit circle, and diffuse (exact,
- * Koopman and Durbin) when it has none there; `diffuse' asks for the
- * second.  A model with roots of both kinds is refused: tea has no
- * partly diffuse start yet.
+ * The states start at their stationary distribution where the roots of
+ * the transition matrix are inside the unit circle and diffuse (exact,
+ * Koopman and Durbin) where they are not: see em_start.  `diffuse'
+ * makes every state start diffuse.
  *
  * The log likelihood is the one Stata reports (checked on thirty models
  * of a multivariate filter: twelve digits).
@@ -246,16 +245,77 @@ static int em_system(const EmSpec *sp, const double *th, double *Z, double *T, d
     for(int k = 0; k < r; k++) Q[(size_t)k*r + k] = 1.0;
     return r;
 }
-/* how the states start: 0 stationary (Pst filled), 1 diffuse, -1 neither */
+/* How the states start.
+ *
+ * The roots of the transition matrix T are either inside the unit
+ * circle (stable) or not.  The space of the states splits accordingly
+ * into two subspaces that T maps into themselves: the one that belongs
+ * to the stable roots and the one that belongs to the others.  With
+ * orthonormal N spanning the second and S spanning the first,
+ *
+ *     state = N a + S b,
+ *
+ * b follows a stable autoregression of its own, and starts at its
+ * stationary distribution, with variance V (a Lyapunov equation); a
+ * starts diffuse.  So
+ *
+ *     Pinf = N N'        Pstar = S V S'
+ *
+ * All roots stable: Pinf = 0 and Pstar is the stationary variance of
+ * the states.  None stable: Pinf = I.  A covariance between a and b at
+ * the start has no effect on a diffuse likelihood, and is left at 0.
+ *
+ * The two subspaces are null spaces: of the product of (T - root) over
+ * the stable roots, and of the same product over the others.  A root
+ * within 1e-6 of the unit circle counts as on it and is put there: two
+ * unit roots in one block (a trend with a slope) are computed only to
+ * the square root of the rounding error.
+ *
+ * Returns the number of diffuse directions, or -1 if the start cannot
+ * be computed.  (Until v1.6.106 a model with roots of both kinds was
+ * refused.) */
+static void em_polymat(const double *T, int m, const double *re, const double *im, const int *take, double *M)
+{
+    double A[SP_MAXS*SP_MAXS], B[SP_MAXS*SP_MAXS], T2[SP_MAXS*SP_MAXS];
+    memset(M, 0, (size_t)m*m*sizeof(double));
+    for(int i = 0; i < m; i++) M[(size_t)i*m + i] = 1.0;
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, m, m, m, 1.0, T, m, T, m, 0.0, T2, m);
+    for(int e = 0; e < m; e++){
+        if(!take[e]) continue;
+        if(im[e] < 0) continue;                    /* the conjugate of a root taken with its pair */
+        if(im[e] == 0){
+            memcpy(A, T, (size_t)m*m*sizeof(double));
+            for(int i = 0; i < m; i++) A[(size_t)i*m + i] -= re[e];
+        } else {
+            double mod2 = re[e]*re[e] + im[e]*im[e];
+            for(int q = 0; q < m*m; q++) A[q] = T2[q] - 2.0*re[e]*T[q];
+            for(int i = 0; i < m; i++) A[(size_t)i*m + i] += mod2;
+        }
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, m, m, m, 1.0, M, m, A, m, 0.0, B, m);
+        memcpy(M, B, (size_t)m*m*sizeof(double));
+    }
+}
+/* the last `dim' right singular vectors of M: a basis of its null space when that has dimension dim */
+static int em_nullbasis(const double *M, int m, int dim, double *basis)
+{
+    double A[SP_MAXS*SP_MAXS], sv[SP_MAXS], U[SP_MAXS*SP_MAXS], VT[SP_MAXS*SP_MAXS];
+    memcpy(A, M, (size_t)m*m*sizeof(double));
+    if(LAPACKE_dgesdd(LAPACK_COL_MAJOR, 'A', m, m, A, m, sv, U, m, VT, m) != 0) return -1;
+    for(int j = 0; j < dim; j++)
+        for(int i = 0; i < m; i++) basis[(size_t)j*m + i] = VT[(size_t)i*m + (m - dim + j)];
+    return 0;
+}
 static int em_start(const EmSpec *sp, const double *T, const double *R, int r, double *Pst, double *Pinf)
 {
     int m = sp->ns;
-    int nons = 0;
+    memset(Pinf, 0, (size_t)m*m*sizeof(double));
+    memset(Pst, 0, (size_t)m*m*sizeof(double));
+    if(sp->force_diffuse){
+        for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
+        return m;
+    }
+    double re[SP_MAXS], im[SP_MAXS]; int uni[SP_MAXS], stab[SP_MAXS], k = 0;
     {
-        /* the moduli of the roots of T.  A root within 1e-6 of the unit
-         * circle counts as on it: two unit roots in one block (a trend
-         * with a slope) are computed only to the square root of the
-         * rounding error. */
         gsl_matrix *A = gsl_matrix_alloc((size_t)m, (size_t)m);
         for(int i = 0; i < m; i++) for(int j = 0; j < m; j++) gsl_matrix_set(A, (size_t)i, (size_t)j, T[(size_t)j*m + i]);
         gsl_vector_complex *ev = gsl_vector_complex_alloc((size_t)m);
@@ -265,27 +325,86 @@ static int em_start(const EmSpec *sp, const double *T, const double *R, int r, d
         gsl_set_error_handler(oldh);
         if(!st) for(int i = 0; i < m; i++){
             gsl_complex z = gsl_vector_complex_get(ev, (size_t)i);
-            if(hypot(GSL_REAL(z), GSL_IMAG(z)) >= 1.0 - 1e-6) nons++;
+            re[i] = GSL_REAL(z); im[i] = GSL_IMAG(z);
         }
         gsl_eigen_nonsymm_free(wk); gsl_vector_complex_free(ev); gsl_matrix_free(A);
         if(st) return -1;
     }
-    memset(Pinf, 0, (size_t)m*m*sizeof(double));
-    memset(Pst, 0, (size_t)m*m*sizeof(double));
-    if(sp->force_diffuse || nons == m){
-        for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
-        return 1;
+    for(int i = 0; i < m; i++){
+        double mod = hypot(re[i], im[i]);
+        if(!isfinite(mod)) return -1;
+        uni[i] = mod >= 1.0 - 1e-6;
+        stab[i] = !uni[i];
+        if(uni[i]){
+            k++;
+            if(mod <= 1.0 + 1e-6){                  /* on the circle: put it there */
+                if(fabs(im[i]) < 1e-6){ re[i] = re[i] < 0 ? -1.0 : 1.0; im[i] = 0.0; }
+                else { re[i] /= mod; im[i] /= mod; }
+            } else if(fabs(im[i]) < 1e-12) im[i] = 0.0;
+        } else if(fabs(im[i]) < 1e-12) im[i] = 0.0;
     }
-    if(nons > 0) return -1;
+    /* a pair of conjugates must be whole: both of them, or neither, has an imaginary part */
+    { int np = 0, nn = 0;
+      for(int i = 0; i < m; i++){ if(im[i] > 0) np++; else if(im[i] < 0) nn++; }
+      if(np != nn) return -1; }
+    if(k == m){
+        for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
+        return m;
+    }
     double RQR[SP_MAXS*SP_MAXS] = {0};
     for(int a = 0; a < m; a++) for(int b = 0; b < m; b++){
         double v = 0;
-        for(int k = 0; k < r; k++) v += R[(size_t)k*m + a]*R[(size_t)k*m + b];
+        for(int q = 0; q < r; q++) v += R[(size_t)q*m + a]*R[(size_t)q*m + b];
         RQR[(size_t)b*m + a] = v;
     }
-    if(ss_lyapunov(T, RQR, m, Pst)) return -1;
-    for(int i = 0; i < m*m; i++) if(!isfinite(Pst[i]) || fabs(Pst[i]) > 1e12) return -1;
-    return 0;
+    if(k == 0){
+        if(ss_lyapunov(T, RQR, m, Pst)) return -1;
+        for(int i = 0; i < m*m; i++) if(!isfinite(Pst[i]) || fabs(Pst[i]) > 1e12) return -1;
+        return 0;
+    }
+    /* roots of both kinds */
+    int ms = m - k;
+    double Mu[SP_MAXS*SP_MAXS], Ms[SP_MAXS*SP_MAXS];
+    double W[SP_MAXS*SP_MAXS], Wi[SP_MAXS*SP_MAXS];
+    em_polymat(T, m, re, im, uni, Mu);              /* its null space: where the roots on the circle act */
+    em_polymat(T, m, re, im, stab, Ms);             /* its null space: where the stable roots act */
+    if(em_nullbasis(Mu, m, k, W)) return -1;                    /* N: the first k columns of W */
+    if(em_nullbasis(Ms, m, ms, W + (size_t)k*m)) return -1;     /* S: the rest */
+    {
+        double Wc[SP_MAXS*SP_MAXS]; int ip[SP_MAXS];
+        memcpy(Wc, W, (size_t)m*m*sizeof(double));
+        memset(Wi, 0, (size_t)m*m*sizeof(double));
+        for(int i = 0; i < m; i++) Wi[(size_t)i*m + i] = 1.0;
+        if(LAPACKE_dgesv(LAPACK_COL_MAJOR, m, m, Wc, m, ip, Wi, m) != 0) return -1;
+    }
+    /* b's autoregression: the lower right block of W^-1 T W, and of W^-1 RR' W^-T */
+    double TW[SP_MAXS*SP_MAXS], Aw[SP_MAXS*SP_MAXS], GW[SP_MAXS*SP_MAXS], Sw[SP_MAXS*SP_MAXS];
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, m, m, m, 1.0, T, m, W, m, 0.0, TW, m);
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, m, m, m, 1.0, Wi, m, TW, m, 0.0, Aw, m);
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, m, m, m, 1.0, Wi, m, RQR, m, 0.0, GW, m);
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, m, m, m, 1.0, GW, m, Wi, m, 0.0, Sw, m);
+    double A22[SP_MAXS*SP_MAXS], S22[SP_MAXS*SP_MAXS], V22[SP_MAXS*SP_MAXS];
+    for(int a = 0; a < ms; a++) for(int b = 0; b < ms; b++){
+        A22[(size_t)b*ms + a] = Aw[(size_t)(k + b)*m + (k + a)];
+        S22[(size_t)b*ms + a] = 0.5*(Sw[(size_t)(k + b)*m + (k + a)] + Sw[(size_t)(k + a)*m + (k + b)]);
+    }
+    if(ss_lyapunov(A22, S22, ms, V22)) return -1;
+    for(int i = 0; i < ms*ms; i++) if(!isfinite(V22[i]) || fabs(V22[i]) > 1e12) return -1;
+    /* Pstar = S V S',  Pinf = N N' */
+    {
+        const double *Sb = W + (size_t)k*m;
+        double SV[SP_MAXS*SP_MAXS];
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, m, ms, ms, 1.0, Sb, m, V22, ms, 0.0, SV, m);
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, m, m, ms, 1.0, SV, m, Sb, m, 0.0, Pst, m);
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, m, m, k, 1.0, W, m, W, m, 0.0, Pinf, m);
+        for(int a = 0; a < m; a++) for(int b = a + 1; b < m; b++){
+            double v = 0.5*(Pst[(size_t)b*m + a] + Pst[(size_t)a*m + b]); Pst[(size_t)b*m + a] = Pst[(size_t)a*m + b] = v;
+            v = 0.5*(Pinf[(size_t)b*m + a] + Pinf[(size_t)a*m + b]); Pinf[(size_t)b*m + a] = Pinf[(size_t)a*m + b] = v;
+        }
+        /* clean the rounding of a subspace that lies along the axes */
+        for(int q = 0; q < m*m; q++){ if(fabs(Pinf[q]) < 1e-13) Pinf[q] = 0.0; else if(fabs(Pinf[q] - 1.0) < 1e-13) Pinf[q] = 1.0; }
+    }
+    return k;
 }
 static void em_theta(const EmSpec *sp, const double *u, double *th)
 {
@@ -780,9 +899,9 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
         double Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
         int r = em_system(&sp, th, Z, T, R, Q, Hd);
         if(em_start(&sp, T, R, r, Pst, Pinf) < 0){
-            tea_err("sspace: the transition matrix has roots on the unit circle and roots inside it;\n"
-                    "        tea starts the states all stationary or all diffuse (option diffuse asks for the second)\n");
-            EM_FAIL(198);
+            tea_err("sspace: the distribution the states start from could not be computed at the starting values\n"
+                    "        (the roots of the transition matrix, or the stationary variance of its stable part)\n");
+            EM_FAIL(430);
         }
     }
     /* ---- maximize, from three starts ---- */
@@ -962,17 +1081,44 @@ int sspace_predict(Cmd *c, Estimates *e)
     }
     Frame *f = c->f;
     if(f->nobs != g_em.nobs){ tea_err("predict: the data have changed since sspace was run (run it again)\n"); return 459; }
-    if(c->ifexp[0] || c->in_lo > 0 || c->in_hi > 0){
-        tea_err("predict: if and in are not available after sspace; the states are for the estimation sample\n"); return 198; }
     if(!opt_present(c->options, "states")){
-        tea_err("predict: after sspace tea has  predict NAME, states smethod(smooth) [equation(STATE) rmse(NAME)]\n"); return 198; }
-    char sm[32] = "";
-    if(!opt_value(c->options, "smethod", sm, sizeof sm) || strcmp(sm, "smooth")){
-        tea_err("predict: after sspace tea has smethod(smooth), the states given all the data; %s%s%s\n",
-                sm[0] ? "smethod(" : "the default, smethod(onestep),", sm[0] ? sm : "", sm[0] ? ")" : "");
-        tea_err("         is not available\n");
-        return 198;
+        tea_err("predict: after sspace tea has  predict NAME, states [smethod(onestep|filter|smooth) equation(STATE) rmse(NAME)]\n"); return 198; }
+    /* smethod: the state of a period given the data before it (onestep,
+     * the default, as in Stata), up to it (filter), or all of them (smooth) */
+    char sm[32] = ""; int method = 0;
+    if(opt_value(c->options, "smethod", sm, sizeof sm) && sm[0]){
+        size_t L = strlen(sm);
+        if(L >= 2 && !strncmp(sm, "onestep", L)) method = 0;
+        else if(L >= 2 && !strncmp(sm, "filter", L)) method = 1;
+        else if(L >= 2 && !strncmp(sm, "smooth", L)) method = 2;
+        else { tea_err("predict: smethod(%s): onestep, filter or smooth\n", sm); return 198; }
     }
+    /* if and in: the rows that get a value (the states are computed on the estimation sample as a whole) */
+    char *keep = malloc(f->nobs ? f->nobs : 1);
+    {
+        Node *ifn = NULL;
+        if(c->ifexp[0]){
+            const char *perr = NULL;
+            ifn = expr_parse(c->ifexp, f, &perr);
+            if(!ifn){ tea_err("predict: if: %s\n", perr ? perr : c->ifexp); free(keep); return 198; }
+        }
+        EvalCtx ec = {0}; ec.f = f;
+        for(size_t r = 0; r < f->nobs; r++){
+            int k = 1;
+            if(c->in_lo > 0 && (long)r+1 < c->in_lo) k = 0;
+            if(c->in_hi > 0 && (long)r+1 > c->in_hi) k = 0;
+            if(k && ifn){
+                ec.i = r; ec.n = (long)r+1; ec.N = (long)f->nobs;
+                EVal v = expr_eval(ifn, &ec);
+                k = !v.is_str && (sv_is_miss(v.num) || v.num != 0);
+                eval_free(&v);
+            }
+            keep[r] = (char)k;
+        }
+        if(ifn) node_free(ifn);
+        tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    }
+    #define PRED_FAIL(code) do { free(keep); return (code); } while(0)
     int m = g_em.m;
     /* the states asked for */
     int which[SP_MAXS], nw = 0;
@@ -981,8 +1127,8 @@ int sspace_predict(Cmd *c, Estimates *e)
         for(char *t = strtok(eqa, " ,\t"); t; t = strtok(NULL, " ,\t")){
             int idx = -1;
             for(int k = 0; k < m; k++) if(!strcmp(g_em.snames[k], t)) idx = k;
-            if(idx < 0){ tea_err("predict: equation(%s): no such state\n", t); return 303; }
-            if(nw >= SP_MAXS){ tea_err("predict: too many states\n"); return 198; }
+            if(idx < 0){ tea_err("predict: equation(%s): no such state\n", t); PRED_FAIL(303); }
+            if(nw >= SP_MAXS){ tea_err("predict: too many states\n"); PRED_FAIL(198); }
             which[nw++] = idx;
         }
     }
@@ -997,12 +1143,12 @@ int sspace_predict(Cmd *c, Estimates *e)
                 int k = nw ? nw : m;
                 for(int j = 0; j < k && nn < SP_MAXS; j++) snprintf(names[nn++], 33, "%.*s%d", (int)(L-1 > 28 ? 28 : L-1), t, j+1);
             } else if(nn < SP_MAXS) snprintf(names[nn++], 33, "%.32s", t);
-            else { tea_err("predict: too many names\n"); return 103; }
+            else { tea_err("predict: too many names\n"); PRED_FAIL(103); }
         }
     }
-    if(!nn){ tea_err("predict: new variable name required\n"); return 198; }
+    if(!nn){ tea_err("predict: new variable name required\n"); PRED_FAIL(198); }
     if(!nw){ for(int j = 0; j < nn && j < m; j++) which[nw++] = j; }
-    if(nn != nw){ tea_err("predict: %d name%s for %d state%s\n", nn, nn == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); return nn < nw ? 102 : 103; }
+    if(nn != nw){ tea_err("predict: %d name%s for %d state%s\n", nn, nn == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); PRED_FAIL(nn < nw ? 102 : 103); }
     char ra[300] = "";
     if(opt_value(c->options, "rmse", ra, sizeof ra) && ra[0]){
         for(char *t = strtok(ra, " ,\t"); t; t = strtok(NULL, " ,\t")){
@@ -1011,35 +1157,46 @@ int sspace_predict(Cmd *c, Estimates *e)
                 for(int j = 0; j < nw && nr < SP_MAXS; j++) snprintf(rnames[nr++], 33, "%.*s%d", (int)(L-1 > 28 ? 28 : L-1), t, j+1);
             } else if(nr < SP_MAXS) snprintf(rnames[nr++], 33, "%.32s", t);
         }
-        if(nr != nw){ tea_err("predict: rmse(): %d name%s for %d state%s\n", nr, nr == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); return nr < nw ? 102 : 103; }
+        if(nr != nw){ tea_err("predict: rmse(): %d name%s for %d state%s\n", nr, nr == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); PRED_FAIL(nr < nw ? 102 : 103); }
     }
-    for(int j = 0; j < nn; j++) if(var_find(f, names[j]) >= 0){ tea_err("predict: %s already exists\n", names[j]); return 110; }
-    for(int j = 0; j < nr; j++) if(var_find(f, rnames[j]) >= 0){ tea_err("predict: %s already exists\n", rnames[j]); return 110; }
-    for(int j = 0; j < nn; j++) for(int k = 0; k < nr; k++) if(!strcmp(names[j], rnames[k])){ tea_err("predict: %s twice\n", names[j]); return 110; }
+    for(int j = 0; j < nn; j++) if(var_find(f, names[j]) >= 0){ tea_err("predict: %s already exists\n", names[j]); PRED_FAIL(110); }
+    for(int j = 0; j < nr; j++) if(var_find(f, rnames[j]) >= 0){ tea_err("predict: %s already exists\n", rnames[j]); PRED_FAIL(110); }
+    for(int j = 0; j < nn; j++) for(int k = 0; k < nr; k++) if(!strcmp(names[j], rnames[k])){ tea_err("predict: %s twice\n", names[j]); PRED_FAIL(110); }
     double a1[SP_MAXS] = {0};
     SSModel M = { m, g_em.ny, g_em.r, g_em.Z, g_em.Hd, g_em.T, g_em.R, g_em.Q, a1, g_em.Pst, g_em.Pinf };
     long Tn = g_em.Tn;
     double *ahat = malloc((size_t)Tn*m*sizeof(double));
     double *Vt = malloc((size_t)Tn*m*m*sizeof(double));
-    ss_smooth(&M, g_em.w, Tn, ahat, Vt, NULL, NULL);
+    double *Vinf = calloc((size_t)Tn*m*m, sizeof(double));   /* the diffuse part of the variance: none for smooth */
+    if(method == 2) ss_smooth(&M, g_em.w, Tn, ahat, Vt, NULL, NULL);
+    else {
+        SSFilterOut fo = {0};
+        if(method == 0){ fo.ap = ahat; fo.Pp = Vt; fo.Pip = Vinf; }
+        else           { fo.af = ahat; fo.Pf = Vt; fo.Pif = Vinf; }
+        ss_filter(&M, g_em.w, Tn, &fo);
+    }
     size_t miss = 0;
     for(int j = 0; j < nw; j++){
         Variable *nv = var_add(f, names[j], VT_NUM);
-        if(!nv){ free(ahat); free(Vt); return 111; }
+        if(!nv){ free(ahat); free(Vt); free(Vinf); PRED_FAIL(111); }
         for(size_t r = 0; r < f->nobs; r++) nv->num[r] = SV_MISS;
-        for(long t = 0; t < Tn; t++) nv->num[g_em.first + t] = ahat[(size_t)t*m + which[j]];
-        if(j == 0) miss = f->nobs - (size_t)Tn;
+        for(long t = 0; t < Tn; t++) if(keep[g_em.first + t]) nv->num[g_em.first + t] = ahat[(size_t)t*m + which[j]];
+        if(j == 0) for(size_t r = 0; r < f->nobs; r++) if(sv_is_miss(nv->num[r])) miss++;
     }
     for(int j = 0; j < nr; j++){
         Variable *nv = var_add(f, rnames[j], VT_NUM);
-        if(!nv){ free(ahat); free(Vt); return 111; }
+        if(!nv){ free(ahat); free(Vt); free(Vinf); PRED_FAIL(111); }
         for(size_t r = 0; r < f->nobs; r++) nv->num[r] = SV_MISS;
         for(long t = 0; t < Tn; t++){
+            if(!keep[g_em.first + t]) continue;
+            /* while a state is still diffuse its variance has no finite value: missing */
+            if(Vinf[(size_t)t*m*m + (size_t)which[j]*m + which[j]] > 1e-9) continue;
             double v = Vt[(size_t)t*m*m + (size_t)which[j]*m + which[j]];
             nv->num[g_em.first + t] = v > 0 ? sqrt(v) : 0.0;
         }
     }
-    free(ahat); free(Vt);
+    free(ahat); free(Vt); free(Vinf); free(keep);
+    #undef PRED_FAIL
     if(!c->quiet && miss) printf("(%zu missing value%s generated)\n", miss, miss == 1 ? "" : "s");
     return 0;
 }

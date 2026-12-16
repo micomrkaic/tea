@@ -26,6 +26,11 @@ typedef struct {
     double *at;           /* optional: Tn x m predicted states (a_{t+1}) */
     double *Pt;           /* optional: Tn x m x m */
     double *llt;          /* optional: Tn, each period's share of loglik */
+    /* optional (v1.6.107), each Tn x m or Tn x m x m: the state of period t
+     * given the data up to t-1 (ap, with Pp and the diffuse part Pip of
+     * its variance) and given the data up to t (af, Pf, Pif) */
+    double *ap, *Pp, *Pip;
+    double *af, *Pf, *Pif;
 } SSFilterOut;
 
 int    ss_lyapunov(const double *T, const double *RQR, int m, double *P);

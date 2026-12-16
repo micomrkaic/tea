@@ -83,6 +83,11 @@ int ss_filter(const SSModel *M, const double *y, long Tn, SSFilterOut *out){
     int diffuse = pinf_scale > 0;
     double ll = 0; long d = 0, nsteps = 0;
     for(long t=0;t<Tn;t++){
+        /* the state of period t before its observations are used */
+        if(out && out->ap)  memcpy(out->ap  + (size_t)t*m,   a,  (size_t)m*sizeof(double));
+        if(out && out->Pp)  memcpy(out->Pp  + (size_t)t*m*m, Ps, (size_t)m*m*sizeof(double));
+        if(out && out->Pip){ if(diffuse) memcpy(out->Pip + (size_t)t*m*m, Pi, (size_t)m*m*sizeof(double));
+                             else memset(out->Pip + (size_t)t*m*m, 0, (size_t)m*m*sizeof(double)); }
         double ll_t = 0;          /* this period's share of the log likelihood */
         for(int i=0;i<p;i++){
             double yti = y[(size_t)i*Tn + t];
@@ -130,6 +135,10 @@ int ss_filter(const SSModel *M, const double *y, long Tn, SSFilterOut *out){
             nsteps++;
         }
         if(out && out->llt) out->llt[t] = ll_t;
+        if(out && out->af)  memcpy(out->af  + (size_t)t*m,   a,  (size_t)m*sizeof(double));
+        if(out && out->Pf)  memcpy(out->Pf  + (size_t)t*m*m, Ps, (size_t)m*m*sizeof(double));
+        if(out && out->Pif){ if(diffuse) memcpy(out->Pif + (size_t)t*m*m, Pi, (size_t)m*m*sizeof(double));
+                             else memset(out->Pif + (size_t)t*m*m, 0, (size_t)m*m*sizeof(double)); }
         cblas_dgemv(CblasColMajor,CblasNoTrans,m,m,1.0,M->T,m,a,1,0.0,tv,1);
         memcpy(a, tv, (size_t)m*sizeof(double));
         quad_update(Ps, M->T, m, RQR, tmp);

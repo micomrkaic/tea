@@ -1710,10 +1710,28 @@ static int do_label(Cmd *c){
     if(!strcmp(sub,"drop")||!strcmp(sub,"dir")) return 0;
     return 0;
 }
-static int do_format(Cmd *c){ /* format var %fmt  OR  format %fmt var */
-    char a[64],b[64]; if(sscanf(c->varlist,"%63s %63s",a,b)!=2)return 198;
-    char *fmt=a[0]=='%'?a:b, *vn=a[0]=='%'?b:a;
-    int *vs=NULL,nv=varlist_expand(c->f,vn,&vs);
+/* format varlist %fmt  |  format %fmt varlist
+ * The format is the word that begins with %: the last one, or the
+ * first.  (Until v1.6.106 the command read two words: `format x y %9.2f'
+ * gave x the "format" y, without a word, and left y alone.) */
+static int do_format(Cmd *c){
+    char buf[2048]; snprintf(buf, sizeof buf, "%s", c->varlist);
+    char *tok[256]; int nt = 0;
+    for(char *t = strtok(buf, " \t"); t && nt < 256; t = strtok(NULL, " \t")) tok[nt++] = t;
+    if(nt < 2){ tea_err("format: a list of variables and a format:  format x y %%9.2f\n"); return 198; }
+    int fi = tok[nt-1][0] == '%' ? nt-1 : (tok[0][0] == '%' ? 0 : -1);
+    if(fi < 0){ tea_err("format: no format given (it begins with %%):  format x y %%9.2f\n"); return 198; }
+    const char *fmt = tok[fi];
+    for(int i = 0; i < nt; i++) if(i != fi && tok[i][0] == '%'){
+        tea_err("format: two formats given (%s and %s)\n", fmt, tok[i]); return 198; }
+    if(strlen(fmt) > 32 || strlen(fmt) < 2){ tea_err("format: %s: invalid format\n", fmt); return 120; }
+    char vl[2048] = ""; size_t w = 0;
+    for(int i = 0; i < nt; i++) if(i != fi){
+        int nw = snprintf(vl + w, sizeof vl - w, "%s%s", w ? " " : "", tok[i]);
+        if(nw < 0 || (size_t)nw >= sizeof vl - w) break;
+        w += (size_t)nw;
+    }
+    int *vs=NULL,nv=varlist_expand(c->f,vl,&vs);
     /* SILENT NO-OP GUARD: nv=-1 must not fall through the loop unnoticed */
     if(nv<0){ tea_err("format: variable not found\n"); return 111; }
     for(int i=0;i<nv;i++) snprintf(c->f->vars[vs[i]].format,33,"%s",fmt);
@@ -8828,8 +8846,8 @@ Disp TABLE[]={
         "          (a set that exists needs one of the three options)\n"
         "    label values varlist lblname             attach value labels to variables"},
     {"format",do_format,1,
-        "format varlist %fmt                          set display format\n"
-        "      e.g.  format date %td   |   format gdp %12.2f"},
+        "format varlist %fmt | format %fmt varlist    set display format\n"
+        "      e.g.  format date %td   |   format gdp pop* %12.2f"},
     {"sort",do_sort,1,
         "sort varlist                                 ascending stable sort\n"
         "      e.g.  sort country year"},
@@ -9016,7 +9034,8 @@ Disp TABLE[]={
         "      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
         "            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;\n"
         "            regressors and lags of the dependent variable in the observation equations\n"
-        "      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic"},
+        "            states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it\n"
+        "      then: predict v, states [smethod(onestep|filter|smooth) equation(state) rmse(se)]   and   estat ic"},
     {"ucm",do_ucm,1,
         "ucm Y, model(llevel|lltrend|rwalk|rwdrift|ntrend) [seasonal(#) cycle smstate(NEW)]\n"
         "      unobserved components; cycle = damped stochastic cycle (damping+frequency)"},
@@ -9084,7 +9103,7 @@ Disp TABLE[]={
         "      e.g.  regress gdp_growth investment trade if year>=2000, cluster(country)"},
     {"reg",do_regress,1,NULL},
     {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit\n"
-        "      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]"},
+        "      after arima: xb y residuals yresiduals;  after sspace in the error form: states [smethod(onestep|filter|smooth) equation() rmse()]"},
     {"test",do_test,1,"test v1 v2 ...                                                           Wald F-test (joint zero)"},
     {"testparm",do_testparm,1,"testparm varlist                                                         Wald test that the listed coefficients (i.x: all levels) are zero"},
     {"lincom",do_lincom,1,"lincom <linear combo of coefs>                                          point estimate + SE of L'b"},

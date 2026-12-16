@@ -219,8 +219,8 @@ any change keeps the manual and the implementation in agreement.*
 ## `format`
 
 ```
-  format varlist %fmt                          set display format
-      e.g.  format date %td   |   format gdp %12.2f
+  format varlist %fmt | format %fmt varlist    set display format
+      e.g.  format date %td   |   format gdp pop* %12.2f
 ```
 
 ## `sort`
@@ -695,7 +695,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
       the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
             e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;
             regressors and lags of the dependent variable in the observation equations
-      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic
+            states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it
+      then: predict v, states [smethod(onestep|filter|smooth) equation(state) rmse(se)]   and   estat ic
 ```
 
 ## `ucm`
@@ -868,7 +869,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit
-      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]
+      after arima: xb y residuals yresiduals;  after sspace in the error form: states [smethod(onestep|filter|smooth) equation() rmse()]
 ```
 
 ## `test`
