@@ -131,9 +131,9 @@ display _rc
 predict p*, states smethod(smooth) rmse(q*)
 describe p1 q1
 * the covariance form: if is said not to be there; predict says where the states are
-capture noisily sspace (lev L.lev, state) (flow lev, noconstant) if year > 1900, constraints(1) diffuse
+capture noisily sspace (lev L.lev, state noconstant) (flow lev, noconstant) if year > 1900, constraints(1) diffuse
 display _rc
-quietly sspace (lev L.lev, state) (flow lev, noconstant), constraints(1 2) diffuse covstate(diagonal)
+quietly sspace (lev L.lev, state noconstant) (flow lev, noconstant), constraints(1 2) diffuse covstate(diagonal)
 display %10.4f e(ll)
 quietly estat ic
 display %10.3f r(aic) " " r(df)

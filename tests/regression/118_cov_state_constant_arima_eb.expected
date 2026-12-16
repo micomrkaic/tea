@@ -1,0 +1,25 @@
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+=== 1. e(b) and e(V) of arima ===
+columns: 4 4 4
+sigma is the last: 1
+the others are _b[]: 1 1
+V's block is _se[]^2: 1
+se(sigma) near sigma/sqrt(2n): 1
+after regress e(b) is its own: 2
+=== 2. a constant in a state equation, covariance form ===
+a level with drift: ll  -633.0736  drift near -3.25: 1  se near 3.51: 1
+columns of e(b): 5
+same likelihood as the error form: 1
+same smoothed level: 1 over 100
+(1 missing value generated)
+constant in the state = constant in the observation: 1
+noconstant in both is another model: 1
+=== 3. the start of the covariance form ===
+rc 0  ll  -633.4646  var(lev)   1469.2
+the option diffuse gives the same here: 1
+level + AR(1), both forms: 1
+=== 4. no likelihood is an error ===
+sspace: the likelihood could not be evaluated at any of the starting values
+rc 430

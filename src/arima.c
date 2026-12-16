@@ -46,6 +46,7 @@
 #include "interp.h"
 #include "cmd.h"
 #include "estimates.h"
+#include "matrix.h"
 #include "stats.h"
 #include "tsop.h"
 #include <lapacke.h>
@@ -939,6 +940,12 @@ int do_arima(Cmd *c)
      * point estimates and the log likelihood are the comparable
      * quantities.) */
     double *V = malloc((size_t)K * K * sizeof(double));
+    /* e(b) and e(V) as Stata has them: sigma is the last column (v1.6.109;
+     * Stata's e(b) of ar(1 3) with a constant has 4 columns, run 32).
+     * Vx is V with a row and a column for sigma: from the variance of
+     * log sigma, sigma^2 var(log sigma), and its covariances likewise. */
+    double *Vx = calloc((size_t)(K + 1) * (K + 1), sizeof(double));
+    int have_Vx = 0;
     {
         double Hp[1600];
         double h = 1e-4;
@@ -1012,6 +1019,16 @@ int do_arima(Cmd *c)
                         1.0, J, K, Hp, Kp, 0.0, JH, K);
             cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K, K, Kp,
                         1.0, JH, K, J, K, 0.0, V, K);
+            {
+                double sg = exp(psi[Kp - 1]);
+                for(int i = 0; i < K; i++){
+                    for(int j = 0; j < K; j++) Vx[(size_t)j*(K+1) + i] = V[(size_t)j*K + i];
+                    double cv = sg*JH[(size_t)(Kp - 1)*K + i];
+                    Vx[(size_t)K*(K+1) + i] = Vx[(size_t)i*(K+1) + K] = cv;
+                }
+                Vx[(size_t)K*(K+1) + K] = sg*sg*Hp[(size_t)(Kp - 1)*Kp + (Kp - 1)];
+                have_Vx = 1;
+            }
         }
     }
 
@@ -1134,6 +1151,17 @@ int do_arima(Cmd *c)
     snprintf(bb,sizeof bb,"%.17g",sigma2); mac_set(&c->ip->rret,"e(sigma2)",bb);
     snprintf(bb,sizeof bb,"%d",iter); mac_set(&c->ip->rret,"e(iter)",bb);
     snprintf(bb,sizeof bb,"%.17g",rmse); mac_set(&c->ip->rret,"e(sigma)",bb);
+    {
+        double bx[41]; char cn[41][33]; char rn[1][33] = { "y1" };
+        for(int k = 0; k < K; k++){ bx[k] = theta[k]; snprintf(cn[k], 33, "%s", xnames[k]); }
+        bx[K] = rmse; snprintf(cn[K], 33, "sigma");
+        tea_mat_set("e(b)", 1, K + 1, bx, (const char(*)[33])rn, (const char(*)[33])cn);
+        if(have_Vx) tea_mat_set("e(V)", K + 1, K + 1, Vx, (const char(*)[33])cn, (const char(*)[33])cn);
+        if(have_Vx && Vx[(size_t)K*(K+1) + K] > 0){
+            snprintf(bb,sizeof bb,"%.17g",sqrt(Vx[(size_t)K*(K+1) + K])); mac_set(&c->ip->rret,"e(se_sigma)",bb);
+        }
+    }
+    free(Vx);
     store_coef_macros(e, &c->ip->rret);
     /* The coefficients are also reachable under equation-style names, so
      * that _b[ARMA:L.ar], _b[ARMA:L2.ma], _b[ARMA12:L.ma] and

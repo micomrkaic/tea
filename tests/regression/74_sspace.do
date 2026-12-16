@@ -20,7 +20,7 @@ forvalues i = 2/300 {
 }
 constraint drop _all
 constraint 1 [y]u = 1
-quietly sspace (u L.u, state) (y u, noerror noconstant), constraints(1) covstate(diagonal)
+quietly sspace (u L.u, state noconstant) (y u, noerror noconstant), constraints(1) covstate(diagonal)
 display "ar1-equivalence coef ok: " (abs(_b[u_Lu] - .673299) < .0005)
 display "ar1-equivalence var ok: "  (abs(_b[var_u] - .250004) < .0005)
 display "ar1-equivalence ll ok: "   (abs(e(ll) - (-218.04181)) < .001)
@@ -28,13 +28,13 @@ display "ar1-equivalence ll ok: "   (abs(e(ll) - (-218.04181)) < .001)
 set seed 5
 gen z = y + rnormal(0,0.4)
 constraint 2 [z]u = 1
-quietly sspace (u L.u, state) (z u, noconstant), constraints(2) covstate(diagonal) smstates(sm)
+quietly sspace (u L.u, state noconstant) (z u, noconstant), constraints(2) covstate(diagonal) smstates(sm)
 display "noisy ll at sm-custom optimum ok: " (abs(e(ll) - (-310.16419)) < .001)
 display "noisy var(e) ok: " (abs(_b[var_ez] - .1617) < .002)
 quietly summarize sm_u
 display "smoothed state sd ok: " (abs(r(sd) - .592) < .03)
 * identity normalization: same ll, scale in the loading
-quietly sspace (u L.u, state) (z u, noconstant)
+quietly sspace (u L.u, state noconstant) (z u, noconstant)
 display "identity ll invariant ok: " (abs(e(ll) - (-310.16419)) < .001)
 display "identity loading = sqrt(var) ok: " (abs(_b[z_u] - .5062) < .005)
 constraint drop _all

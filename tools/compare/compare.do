@@ -4223,4 +4223,61 @@ display "PIN y4.armagap.rc " _rc
 display "PIN y4.armagap.ll " %21.15g e(ll)
 constraint drop _all
 
+* Y5. e(b) and e(V) of arima with sigma as their last column (tea from
+* v1.6.109), and a constant in a state equation of sspace written in
+* the covariance form (tea from v1.6.109; the default, as in Stata).
+use nile, clear
+quietly tsset year
+capture noisily quietly arima flow, ar(1) vce(oim)
+capture matrix y5b = e(b)
+capture matrix y5v = e(V)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = colsof(y5b)
+capture scalar zzpin2 = colsof(y5v)
+display "PIN y5.arima.eb.cols " zzpin " " zzpin2
+scalar zzpin = .
+capture scalar zzpin = y5b[1,3]
+display "PIN y5.arima.eb.sigma " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = sqrt(y5v[3,3])
+display "PIN y5.arima.se.sigma " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = sqrt(y5v[2,2])
+display "PIN y5.arima.se.ar " %21.15g zzpin
+* the covariance form: a level with a drift, and a stationary state with a mean
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev, state) (flow lev, noconstant), constraints(1 2) covstate(diagonal)
+display "PIN y5.cov.drift.rc " _rc
+display "PIN y5.cov.drift.ll " %14.5f e(ll)
+capture matrix y5b = e(b)
+scalar zzpin = .
+capture scalar zzpin = colsof(y5b)
+display "PIN y5.cov.drift.k " zzpin
+generate double y5d = D.flow
+constraint 3 [y5d]u = 1
+capture noisily quietly sspace (u L.u, state) (y5d u, noerror noconstant), constraints(3) covstate(diagonal)
+display "PIN y5.cov.statcons.rc " _rc
+display "PIN y5.cov.statcons.ll " %14.5f e(ll)
+capture noisily quietly sspace (u L.u, state noconstant) (y5d u, noerror noconstant), constraints(3) covstate(diagonal)
+display "PIN y5.cov.nocons.ll " %14.5f e(ll)
+* a random walk in the covariance form without a constant: the start is
+* diffuse without an option (tea from v1.6.109; tea's option diffuse is not Stata's)
+capture noisily quietly sspace (lev L.lev, state noconstant) (flow lev, noconstant), constraints(1 2) covstate(diagonal)
+display "PIN y5.cov.rw.rc " _rc
+display "PIN y5.cov.rw.ll " %14.5f e(ll)
+* a level and a stationary state beside it
+constraint 4 [flow]c = 1
+capture noisily quietly sspace (lev L.lev, state noconstant) (c L.c, state noconstant) (flow lev c, noerror noconstant), constraints(1 2 4) covstate(diagonal)
+display "PIN y5.cov.mixed.rc " _rc
+display "PIN y5.cov.mixed.ll " %14.4f e(ll)
+* what Stata calls the columns of e(b) in the covariance form with a state constant
+capture noisily quietly sspace (lev L.lev, state) (flow lev, noconstant), constraints(1 2) covstate(diagonal)
+local zzn ""
+capture local zzn : colfullnames e(b)
+display "PROBE y5.cov.names `zzn'"
+constraint drop _all
+
 display "PIN z.done 1"

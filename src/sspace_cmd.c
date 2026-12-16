@@ -60,6 +60,7 @@ typedef struct {
     int  ld[SP_MAXY][SP_MAXS];
     int  covstate_diag;                 /* 0 identity (default), 1 diagonal */
     int  diffuse;                       /* 1: Pinf=I, no stationarity req */
+    int  scons[SP_MAXS], i_sc[SP_MAXS], nscons;   /* a constant in a state equation (v1.6.109) */
     /* parameter layout (mean/constrainable first):
      * obs-eq state coefs | obs constants | state transition coefs
      * then variances: state (if diag & err) then obs (if err) */
@@ -80,6 +81,37 @@ static int sp_state_idx(const SpSpec *sp, const char *nm){
     return -1;
 }
 
+/* The constants of the state equations (v1.6.109; until then a state
+ * equation of the covariance form had none, with or without noconstant,
+ * where Stata's has one unless noconstant).  As in the error form: the
+ * states are a path without error, d(t) = c + T d(t-1), and a remainder
+ * that the filter is run on; each observation less Z d(t).  The path
+ * starts at d1: the mean of the part of the states that is stable, 0
+ * along the directions that start diffuse (ss_start_roots). */
+static int ss_start_roots(int m, int force_diffuse, const double *T, const double *R, int r, double *Pst, double *Pinf,
+                    const double *cvec, double *d1);
+static int sp_detpath(int m, int ny, long Tn, const double *Z, const double *T, const double *cvec,
+                      const double *d1, double *w, double *dpath)
+{
+    double d[SP_MAXS], dn[SP_MAXS];
+    for(int i = 0; i < m; i++){ if(!isfinite(d1[i])) return 1; d[i] = d1[i]; }
+    for(long t = 0; t < Tn; t++){
+        if(dpath) memcpy(dpath + (size_t)t*m, d, (size_t)m*sizeof(double));
+        for(int e = 0; e < ny; e++){
+            if(isnan(w[(size_t)e*Tn + t])) continue;
+            double v = 0;
+            for(int j = 0; j < m; j++) v += Z[(size_t)j*ny + e]*d[j];
+            w[(size_t)e*Tn + t] -= v;
+        }
+        for(int i = 0; i < m; i++){
+            double v = cvec[i];
+            for(int j = 0; j < m; j++) v += T[(size_t)j*m + i]*d[j];
+            dn[i] = v;
+        }
+        memcpy(d, dn, (size_t)m*sizeof(double));
+    }
+    return 0;
+}
 static double sp_negll(const gsl_vector *x, void *params)
 {
     SpSpec *sp = params;
@@ -124,16 +156,28 @@ static double sp_negll(const gsl_vector *x, void *params)
     for(int e = 0; e < ny; e++)
         Hd[e] = sp->yerr[e]
               ? exp(2.0*gsl_vector_get(x, sp->nfree + sp->v_y[e])) : 0.0;
-    if(sp->diffuse){
-        memset(Pst, 0, (size_t)m*m*sizeof(double));
-        for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
-    } else {
-        if(ss_lyapunov(T, RQR, m, Pst)) return 1e30;
-        for(int i = 0; i < m*m; i++) if(!isfinite(Pst[i]) || fabs(Pst[i]) > 1e12) return 1e30;
-        double Pchk[SP_MAXS*SP_MAXS];
-        memcpy(Pchk, Pst, (size_t)m*m*sizeof(double));
-        for(int i = 0; i < m; i++) Pchk[(size_t)i*m + i] += 1e-10;
-        if(LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'U', m, Pchk, m) != 0) return 1e30;
+    /* The start (v1.6.109: as in the error form, and as in Stata).  Where
+     * the transition has all its roots inside the circle, the stationary
+     * covariance; where some are on it or outside, those directions start
+     * diffuse and the rest at their stationary covariance.  Until 1.6.108
+     * such a model needed the option diffuse, and without it every value
+     * of the likelihood was refused: the command printed a table of its
+     * starting values, a log likelihood of -1e30 and returned 0.  The
+     * option still makes every state diffuse. */
+    double cvec[SP_MAXS] = {0}, d1[SP_MAXS] = {0};
+    for(int s = 0; s < m; s++) cvec[s] = sp->scons[s] ? th[sp->i_sc[s]] : 0.0;
+    {
+        double Rs[SP_MAXS*SP_MAXS] = {0};
+        int rr = 0;
+        for(int s = 0; s < m; s++) if(sp->serr[s]){ Rs[(size_t)rr*m + s] = sqrt(RQR[(size_t)s*m + s]); rr++; }
+        int kd = ss_start_roots(m, sp->diffuse, T, Rs, r, Pst, Pinf, sp->nscons ? cvec : NULL, d1);
+        if(kd < 0) return 1e30;
+        if(kd == 0){
+            double Pchk[SP_MAXS*SP_MAXS];
+            memcpy(Pchk, Pst, (size_t)m*m*sizeof(double));
+            for(int i = 0; i < m; i++) Pchk[(size_t)i*m + i] += 1e-10;
+            if(LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'U', m, Pchk, m) != 0) return 1e30;
+        }
     }
     SSModel M = { m, ny, r > 0 ? r : 1, Z, Hd, T, R, Q, a1, Pst, Pinf };
     long Tn = sp->Tn;
@@ -145,9 +189,17 @@ static double sp_negll(const gsl_vector *x, void *params)
             w[(size_t)e*Tn + t] = isnan(v) ? NAN : v - mu;
         }
     }
-    double ll = ss_loglik(&M, w, Tn, NULL, NULL);
+    if(sp->nscons && sp_detpath(m, ny, Tn, Z, T, cvec, d1, w, NULL)){ free(w); return 1e30; }
+    long nsteps = 0, nval = 0;
+    for(long q = 0; q < (long)ny*Tn; q++) if(!isnan(w[q])) nval++;
+    double ll = ss_loglik(&M, w, Tn, NULL, &nsteps);
     free(w);
     if(!isfinite(ll)) return 1e30;
+    /* as in the error form: an observation with no variance at all is
+     * left out by the filter, and what is left is not this model's
+     * likelihood (until 1.6.108 a model with no error anywhere printed a
+     * log likelihood of 0 and returned 0) */
+    if(nsteps < nval) return 1e30;
     return -ll;
 }
 static void sp_negll_df(const gsl_vector *x, void *params, gsl_vector *g)
@@ -308,10 +360,9 @@ static int em_nullbasis(const double *M, int m, int dim, double *basis)
         for(int i = 0; i < m; i++) basis[(size_t)j*m + i] = VT[(size_t)i*m + (m - dim + j)];
     return 0;
 }
-static int em_start(const EmSpec *sp, const double *T, const double *R, int r, double *Pst, double *Pinf,
+static int ss_start_roots(int m, int force_diffuse, const double *T, const double *R, int r, double *Pst, double *Pinf,
                     const double *cvec, double *d1)
 {
-    int m = sp->ns;
     memset(Pinf, 0, (size_t)m*m*sizeof(double));
     memset(Pst, 0, (size_t)m*m*sizeof(double));
     /* d1: where the part of the states that the constants of the state
@@ -319,7 +370,7 @@ static int em_start(const EmSpec *sp, const double *T, const double *R, int r, d
      * directions any start will do, and 0 is taken; the stable part
      * starts at its mean. */
     if(d1) memset(d1, 0, (size_t)m*sizeof(double));
-    if(sp->force_diffuse){
+    if(force_diffuse){
         for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
         return m;
     }
@@ -436,6 +487,11 @@ static int em_start(const EmSpec *sp, const double *T, const double *R, int r, d
         for(int q = 0; q < m*m; q++){ if(fabs(Pinf[q]) < 1e-13) Pinf[q] = 0.0; else if(fabs(Pinf[q] - 1.0) < 1e-13) Pinf[q] = 1.0; }
     }
     return k;
+}
+static int em_start(const EmSpec *sp, const double *T, const double *R, int r, double *Pst, double *Pinf,
+                    const double *cvec, double *d1)
+{
+    return ss_start_roots(sp->ns, sp->force_diffuse, T, R, r, Pst, Pinf, cvec, d1);
 }
 static void em_theta(const EmSpec *sp, const double *u, double *th)
 {
@@ -1329,6 +1385,8 @@ int do_sspace(Cmd *c)
             if(!tok){ tea_err("sspace: empty state equation\n"); return 198; }
             snprintf(sp.snames[sp.ns], 33, "%s", tok);
             sp.serr[sp.ns] = strstr(comma+1, "noerror") ? 0 : 1;
+            sp.scons[sp.ns] = !(em_opt_word(comma+1, "noconstant") || em_opt_word(comma+1, "nocons"));
+            if(sp.scons[sp.ns]) sp.nscons++;
             sp.ns++;
         }
     }
@@ -1398,6 +1456,7 @@ int do_sspace(Cmd *c)
     for(int e = 0; e < sp.ny; e++) sp.i_c[e] = sp.ycons[e] ? Km++ : -1;
     for(int s = 0; s < sp.ns; s++)
         for(int j = 0; j < sp.ntr[s]; j++) sp.i_tr[s][j] = Km++;
+    for(int s = 0; s < sp.ns; s++) sp.i_sc[s] = sp.scons[s] ? Km++ : -1;
     sp.Km = Km;
     sp.nvar_s = 0;
     for(int s = 0; s < sp.ns; s++)
@@ -1418,6 +1477,8 @@ int do_sspace(Cmd *c)
         for(int j = 0; j < sp.ntr[s]; j++)
             snprintf(mnames[sp.i_tr[s][j]], 33, "[%s]L.%s",
                      sp.snames[s], sp.snames[sp.tr[s][j]]);
+    for(int s = 0; s < sp.ns; s++)
+        if(sp.scons[s]) snprintf(mnames[sp.i_sc[s]], 33, "[%s]_cons", sp.snames[s]);
     /* ---- constraints ---- */
     char cnl[256] = "";
     sp.ncns = 0;
@@ -1523,6 +1584,12 @@ int do_sspace(Cmd *c)
             gsl_multimin_fdfminimizer_free(mz);
             gsl_vector_free(x0);
         }
+    }
+    if(!(ll > -1e29)){
+        /* no value of the likelihood at any start: an error, not a table (v1.6.109) */
+        tea_err("sspace: the likelihood could not be evaluated at any of the starting values\n");
+        free(mnames); free(sp.tp); free(sp.Nb); free(y);
+        return 430;
     }
     double th[SP_MAXPAR];
     for(int i = 0; i < Km; i++){
@@ -1674,10 +1741,14 @@ int do_sspace(Cmd *c)
         for(int e = 0; e < ny; e++)
             Hd[e] = sp.v_y[e] >= 0 ? var_out[sp.v_y[e]] : 0.0;
         int init_ok = 1;
-        if(sp.diffuse){
-            memset(Pst, 0, (size_t)m*m*sizeof(double));
-            for(int i2 = 0; i2 < m; i2++) Pinf[(size_t)i2*m + i2] = 1.0;
-        } else init_ok = !ss_lyapunov(T, RQR, m, Pst);
+        double cvec[SP_MAXS] = {0}, d1[SP_MAXS] = {0};
+        for(int s2 = 0; s2 < m; s2++) cvec[s2] = sp.scons[s2] ? th[sp.i_sc[s2]] : 0.0;
+        {
+            double Rs[SP_MAXS*SP_MAXS] = {0};
+            int rr = 0;
+            for(int s2 = 0; s2 < m; s2++) if(sp.serr[s2]){ Rs[(size_t)rr*m + s2] = sqrt(RQR[(size_t)s2*m + s2]); rr++; }
+            init_ok = ss_start_roots(m, sp.diffuse, T, Rs, r3, Pst, Pinf, sp.nscons ? cvec : NULL, d1) >= 0;
+        }
         if(init_ok){
             SSModel M = { m, ny, r3 > 0 ? r3 : 1, Z, Hd, T, R, Q, a1, Pst, Pinf };
             double *w = malloc((size_t)ny*Tn*sizeof(double));
@@ -1689,7 +1760,13 @@ int do_sspace(Cmd *c)
                 }
             }
             double *ahat = malloc((size_t)Tn*m*sizeof(double));
+            double *dpath = NULL;
+            if(sp.nscons){
+                dpath = malloc((size_t)Tn*m*sizeof(double));
+                if(sp_detpath(m, ny, Tn, Z, T, cvec, d1, w, dpath)){ free(dpath); dpath = NULL; }
+            }
             ss_smooth(&M, w, Tn, ahat, NULL, NULL, NULL);
+            if(dpath){ for(long q = 0; q < Tn*m; q++) ahat[q] += dpath[q]; free(dpath); }
             for(int s = 0; s < m; s++){
                 char vn[65];
                 snprintf(vn, sizeof vn, "%s_%s", stub, sp.snames[s]);
