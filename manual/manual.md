@@ -327,6 +327,24 @@ form.  Stata expands an undefined “`` `c(name)' ``” to nothing and goes
 on; tea does not, because a do-file that reads “`` `c(username)' ``”
 would otherwise run to the end with an empty string in its place.
 
+## Do-files that run do-files: `do`, `args`
+
+    do prepare                        // prepare.do
+    do plots.do lgdp trend "Figure 1"
+
+A do-file has locals of its own, as in Stata: it does not see the
+locals of the do-file that ran it, and it leaves none behind.  (Until
+v1.6.104 the two shared one set.)  Globals and scalars are shared.
+What follows the file name is handed over: `` `1' ``, `` `2' ``, ...
+are the arguments, one for each word or for each text in double
+quotes, and `` `0' `` is all of them as typed.
+
+    args y trend title                // in plots.do: local y is `1', trend is `2' ...
+
+`args` gives the arguments names.  A name without an argument is an
+empty macro.  `#delimit ;` works in a block (`foreach`, `while`, `if`)
+as it does outside one.
+
 ## Control flow
 
     * Conditional
@@ -469,6 +487,8 @@ Excel import is NATIVE: tea reads .xlsx itself (including cached
 formula values and multi-sheet workbooks) with no external converter —
 identically on Linux, macOS, and in the browser, where a dragged-in
 workbook imports directly.  Only .ods still uses ssconvert/libreoffice.
+A cell that holds an error of the workbook (`#N/A`, `#DIV/0!`) is a
+missing value, and its column stays numeric.
 
 `cellrange(A17[:AF22000])` restricts an Excel import to a sheet
 rectangle — real workbooks (the UN WPP file) carry title junk above the
@@ -542,11 +562,14 @@ prompt, not inside a loop or block.
     save "out.tea", replace            // native tea format
     export delimited "out.csv", replace
     export delimited "out.tsv", replace
+    export excel x y using "out.xlsx" if year > 2000, firstrow(variables) replace
 
 **Format choice.** Use `.dta` if the data will be read by Stata. Use
 `.tea` if it’s a temporary file between `tea` sessions (faster to
 read/write, no readstat overhead). Use `.csv` or `.tsv` if a
-non-statistical tool will consume the data.
+non-statistical tool will consume the data.  `export excel` writes the
+`.xlsx` format; under a name ending in `.xls` it writes that format too
+and says so, since tea has no writer for the old binary one.
 
 ## Generating and modifying variables
 
@@ -571,6 +594,12 @@ a number where a string is, stops the command with "type mismatch"
 
 Convert first, with `real()`, `string()`, `destring` or `tostring`.  The
 one mixed operation is duplication: `"ab" * 3` is `ababab`.
+
+What the two commands print is what Stata prints: `generate` nothing,
+or `(n missing values generated)`; `replace` the number of values that
+are no longer what they were, `(n real changes made)`, and how many of
+them became missing.  A value replaced by itself is no change.  (Until
+v1.6.104 both printed tea's own `(n values changed)`.)
 
 A condition holds when it is not 0, and a missing value is not 0.  So
 `keep if x` keeps the rows where `x` is missing, `. & 1` is 1, `!.` is
@@ -690,6 +719,7 @@ disables it entirely.
     describe                          // all variables
     describe gdp pop                  // just these two
     describe gdp*                     // wildcards work
+    describe, short                   // the numbers of rows and of variables only
 
 Shows variable name, storage type, display format, and variable label.
 
@@ -867,6 +897,23 @@ master only, 2 = using only, 3 = matched.
 certainly want a different operation (`joinby`-style cross product, or
 an explicit deduplication before merging).
 
+## `joinby`: every pair of rows with the same key
+
+    joinby id using other.dta                       // each row of id in memory with each in the file
+    joinby id using other.dta, unmatched(both)      // and the rows without a partner
+    joinby using other.dta, unmatched(master) _merge(m)
+
+Where `merge` needs the key to be unique on one side, `joinby` forms
+every combination: three rows of `id` 1 in memory and two in the file
+give six rows.  Without a list of variables the key is the variables
+the two datasets have in common.  Rows without a partner are dropped
+unless `unmatched()` keeps them: `master`, `using` or `both`; then
+`_merge` (or the variable `_merge()` names) is 1 for a row that was
+only in memory, 2 for one only in the file, 3 for a pair.  A variable
+that is in both datasets and not in the key keeps the value it has in
+memory.  The result is sorted by the key.  `update` and `replace` are
+not there.
+
 ## `append`
 
     append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]
@@ -931,6 +978,22 @@ missing where the expression is.  The cut points are the quantiles of
 the expression on the rows of `if` and `in` (those `summarize, detail`
 reports; `nquantiles(2)`, the median, is the default), or
 the values of the variable `cutpoints()` names.  `altdef` is not there.
+
+## Quantiles as data: `pctile` and `_pctile`
+
+    pctile dec = income, nquantiles(10) genp(pc)   // the nine deciles, in rows 1 to 9
+    pctile med = income                            // the median, in row 1
+    _pctile income, percentiles(10 50 90)          // r(r1) r(r2) r(r3)
+    _pctile income [fweight=n], nquantiles(4)      // the quartiles in r(r1) to r(r3)
+
+`pctile` writes the quantiles of the expression into the first rows of
+a new variable (`nquantiles(#)` of them less one; 2, the median, is the
+default) and, with `genp()`, the percentages they stand for into
+another.  `_pctile` leaves them in `r(r1)`, `r(r2)`, ...; it takes
+`nquantiles()` or `percentiles()`, a list of numbers above 0 and below
+100.  Both take `if`, `in` and weights, and both use the rule of
+`summarize, detail`, so `_pctile x, p(50)` is `r(p50)`.  `altdef` is not
+there.
 
 ## Parts of a string: `split`
 
@@ -1327,7 +1390,7 @@ variable less the fitted means).  An instrument must be a variable
 
 ## `xtabond`: Arellano-Bond dynamic panel GMM
 
-    xtabond y [x...], lags(1) [noconstant maxldep(#) twostep robust]
+    xtabond y [x...], lags(1) [noconstant maxldep(#) twostep robust | vce(robust)]
 
 Difference GMM for dynamic panels: the model in first differences,
 with GMM-style (non-collapsed) instruments — at time $t$, the levels
@@ -1335,7 +1398,9 @@ $y_{i1},\dots,y_{i,t-2}$, optionally capped by `maxldep()` — and
 strictly exogenous regressors instrumented by their own differences.
 One-step estimation uses the Arellano-Bond $H$ weight (tridiagonal
 $2,-1$); `twostep` re-weights with the one-step residual moments.
-`robust` gives the panel-clustered sandwich.  The Sargan statistic is
+`robust`, or `vce(robust)`, gives the panel-clustered sandwich for the
+one-step estimator and, with `twostep`, Windmeijer's (2005)
+finite-sample correction, as in Stata.  The Sargan statistic is
 reported and posted as `e(sargan)`; `e(N)` and `e(N_g)` are the
 observations and the panels used.  The coefficients are under the names
 the table shows: `_b[L.y]` for the lagged dependent variable and each
@@ -1349,9 +1414,22 @@ the same table.  The one-step and the two-step standard errors agree
 with Stata's from v1.6.88 (the one-step ones were too large by the
 square root of 2 before).
 
-Honest caveats, printed where relevant: the Windmeijer correction for
-two-step standard errors is staged (two-step conventional SEs are
-known to be downward biased); the AR(1)/AR(2) autocorrelation tests
+**Two-step standard errors.**  The conventional ones (`twostep` alone)
+are known to be too small, and the table says so.  The second-step
+weight is built from the first-step estimate, and the conventional
+variance $V_2$ takes it as given.  With $D$ the derivative of the
+second-step estimate with respect to the first, `twostep robust`
+reports
+
+$$V = V_2 + D V_2 + V_2 D' + D V_1 D',$$
+
+$V_1$ being the robust variance of the first step.  (Until v1.6.104
+`twostep robust` printed the uncorrected sandwich, with a note that
+Stata's standard errors were not those.)  The correction is checked
+against an independent computation in which $D$ is taken by finite
+differences (`tools/referee_xtabond_windmeijer.py`).
+
+Honest caveats: the AR(1)/AR(2) autocorrelation tests
 are staged; only `lags(1)` is accepted in this release.  The
 implementation is verified against an independently written GMM
 referee to every reported digit (see `KNOWN_BUGS.md`, v1.6.42).
@@ -1476,6 +1554,7 @@ uses residuals computed from the *original* $X$ (this is the correct
     arima y, arima(p d q) [noconstant]
     arima y, arima(p d q) tolerance(1e-12) iterate(300)   // read, see below
     arima y x1 x2, arima(1 0 1)                   // ARMAX with two exog
+    arima y, ar(1/2) ma(1)                        // the same model as arima(2 0 1)
 
 Specifies an ARIMA$(p, d, q)$ model: AR order $p$, difference order $d$,
 MA order $q$. Exogenous regressors can be included (then the model is
@@ -1497,6 +1576,26 @@ differ from Stata (see COMPATIBILITY.md):
   points on a flat maximum.
 
 - Standard errors for constants/exog in ARMAX are asymptotic.
+
+`ar()` and `ma()` take the lags 1 to $p$ as a list (`ar(1/2)`,
+`ar(1 2)`).  A list with a gap, `ar(1 3)`, is another model and is
+refused.  So is a sample with a hole in it, a missing value or a
+missing period between the first and the last observation: until
+v1.6.104 the rows on either side were joined without a word.  Rows
+without data at the end of the sample are left out, as they are when
+`tsappend` has added them.
+
+**Forecasts.**  After `arima`,
+
+    tsappend, add(8)                  // eight more periods, every variable missing
+    predict f                         // xb: the one-step forecast of the modeled series
+    predict fy, y                     // the forecast in levels, when the model has d = 1
+    predict e, residuals              // also r, resid, ...; yresiduals in levels
+
+In the rows beyond the data the forecast is the one the model gives
+from the last observation on.  `mse`, `stdp`, `dynamic()`, `t0()` and
+`structural` are not there and are refused.  `tsappend, add(#)` adds
+the periods to every panel; `last()` is not there.
 
 **Convergence options.** Stata's `tolerance()`, `ltolerance()`,
 `nrtolerance()` and `iterate()` are read, so a do-file that gives them
@@ -2022,21 +2121,46 @@ Series options:
 - `sort` for `line` and `connected`;
 - for lowess `bwidth(#)` (default 0.8), `mean`, `adjust`;
 - for `bar` and `area`: `color()` or `fcolor()` for the fill, `lcolor()`
-  for the outline, `base(#)`, `barwidth(#)`.
+  for the outline, `base(#)`, `barwidth(#)`;
+- `yaxis(2)` puts the plot on a second y axis, at the right.
+
+The range plots take two y variables and x:
+
+    twoway (rarea lo hi year, color(gs12)) (line y year)     // a band, and the line in it
+    twoway (rcap lo hi year) (scatter y year)                // spikes with caps
+    twoway (rline lo hi year) | (rspike lo hi year) | (rbar lo hi year, barwidth(.5))
+
+They take `color()`, `lcolor()`, `lpattern()`, `lwidth()`, `sort` and
+`yaxis(2)`; weights are refused.
+
+The names of options may be shortened as in Stata: `lw()`, `lp()`,
+`lc()`, `mc()`, `ms()`, `ysc()`, `xsc()`, `yli()`, `xli()`, `yti()`,
+`xti()`, `ti()`, `sub()`, `ylab()`, `xlab()`, `leg()`, `yax()`.  The
+line patterns are `solid`, `dash`, `dot`, `dash_dot`, `shortdash`,
+`shortdash_dot`, `longdash`, `longdash_dot` and `blank`; another name,
+or a pattern given as a formula, is drawn solid and named in the
+warning.
 
 Options of the graph:
 
 - `title()`, `subtitle()`, `xtitle()`, `ytitle()`, `note()`;
 - `legend(off)`, `legend(order(1 "text" 2 "text"))` for the keys shown,
   their order and their text, `legend(label(2 "text"))` for one key,
-  `legend(position(#))` for the corner or side of the plot (clock
-  positions; the legend is always inside the plot).  A key's text is
-  the variable's label, or its name if it has none;
+  `legend(position(#))` for its place by the clock, `ring(0)` to put
+  it inside the plot, `cols(#)` or `rows(#)` for its shape.  As in
+  Stata the legend is outside the plot, under it, unless told
+  otherwise: `position(12)` is above, `3` at the right, `9` at the
+  left, and with `ring(0)` the same numbers are places inside the
+  plot.  (Until v1.6.104 it was always inside, at the top left.)  A
+  key's text is the variable's label, or its name if it has none;
 - `yline()` and `xline()`: one or more values, with `lcolor()`,
   `lpattern()`, `lwidth()`; both can be given several times;
 - `ylabel()` and `xlabel()`: a rule `a(step)b`, a list of values, or
   `#n` for about n ticks; then `format(%9.2f)` and `nogrid`;
-- `yscale(range(lo hi))`, `xscale(range(lo hi))`;
+- `yscale(range(lo hi))`, `xscale(range(lo hi))`; the range may be a
+  list or a rule, `ysc(r(-.06(.01).06))`, and its ends count;
+- for the second y axis: `ytitle("text", axis(2))`,
+  `ylabel(..., axis(2))`, `yscale(range(lo hi) axis(2))`;
 - `name(NAME[, replace])` and `saving(FILE[, replace])`.
 
 As in Stata, an option of the graph given inside a plot (`xline()`,
@@ -2062,7 +2186,7 @@ draws the graph once for each group of the variables (up to four), in
 a grid.  A panel's title is the value of its group, its value label if
 it has one.  Every panel has the axes of all, so the panels can be
 compared; `xrescale`, `yrescale` or `rescale` inside `by()` give each
-its own.  The legend is drawn once, in the first panel.
+its own.  The legend is drawn once, under the panels.
 
 Inside `by()`: `total` adds a panel of all the rows; `rows(#)` or
 `cols(#)` shape the grid (it is about square otherwise); `title()`,
@@ -2162,6 +2286,20 @@ panel).  Reusing a name without `replace` is error 110.
 composes stored graphs in a grid — panels nest as scaled SVG, so the
 result stays a crisp vector.  `graph dir` lists the registry;
 `graph drop NAME|_all` clears it.
+
+    graph save u_l, replace               // Stata: u_l.gph
+    graph combine u_l.gph u_r.gph, rows(1)
+
+Stata's `graph save` writes a file in a format of its own, `.gph`,
+which tea neither writes nor reads.  tea keeps the graph under the name
+of the file and writes `u_l.svg`, with a note; `graph combine` then
+finds `u_l.gph` under that name.  A do-file that saves its panels and
+combines them runs as it stands, within one session.
+
+`graph export FILE.svg` writes the graph, and `FILE.png` does through
+`rsvg-convert` or `inkscape`.  For any other format (`.emf`, `.pdf`,
+`.eps`, `.wmf`, `.tif`) tea writes `FILE.svg` and a warning says so.
+(Until v1.6.104 that was an error.)
 
 A worked example on bundled data:
 
@@ -2377,8 +2515,8 @@ we may revisit based on testing.
   identical).
 
 - **`xtabond` is difference GMM only** (v1.6.42): `lags(1)`,
-  no system GMM (`xtdpdsys`), Windmeijer correction and AR tests
-  staged.
+  no system GMM (`xtdpdsys`); the AR tests are staged.  Two-step
+  robust standard errors carry Windmeijer's correction from v1.6.105.
 
 - **VAR yes, VECM no.** `var`/`vargranger`/`irf`/`lpirf` and the
   Johansen rank test (`vecrank`) are implemented; full VECM
@@ -2402,10 +2540,11 @@ we may revisit based on testing.
 ## Graphics
 
 `scatter`, `line`, `tsline`, `histogram`, `kdensity`, multi-series
-`twoway` (lowess, fitted lines, bars, areas), `by()` panels,
+`twoway` (lowess, fitted lines, bars, areas, range plots, a second y
+axis), `by()` panels,
 `graph bar` and `graph hbar`, `graph box` with two-level `over()`, and
 `graph combine` cover the everyday cases (see the Graphics chapter).
-There are no pie or dot charts, no second axis, and no graph editor;
+There are no pie or dot charts and no graph editor;
 for figures beyond
 these, `export delimited` and pipe to Python / R / gnuplot.
 
@@ -2789,13 +2928,14 @@ A quick reference for Stata users adapting to `tea`.
   `height(#)` give the size in pixels).  With neither installed (Debian
   and Ubuntu: `apt install librsvg2-bin`), and in the browser edition,
   which can call no program, the graph is written as `name.svg` instead
-  and a warning says so.  Any other format (`name.pdf`) is an error.
+  and a warning says so.  For any other format (`name.pdf`, `name.emf`)
+  `name.svg` is written too, with a warning (an error until v1.6.104).
 
 - `program define`, `syntax`, and Mata are absent.
 
 ## Stata commands that don’t exist in tea
 
-- Data management: `joinby`, `cross`, `stack`, `xpose`, `pctile`.
+- Data management: `cross`, `stack`, `xpose`.
   Programming: matrix expressions beyond a matrix times or divided by
   a number.
 

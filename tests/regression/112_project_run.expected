@@ -20,48 +20,14 @@ number of observations set to 40
   40
 line 37: tsappend: last() is not available; give the number of periods in add(#)
 198
-
-ARIMA model                                     Observations    =       40
-Sample (after differencing): 40 obs
-Log-likelihood = 54.9759                          
-
-------------------------------------------------------------------------------
-           z |   Estimate  Std. error      z p-value   lower 95%   upper 95%
--------------+----------------------------------------------------------------
-ARMA model   |
-       _cons |    1.02902     .127411    8.08 0.000      .779296     1.27874
-AR           |
-         ar1 |    1.90913    .0335406   56.92 0.000      1.84339     1.97487
-         ar2 |   -.983509    .0361776  -27.19 0.000     -1.05442    -.912602
-/sigma       |
-       sigma |   .0543966
-------------------------------------------------------------------------------
-Iterations: 51.  Exact ML via the Kalman filter (state-space engine).
-Standard errors: outer product of gradients (vce(oim) for the observed information).
+    54.98 40
 (4 missing values generated)
   44
   40
  0.000000
 arima: ar(1 3): tea has the lags 1 to p without a gap, ar(1/p); a list with a gap is another model
 198
-
-ARIMA model                                     Observations    =       39
-                                                D.z                 
-Sample (after differencing): 39 obs
-Log-likelihood = 43.8556                          
-
-------------------------------------------------------------------------------
-           z |   Estimate  Std. error      z p-value   lower 95%   upper 95%
--------------+----------------------------------------------------------------
-ARMA model   |
-       _cons |    .190201     .274115    0.69 0.488     -.347054     .727456
-AR           |
-         ar1 |    .947163    .0731178   12.95 0.000      .803855     1.09047
-/sigma       |
-       sigma |   .0763371
-------------------------------------------------------------------------------
-Iterations: 110.  Exact ML via the Kalman filter (state-space engine).
-Standard errors: outer product of gradients (vce(oim) for the observed information).
+    43.86 39
 (1 missing value generated)
  0.000000
 predict: mse is not available after arima (tea has xb, y, residuals, yresiduals)
@@ -130,9 +96,9 @@ Dataset in memory
    6.| 1        | q        | 11       | 102      | cc       | 3        |
    7.| 2        | r        | 20       | 200      | dd       | 3        |
    8.| 4        | s        | 40       | .        |          | 1        |
-line 102: joinby: update and replace are not available
+line 106: joinby: update and replace are not available
 198
-line 104: joinby: key variables not found
+line 108: joinby: key variables not found
 111
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
      +          +          +
@@ -152,11 +118,11 @@ line 104: joinby: key variables not found
 9.73 57.485 460.25 33.405 140.36
 91.9
 429.3 538.35 665.5
-line 122: pctile: variable dec already defined
+line 126: pctile: variable dec already defined
 110
-line 124: _pctile: percentiles() are above 0 and below 100
+line 128: _pctile: percentiles() are above 0 and below 100
 198
-line 127: warning: export excel: /tmp/tea_t112.xls is written in the .xlsx format; tea does not write the old .xls format
+line 131: warning: export excel: /tmp/tea_t112.xls is written in the .xlsx format; tea does not write the old .xls format
 (saved /tmp/tea_t112.xls: 10 observations, 3 variables)
 number of observations set to 800
 Arellano-Bond dynamic panel GMM                Observations    =      600

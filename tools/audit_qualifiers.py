@@ -70,6 +70,8 @@ REPORT = [
     (PANEL, "twoway (histogram invest) (kdensity invest)"),
     (PANEL, "scatter invest value, by(hi)"),
     (PANEL, "graph bar invest, over(hi)"),
+    (PANEL, "twoway (rarea invest value year)"),
+    (PANEL, "twoway (line invest year) (scatter value year, yaxis(2))"),
     (SERIES, "arima lp, arima(1,1,0)"),
     (SERIES, "newey lp t, lag(2)"),
     (SERIES, "dfuller lp"),
@@ -90,7 +92,7 @@ DATA = [
     "save o.dta, replace", "export delimited using o.csv, replace",
     "export excel using o.xlsx, replace",
     "order capital", "rename invest inv", "xtset firm year", "compress",
-    "isid firm year",
+    "isid firm year", "pctile pq = invest, nquantiles(4)",
 ]
 # After `regress invest value capital`.
 POST = ["predict yhat", "test value", "margins, dydx(value)", "estimates store a"]

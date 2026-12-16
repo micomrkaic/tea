@@ -8,14 +8,20 @@ any change keeps the manual and the implementation in agreement.*
 
 ```
   twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot
-      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x)
+      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x);
+            a range, (TYPE lower upper x): rarea rline rcap rspike rbar
       also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...
       by(vars[, total rows(#) cols(#) title() note() rescale]): a panel for each group, on the axes of all
       several y variables are several series; line and connected join points in data order unless sort
       per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust
-      global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 "text" ..) label(# "text") position(#))
+                  yaxis(2): on a second y axis, at the right
+      global: title() subtitle() xtitle() ytitle() note()
+              legend(off | order(1 "text" ..) label(# "text") position(#) ring(0) cols(#) rows(#)): under the plot unless
+                  position() says where by the clock; ring(0) puts it inside the plot
               yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)
+              ytitle("text", axis(2)) ylabel(.., axis(2)) yscale(range() axis(2)): the second y axis
               name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning
+      names of options may be shortened as in Stata: lw() lp() lc() mc() ms() ysc() xsc() yli() xli() yti() xti() ti() leg()
 ```
 
 ## `graph`
@@ -26,10 +32,12 @@ any change keeps the manual and the implementation in agreement.*
       graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots
       graph twoway ...                                            the same as twoway
       graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs
+      graph save FILE [, replace]                                 keep the graph under the name FILE and write FILE.svg
+            (tea has no .gph format; graph combine FILE.gph finds the graph kept under FILE)
       graph dir | graph drop NAME|_all                            registry
       graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);
             a PNG is made by rsvg-convert or inkscape; with neither installed, FILE.svg is written and a warning says so;
-            other formats (pdf) are an error
+            for another format (emf, pdf, eps) FILE.svg is written and a warning says so
 ```
 
 ## `scatter`
@@ -162,7 +170,7 @@ any change keeps the manual and the implementation in agreement.*
 ## `describe`
 
 ```
-  describe [varlist]                           show variables, types, formats
+  describe [varlist] [, short]                 show variables, types, formats
 ```
 
 ## `drop`
@@ -321,8 +329,9 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
 ## `arima`
 
 ```
-  arima y [exog], arima(p d q) [sarima(P D Q s) noconstant vce(opg|oim)]
+  arima y [exog], arima(p d q) | ar(1/p) ma(1/q) [sarima(P D Q s) noconstant vce(opg|oim)]
       exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms
+      then: predict v [, xb | y | residuals | yresiduals]; after tsappend the rows beyond the data hold forecasts
       e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)
             arima cpi unemp, arima(2 0 1)        ARMAX(2,1) with exog regressor
 ```
@@ -430,6 +439,13 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
   fillin varlist                                a row for every combination of the values; _fillin marks the rows added
 ```
 
+## `tsappend`
+
+```
+  tsappend, add(#)                              # periods after the last one (for each panel), every variable but time missing
+      e.g.  tsappend, add(8)   then   predict f, xb   after arima: the rows added hold the forecasts
+```
+
 ## `tsfill`
 
 ```
@@ -440,6 +456,28 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
 
 ```
   xtile newvar = exp [if] [in] [weight] [, nquantiles(#) cutpoints(var)]   quantile groups
+```
+
+## `pctile`
+
+```
+  pctile newvar = exp [if] [in] [weight] [, nquantiles(#) genp(newvar)]   the quantiles themselves, in the first rows of newvar
+      e.g.  pctile dec = income, nquantiles(10) genp(pct)
+```
+
+## `_pctile`
+
+```
+  _pctile exp [if] [in] [weight] [, nquantiles(#) | percentiles(numlist)]   quantiles in r(r1), r(r2), ...
+      e.g.  _pctile income, percentiles(10 50 90)   then   display r(r2)
+```
+
+## `joinby`
+
+```
+  joinby [varlist] using FILE [, unmatched(none|both|master|using) _merge(newvar)]
+      every row of the data with every row of the file that has the same values of varlist (all pairs within a group);
+      unmatched() keeps the rows only one side has, and _merge then tells 1 master, 2 using, 3 both
 ```
 
 ## `split`
@@ -476,10 +514,12 @@ Sort, reshape & combine
   gsort [+-]var [+-]var ...                    sort with per-key direction
   reshape long|wide stubs , i(idvars) j(jvar)  pivot wide<->long (in-place)
   merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file
+  joinby [varlist] using FILE [, unmatched(none|both|master|using) _merge(newvar)]
   append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below
   expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself
   fillin varlist                                a row for every combination of the values; _fillin marks the rows added
   tsfill [, full]                               a row for every time the data skip (after tsset or xtset)
+  tsappend, add(#)                              # periods after the last one (for each panel), every variable but time missing
   collapse (stat) v1 [new = v2] ... [if] [in] [weight] [, by(g)]   aggregate to groups
 'help CMD' shows a command's full syntax line(s).
 ```
@@ -629,7 +669,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `xtabond`
 
 ```
-  xtabond y [x..], lags(1) [twostep robust maxldep(#)] Arellano-Bond GMM
+  xtabond y [x..], lags(1) noconstant [twostep robust|vce(robust) maxldep(#)] Arellano-Bond GMM; twostep robust: Windmeijer-corrected standard errors
 ```
 
 ## `xtivreg`
@@ -887,7 +927,13 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `do`
 
 ```
-  do FILENAME                                  run another do-file
+  do FILENAME [arguments]                      run another do-file; it has locals of its own, and its arguments are `1' `2' ...
+```
+
+## `args`
+
+```
+  args NAME1 [NAME2 ...]                       the do-file's arguments under names: local NAME1 is `1', NAME2 is `2' ...
 ```
 
 ## `preserve`

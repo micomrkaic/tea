@@ -56,8 +56,6 @@ panel id: panel
 (option e_it assumed; 12 observations)
 (option u_i + e_it assumed; 12 observations)
 (option xb + u_i assumed; 12 observations)
-(0 real changes made)
-(0 real changes made)
 
 xtreg FE perfect-fit case:
   xb = beta*x = x (since beta=1, no _cons)
@@ -87,7 +85,6 @@ panel id: p
     step: 1 unit
 (option xb assumed; 19 observations)
 (option residuals assumed; 19 observations)
-(15 real changes made)
 First few rows (row 1 has L.g missing -> all missing):
      +          +          +          +          +
      | t        | g        | gh       | gr       |

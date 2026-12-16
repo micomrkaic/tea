@@ -53,6 +53,8 @@ void ws_free(Workspace *w) {
         VLItem *it = L->items;
         while (it) { VLItem *in = it->next; free(it->txt); free(it); it = in; }
         free(L); L = ln; }
+    /* the constraints still defined (left allocated at exit until v1.6.104) */
+    while (w->cns) { struct CnsDef *d = w->cns; w->cns = d->next; free(d->text); free(d); }
 #ifndef TEA_DECAF   /* no estimation tier: nothing stored, nothing to free */
     est_free(w->last_est);
     est_free(w->fe_est);

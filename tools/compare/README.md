@@ -19,7 +19,7 @@ From an empty working folder (the commands write a few files there):
 
 1. `make_data.do` runs in tea only.  It writes tea's bundled datasets as
    `.dta` files, so both programs read the same numbers.
-2. `compare.do` in tea: about 1700 pins, a few seconds.  The log starts
+2. `compare.do` in tea: about 1900 pins, a few seconds.  The log starts
    with `TEAVERSION` and the version of the tea that wrote it.  `pins.py`
    compares that with the `VERSION` file of the checkout it is run from
    and says so if they differ, which means the `tea` on the PATH is not
@@ -80,6 +80,7 @@ From an empty working folder (the commands write a few files there):
 | w2 | the bins of a histogram through `twoway__histogram_gen`: `r()`, heights and centers |
 | x1 | `kdensity`: each kernel at given points, the default width, the points, weights, `r()` |
 | x2 | `in` ranges beyond the data, at 0, backward and negative; value labels after `import delimited, clear` |
+| y1 | do-file arguments and locals, `#delimit` in a block, `tsappend`, `predict` after `arima`, `joinby`, `pctile`, `_pctile`, `xtabond` with robust standard errors (Windmeijer), the return codes of range plots, `yaxis(2)`, short option names, `graph save` |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
@@ -108,9 +109,10 @@ A pin that differs is one of three things, and only the log can say which:
 ## What has been confirmed
 
 `stata19.pins` holds the results confirmed in Stata so far: 1800 of the
-1856 that `compare.do` prints, from twenty-eight runs in StataNow 19.5
+1937 that `compare.do` prints, from twenty-eight runs in StataNow 19.5
 between 2026-12-09 and 2026-12-13.  Not there: block w2 and twelve pins
-of w1 and x1 (48 pins, added in 1.6.103 and not yet run in Stata), six differences that
+of w1 and x1 (48 pins, added in 1.6.103) and block y1 (81 pins, added
+in 1.6.105), none of them run in Stata yet; six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local
@@ -151,3 +153,17 @@ a few parts in 100,000 apart while agreeing on the likelihood.
 `xtivreg`, `xtabond`, `irf`, `lpirf`, graphs, and the state-space
 estimators (`ucm`, `sspace`, `dfactor`), which have the older Stata-only
 scripts `tools/stata_check_*.do`.
+
+## Probes
+
+A probe is a do-file for Stata alone.  It asks one question that the
+pins cannot, and prints the answer on lines that start with `PROBE`.
+
+    stata-se -b do /path/to/tea/tools/compare/probe_graphbar.do
+    grep '^PROBE' probe_graphbar.log
+
+`probe_graphbar.do`: of what does `graph bar (percent), over(a)
+over(b)` take its percentages -- all rows, the outer group or the inner
+one?  The graph is exported as SVG and the rectangles of the file are
+printed beside the three candidates.  It needs `grunfeld.dta` in the
+folder, which `make_data.do` writes.

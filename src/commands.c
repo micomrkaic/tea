@@ -8647,24 +8647,32 @@ const char *tea_cmd_name(int i){
 Disp TABLE[]={
     {"twoway",do_twoway,1,
         "twoway (TYPE y [y2 ..] x [if] [in], opts) ... [if] [in] [, gopts]  overlay plot\n"
-        "      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x)\n"
+        "      TYPE: scatter line connected area bar lowess lfit qfit; of one variable: (histogram x) (kdensity x);\n"
+        "            a range, (TYPE lower upper x): rarea rline rcap rspike rbar\n"
         "      also  twoway TYPE y x || TYPE y x, gopts  and  graph twoway ...\n"
         "      by(vars[, total rows(#) cols(#) title() note() rescale]): a panel for each group, on the axes of all\n"
         "      several y variables are several series; line and connected join points in data order unless sort\n"
         "      per-series: sort lcolor() mcolor() lpattern() lwidth() msymbol() msize() mlabel(var) mlabposition(#) bwidth() mean adjust\n"
-        "      global: title() subtitle() xtitle() ytitle() note() legend(off | order(1 \"text\" ..) label(# \"text\") position(#))\n"
+        "                  yaxis(2): on a second y axis, at the right\n"
+        "      global: title() subtitle() xtitle() ytitle() note()\n"
+        "              legend(off | order(1 \"text\" ..) label(# \"text\") position(#) ring(0) cols(#) rows(#)): under the plot unless\n"
+        "                  position() says where by the clock; ring(0) puts it inside the plot\n"
         "              yline(#..,..) xline(#..,..) yscale(range()) xscale(range()) ylabel(a(s)b | list | #n, format() nogrid) xlabel(..)\n"
-        "              name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning",1},
+        "              ytitle(\"text\", axis(2)) ylabel(.., axis(2)) yscale(range() axis(2)): the second y axis\n"
+        "              name(N[,replace]) saving(FILE[,replace]);  an option tea does not draw is named in a warning\n"
+        "      names of options may be shortened as in Stata: lw() lp() lc() mc() ms() ysc() xsc() yli() xli() yti() xti() ti() leg()",1},
     {"graph",do_graph,1,
         "graph bar|hbar [(stat)] yvars [if], over(v[,sub]) [over(v2)] [asyvars stack percentages blabel(bar) bar(#,color())]\n"
         "            bars of a statistic by category; stat: mean median p# sd sum count min max iqr; no yvars: percent of rows\n"
         "      graph box y [if], over(v[,sub]) [over(v2)] [noout] ...   grouped box plots\n"
         "      graph twoway ...                                            the same as twoway\n"
         "      graph combine N1 N2 ... [, cols(#) title() note() name()]   compose named graphs\n"
+        "      graph save FILE [, replace]                                 keep the graph under the name FILE and write FILE.svg\n"
+        "            (tea has no .gph format; graph combine FILE.gph finds the graph kept under FILE)\n"
         "      graph dir | graph drop NAME|_all                            registry\n"
         "      graph export FILE.svg|FILE.png [, replace name(NAME) width(#) height(#)]   write the last graph (or NAME);\n"
         "            a PNG is made by rsvg-convert or inkscape; with neither installed, FILE.svg is written and a warning says so;\n"
-        "            other formats (pdf) are an error",1},
+        "            for another format (emf, pdf, eps) FILE.svg is written and a warning says so",1},
     {"scatter",do_scatter,1,
         "scatter yvar [yvar2 ...] xvar [if] [in] [, the options of twoway, noview]\n"
         "      a twoway graph of one plot (see: help twoway), each y variable a series;\n"
@@ -8814,8 +8822,9 @@ Disp TABLE[]={
         "poisson y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   poisson regression (no weights yet)\n"
         "      e.g.  poisson accidents speed_limit population, vce(cluster state)"},
     {"arima",do_arima,1,
-        "arima y [exog], arima(p d q) [sarima(P D Q s) noconstant vce(opg|oim)]\n"
+        "arima y [exog], arima(p d q) | ar(1/p) ma(1/q) [sarima(P D Q s) noconstant vce(opg|oim)]\n"
         "      exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms\n"
+        "      then: predict v [, xb | y | residuals | yresiduals]; after tsappend the rows beyond the data hold forecasts\n"
         "      e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)\n"
         "            arima cpi unemp, arima(2 0 1)        ARMAX(2,1) with exog regressor"},
     {"margins",do_margins,1,
@@ -8935,7 +8944,7 @@ Disp TABLE[]={
     {"areg",do_areg,1,
         "areg y x.. [if] [in], absorb(v) [robust cluster(v) vce(..)]   absorbed fixed effects"},
     {"xtabond",do_xtabond,1,
-        "xtabond y [x..], lags(1) [twostep robust maxldep(#)] Arellano-Bond GMM"},
+        "xtabond y [x..], lags(1) noconstant [twostep robust|vce(robust) maxldep(#)] Arellano-Bond GMM; twostep robust: Windmeijer-corrected standard errors"},
     {"xtivreg",do_xtivreg,1,
         "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
     {"sspace",do_sspace,1,

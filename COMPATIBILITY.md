@@ -147,6 +147,21 @@ is the whole list; a difference from Stata that is not here is a bug.
   travels through whatever is computed from it.  (v1.6.92; ruled
   2026-12-12.)
 
+## More than Stata
+
+Where tea leaves a result that Stata does not, no Stata do-file is
+broken by it, and it is not a difference to be removed.  The list:
+
+- **`histogram` leaves seven results in `r()`**: `r(N)`, `r(bin)`,
+  `r(width)`, `r(start)`, `r(min)`, `r(max)`, `r(area)`.  Stata's
+  `histogram` leaves nothing there (run 28 of the comparison, 26 pins);
+  its bins are had from `twoway__histogram_gen`, which tea has as well
+  and through which the two programs are compared (block w2).  (Kept
+  by ruling, 2026-12-15.)
+- **`name(NAME)` writes `NAME.svg`** besides keeping the graph in
+  memory, and `graph save FILE` writes `FILE.svg`: on a command line
+  the file is what there is to look at.
+
 ## Reporting compatibility breaks
 
 If you find a tea behavior that differs from Stata, file a bug.
@@ -3236,3 +3251,125 @@ do-file; the bins are compared through `twoway__histogram_gen`.
 
 1856 pins; 1800 confirmed; 48 added by 1.6.103 not yet run (block w2,
 36, and 12 of w1 and x1); 8 that stand.
+
+## A research project, Windmeijer, joinby, pctile, legends (v1.6.105)
+
+No Stata run since 1.6.103.  Rulings of 2026-12-15: `histogram` keeps
+its `r()` results, noted under "More than Stata"; `generate` and
+`replace` print what Stata prints; the legend goes outside the plot,
+then range plots, then a second y axis, and `graph pie` and `graph dot`
+are not built; Windmeijer's correction first, then `pctile` and
+`joinby`.
+
+### A project of Mico's, run as it stands
+
+A multivariate filter of GDP for the United States: three do-files and
+eleven they call, a workbook, and the data file and charts Stata made
+of them.  tea 1.6.104 stopped at the fifth line.
+
+Data preparation now runs to its end, and each of the 82 variables it
+makes agrees with the Stata file to 1e-5 (Stata keeps them as floats).
+The charts that need no model results are drawn.  The models are not
+run: they are written in the error form of `sspace`, with `e.` terms,
+which tea's `sspace` does not take yet.  That is the next piece.
+
+What it took, each a difference from Stata that is now gone:
+
+- `import excel`: a cell holding an error of the workbook (`#N/A`) is a
+  missing value.  It was a string, and made its whole column one.
+- `predict, r`: any short form of `residuals`.
+- `arima y, ar(1/2)`: the lags as a list.  A list with a gap is
+  refused, since tea has no such model.
+- `predict` after `arima`: `xb`, `y`, `residuals`, `yresiduals`.  It
+  was refused.  `tsappend, add(#)` is new, and the rows it adds hold
+  the forecasts.
+- `#delimit ;` in a block.  It was read only outside one.
+- `mat` for `matrix`.
+- Time-series commands leave out rows without data at the end of the
+  sample.  They called them a gap.
+- `do FILE arguments` and `args`.  The arguments were not read.
+- A do-file has locals of its own.  It shared those of its caller, so
+  a local set in one was seen in the other.  A do-file that relied on
+  that is no Stata do-file, but it ran in tea, and now does not.
+- `describe, short`.
+- `graph save`, `graph combine` of `.gph` names, `graph export` of
+  formats other than SVG and PNG: see below.
+- The short names of graph options (`lw`, `lp`, `lc`, `ysc`, `xli`,
+  `leg` ...) and the line patterns `longdash_dot` and `shortdash_dot`.
+  The short names were named in the warning and not drawn; the two
+  patterns were drawn solid without a word.
+
+One fault of tea's own, found on the way: `arima` on a sample with a
+missing value in it joined the rows on either side and fitted that.
+Stata fits the model with the gap in it.  tea now refuses (198) until
+it can do the same.
+
+And two that are not Stata's way but are said aloud: `export excel
+FILE.xls` writes the `.xlsx` format under that name, with a warning (it
+wrote it without one); `graph export FILE.emf` writes `FILE.svg`, with
+a warning (it was an error).
+
+### generate and replace say what Stata says
+
+    generate y = x if x > 2       (2 missing values generated)
+    replace x = 10 if x == 1      (1 real change made)
+    replace y = . if x == 3       (1 real change made, 1 to missing)
+
+`generate` prints nothing when no value is missing.  `replace` counts
+the values that are no longer what they were; a value replaced by
+itself is not a change.  Both printed `(n values changed)`.  92 of the
+tests' expected outputs changed with it, in these lines only and in
+the one below.
+
+`list` and `tabulate` write a number that is no integer with `%9.0g`,
+in full: 1970.75 was shown as 1971.
+
+### xtabond, twostep robust: Windmeijer's correction
+
+`twostep robust` printed the sandwich at the second-step residuals,
+with a note that Stata's standard errors were not those.  It now
+prints Windmeijer's (2005) corrected ones, and takes `vce(robust)`.
+On the data of block q1: .0828319 and .0609174, where the conventional
+two-step ones are .0560049 and .0470143.  An independent computation
+(`tools/referee_xtabond_windmeijer.py`: numpy, the derivative of the
+second step by finite differences where tea has it in closed form)
+gives the same to nine digits.  Stata has not been asked yet: block y1.
+
+### joinby, pctile, _pctile
+
+New.  `joinby` forms every pair of rows that agree on the key;
+`unmatched()` and `_merge()` as in Stata; `update` and `replace` are
+not there.  `pctile` and `_pctile` use the rule of `summarize, detail`
+and take weights; `altdef` is not there.
+
+### Graphs
+
+- The legend is outside the plot, under it, and the plot is shorter
+  for it.  `legend(position(#))` places it by the clock, `ring(0)`
+  inside the plot, `cols()` and `rows()` shape it.  It was always
+  inside, at the top left, on top of the data.  With `by()` there is
+  one legend under the panels.
+- `rarea`, `rline`, `rcap`, `rspike`, `rbar`: a range between two
+  variables.
+- `yaxis(2)`: a second y axis at the right, with `ytitle()`,
+  `ylabel()` and `yscale()` taking `axis(2)`.
+- `graph save FILE`: tea has no `.gph` format.  The graph is kept
+  under the name of the file, `FILE.svg` is written, and a note says
+  so; `graph combine a.gph b.gph` finds the graphs kept that way.
+- An unknown line pattern is named in the warning.
+
+Every picture differs from that of 1.6.104 where there is a legend.
+
+### The comparison
+
+Block y1, 81 pins: do-file arguments and locals, `#delimit` in a
+block, `describe, short`, `tsappend`, `predict` after `arima`,
+`joinby`, `pctile`, `_pctile`, `xtabond` with robust standard errors
+in one and two steps, and the return codes of the new graph options.
+
+1937 pins; 1800 confirmed; 129 not yet run in Stata (48 of 1.6.103, 81
+of this release); 8 that stand.
+
+`tools/compare/probe_graphbar.do` is for Stata alone.  It asks what
+`graph bar (percent), over(a) over(b)` takes its percentages of: all
+rows, the outer group or the inner one.  tea takes them of all rows.

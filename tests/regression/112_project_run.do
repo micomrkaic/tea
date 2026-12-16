@@ -38,7 +38,10 @@ capture noisily tsappend, add(2) last(50)
 display _rc
 * 5. arima with ar(1/2), and predict after it: xb is the one-step
 *    forecast, also in the appended rows; y is in levels; residuals
-arima z, ar(1/2)
+* (the tables are not shown: the number of iterations to this maximum
+* differs between the native and the browser build)
+quietly arima z, ar(1/2)
+display %9.2f e(ll) " " e(N)
 predict f, xb
 predict r, r
 count if f < .
@@ -46,7 +49,8 @@ count if r < .
 display %9.6f r[10] - (z[10] - f[10])
 capture noisily arima z, ar(1 3)
 display _rc
-arima z, arima(1,1,0)
+quietly arima z, arima(1,1,0)
+display %9.2f e(ll) " " e(N)
 predict fy, y
 predict fd, xb
 display %9.6f fy[20] - (z[19] + fd[20])
