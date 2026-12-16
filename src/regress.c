@@ -934,6 +934,7 @@ static int predict_core(Cmd *c)
     Estimates *e = c->ws->last_est;
     if(!e){ fprintf(stderr,"predict: no estimates available\n"); return 301; }
     if(!strcmp(e->cmd, "arima")){ extern int arima_predict(Cmd *c, Estimates *e); return arima_predict(c, e); }
+    if(!strcmp(e->cmd, "sspace")){ extern int sspace_predict(Cmd *c, Estimates *e); return sspace_predict(c, e); }
     char newvar[33]=""; sscanf(c->varlist,"%32s",newvar);
     if(!newvar[0]){ fprintf(stderr,"predict: new variable name required\n"); return 198; }
     if(var_find(c->f, newvar) >= 0){
