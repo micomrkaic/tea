@@ -4280,4 +4280,113 @@ capture local zzn : colfullnames e(b)
 display "PROBE y5.cov.names `zzn'"
 constraint drop _all
 
+* Y6. predict after sspace for the observed variables: xb (the default),
+* residuals, rstandard, with smethod() and rmse() (tea from v1.6.110);
+* Stata's names of the coefficients, _b[eq:name] and [eq]name, and the
+* order of e(b) in the covariance form (tea from v1.6.110).
+use nile, clear
+quietly tsset year
+* nothing to estimate: every parameter is fixed, so the numbers are the filter's alone
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+constraint 3 [lev]e.lev = 38
+constraint 4 [flow]e.flow = 123
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2 3 4)
+local zzrc = _rc
+display "PIN y6.fixed.rc `zzrc'"
+if `zzrc' == 0 {
+    display "PIN y6.fixed.ll " %16.8f e(ll)
+    capture predict double y6x, rmse(y6xs)
+    display "PIN y6.fixed.xb.rc " _rc
+    capture predict double y6r, residuals rmse(y6rs)
+    display "PIN y6.fixed.res.rc " _rc
+    capture predict double y6z, rstandard
+    display "PIN y6.fixed.rstd.rc " _rc
+    capture predict double y6xf, xb smethod(filter) rmse(y6xfs)
+    capture predict double y6xm, xb smethod(smooth) rmse(y6xms)
+    capture predict double y6rf, residuals smethod(filter)
+    capture predict double y6rm, residuals smethod(smooth)
+    foreach v in y6x y6xs y6r y6rs y6z y6xf y6xfs y6xm y6xms y6rf y6rm {
+        capture confirm variable `v'
+        if _rc == 0 {
+            quietly summarize `v'
+            display "PIN y6.fixed.`v' " r(N) " " %18.10g r(sd) " " %18.10g `v'[50] " " %18.10g `v'[100]
+        }
+        else {
+            display "PIN y6.fixed.`v' . . . ."
+        }
+    }
+    capture predict double y6q1, rstandard smethod(smooth)
+    display "PROBE y6.rstd.smooth.rc " _rc
+    capture predict double y6q2, residuals smethod(smooth) rmse(y6q3)
+    display "PROBE y6.res.smooth.rmse.rc " _rc
+    capture confirm variable y6q3
+    if _rc == 0 {
+        display "PROBE y6.res.smooth.rmse.value " %18.10g y6q3[50]
+    }
+    capture confirm variable y6q1
+    if _rc == 0 {
+        display "PROBE y6.rstd.smooth.value " %18.10g y6q1[50]
+    }
+    capture drop y6*
+}
+* estimated: an AR(1) with a mean; xb and the residuals are arima's
+constraint drop _all
+constraint 1 [flow]u = 1
+capture noisily quietly sspace (u L.u e.u, state) (flow u, noerror noconstant), constraints(1)
+display "PIN y6.ar.rc " _rc
+display "PIN y6.ar.ll " %14.5f e(ll)
+capture predict double y6x
+capture predict double y6z, rstandard
+capture predict double y6s, states smethod(smooth)
+foreach v in y6x y6z y6s {
+    capture confirm variable `v'
+    if _rc == 0 {
+        quietly summarize `v'
+        display "PIN y6.ar.`v' " r(N) " " %14.4f r(mean) " " %14.4f r(sd)
+    }
+    else {
+        display "PIN y6.ar.`v' . . ."
+    }
+}
+* the names
+scalar zzpin = .
+capture scalar zzpin = _b[u:L.u] - [u]L.u
+display "PIN y6.names.error.same " zzpin
+scalar zzpin = .
+capture scalar zzpin = (_b[u:_cons] == [u]_cons) + (_b[u:e.u] == [u]e.u) + (_se[u:L.u] > 0)
+display "PIN y6.names.error.three " zzpin
+capture drop y6*
+* the covariance form: the order of e(b) and the names
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev, state) (flow lev, noconstant), constraints(1 2) covstate(diagonal)
+capture matrix y6b = e(b)
+scalar zzpin = .
+capture scalar zzpin = (y6b[1,1] == 1) + (abs(y6b[1,2] - _b[lev:_cons]) < 1e-12) + (y6b[1,3] == 1) + (abs(y6b[1,4] - _b[/state:var(lev)]) < 1e-12) + (abs(y6b[1,5] - _b[/observable:var(flow)]) < 1e-12)
+display "PIN y6.cov.order " zzpin
+scalar zzpin = .
+capture scalar zzpin = [lev]_cons - _b[lev:_cons]
+display "PIN y6.cov.bracket " zzpin
+* asked of Stata: a variable in a state equation (not built in tea).  The
+* log likelihood and the estimates, to find how the state starts.
+generate double y6t = (year - 1920)/50
+constraint drop _all
+constraint 1 [flow]u = 1
+capture noisily quietly sspace (u L.u y6t e.u, state) (flow u, noerror noconstant), constraints(1)
+local zzrc = _rc
+display "PROBE y6.statex.rc `zzrc'"
+if `zzrc' == 0 {
+    local zzn ""
+    capture local zzn : colfullnames e(b)
+    display "PROBE y6.statex.names `zzn'"
+    capture matrix y6b = e(b)
+    capture display "PROBE y6.statex.ll " %18.10f e(ll)
+    capture display "PROBE y6.statex.b " %18.12g y6b[1,1] " " %18.12g y6b[1,2] " " %18.12g y6b[1,3] " " %18.12g y6b[1,4] " " %18.12g y6b[1,5]
+}
+drop y6t
+constraint drop _all
+
 display "PIN z.done 1"

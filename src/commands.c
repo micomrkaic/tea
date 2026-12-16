@@ -9104,7 +9104,8 @@ Disp TABLE[]={
         "      e.g.  regress gdp_growth investment trade if year>=2000, cluster(country)"},
     {"reg",do_regress,1,NULL},
     {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit\n"
-        "      after arima: xb y residuals yresiduals;  after sspace in the error form: states [smethod(onestep|filter|smooth) equation() rmse()]"},
+        "      after arima: xb y residuals yresiduals\n"
+        "      after sspace in the error form: xb|states|residuals|rstandard [smethod(onestep|filter|smooth) equation() rmse()]"},
     {"test",do_test,1,"test v1 v2 ...                                                           Wald F-test (joint zero)"},
     {"testparm",do_testparm,1,"testparm varlist                                                         Wald test that the listed coefficients (i.x: all levels) are zero"},
     {"lincom",do_lincom,1,"lincom <linear combo of coefs>                                          point estimate + SE of L'b"},

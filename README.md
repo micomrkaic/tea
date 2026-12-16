@@ -241,7 +241,7 @@ tea [options] [do-file]      # do-file of '-' reads from stdin
   --strict-stata      reject tea-only extensions (default)
   --tea-extensions    allow tea-only extensions
   -q, --quiet         suppress the startup banner
-  --version           print version and exit
+  --version, -v       print version and exit (-version too)
   --help              print usage and exit
 ```
 
@@ -511,7 +511,7 @@ ignores a qualifier: `make qual-test` checks that.
 
 `tools/compare/` has a do-file that runs unchanged in tea and in Stata and
 a script that compares the two logs, result by result.  It needs your own
-copy of Stata.  The do-file prints 2079 results; the 2057 confirmed in
+copy of Stata.  The do-file prints 2104 results; the 2071 confirmed in
 StataNow 19.5 so far are kept in `tools/compare/stata19.pins`, and
 `make compare-test` checks tea against them on every build.  They cover
 data management, linear and panel models (balanced and not), factor

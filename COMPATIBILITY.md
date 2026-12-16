@@ -161,6 +161,8 @@ broken by it, and it is not a difference to be removed.  The list:
 - **`name(NAME)` writes `NAME.svg`** besides keeping the graph in
   memory, and `graph save FILE` writes `FILE.svg`: on a command line
   the file is what there is to look at.
+- **`arima` leaves `e(se_sigma)`**, the standard error of sigma, which
+  in Stata is read from `e(V)`.  (Kept by ruling, 2026-12-16.)
 
 ## Reporting compatibility breaks
 
@@ -3714,3 +3716,65 @@ sigma (tea only).
   log likelihood of -1e30, and returned 0.  It fits now (above).
 - A model with no error anywhere: log likelihood 0, a table, return
   code 0.  It is error 430 now, as in the error form.
+
+## Run 33; predict after sspace; Stata's coefficient names (v1.6.110)
+
+Run 33 was of 1.6.109: 2037 pins agreed, 43 differed.  Rulings of
+2026-12-16 (second set): Stata's names for the coefficients of
+`sspace`, tea's kept as aliases; `-version` and `-v`; `e(se_sigma)`
+stays; next, `predict` for the observed variables, then a variable in
+a state equation.
+
+### Confirmed by run 33
+
+`e(b)` and `e(V)` of `arima` with sigma.  The covariance form of
+`sspace`: a constant in a state equation, a random walk and a level
+beside a stationary state without an option for the start (every log
+likelihood, and the number of columns of `e(b)`).  Three pins of
+`arima flow, ar(1) vce(oim)` differ in the fourth digit: Stata stops
+before the maximum (at its sigma the likelihood, computed apart, is
+lower by 1.6e-6).  They are in `stata19.pins` with a tolerance.
+
+### Changed to what Stata does: e(b) of the covariance form
+
+The probe of run 33 gave Stata's columns for a level with drift:
+`lev:L.lev lev:_cons flow:lev /state:var(lev) /observable:var(flow)`.
+The state equations come first, then the observation equations, then
+the variances.  tea had the observation equations first; it has
+Stata's order now, in `e(b)`, `e(V)` and the table.  A do-file that
+took a coefficient of the covariance form from `e(b)` by its column
+number gets another one; by name nothing changes.
+
+### Stata's names
+
+`_b[lev:L.lev]`, `_b[lev:_cons]`, `_b[flow:lev]`, `_b[lev:e.lev]`, and
+for the variances of the covariance form `_b[/state:var(lev)]` and
+`_b[/observable:var(flow)]`; `_se[]` the same.  `[lev]_cons` in an
+expression is `_b[lev:_cons]`, after any estimation that stores names
+with an equation (`[ARMA]L.ar` after `arima`).  In a `constraint` the
+form still names the parameter.  tea's names (`_b[lev__cons]`,
+`_b[var_lev]`) stay.
+
+### predict after sspace for the observed variables
+
+`xb` (the default, as in Stata; tea asked for `states`), `residuals`,
+`rstandard`, with `smethod()`, `equation()` and `rmse()`.  Checks: for
+an AR(1) with a mean the one-step `xb` is `arima`'s; the log likelihood
+is the sum of the densities of the standardized residuals, to 1e-6,
+for a stationary model and, with the term of the diffuse period, for
+a local level.  What `rmse()` of `xb` holds (the uncertainty of the
+states only, or with the observation error) is asked in block y6 with
+a model in which every parameter is fixed.  Not built, and said so:
+`rstandard` and `rmse()` of residuals with `filter` or `smooth`;
+`dynamic()`.
+
+### The command line
+
+`tea -version` and `tea -v` print the version; they were read as the
+name of a do-file.
+
+### Asked of Stata in block y6
+
+A variable in a state equation, not built: the log likelihood and the
+estimates of one such model, from which the start of the state can be
+found before it is built.

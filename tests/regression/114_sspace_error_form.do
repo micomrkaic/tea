@@ -122,8 +122,10 @@ constraint 2 [flow]lev = 1
 quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
 capture noisily predict p1, states smethod(nosuch)
 display _rc
-capture noisily predict p1
+* without a statistic predict gives xb (from v1.6.110; it was refused): test 119
+capture noisily predict p0
 display _rc
+drop p0
 capture noisily predict p1, states smethod(smooth) equation(nosuch)
 display _rc
 capture noisily predict p1 p2, states smethod(smooth)

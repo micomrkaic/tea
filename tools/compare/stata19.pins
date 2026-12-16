@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-two runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-three runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -251,6 +251,19 @@
 #       Here at Stata's value with a tolerance.
 #     y4.argap.k: e(b) of arima has sigma as its last column in Stata
 #       (4 columns, tea 3).  tea has it from 1.6.109; here at 4.
+#   Run 33, against tea 1.6.109: 2037 agreed, 43 differed: the 20 that
+#     stand, the 20 of blocks y2 to y4 that are here with a tolerance,
+#     and 3 of block y5.  Confirmed: e(b) and e(V) of arima with sigma
+#     (3 columns for ar(1) with a constant); the covariance form of
+#     sspace: a constant in a state equation, a random walk and a level
+#     beside a stationary state without an option for the start (every
+#     log likelihood).  The 3: sigma, its standard error and that of the
+#     AR coefficient of arima flow, ar(1) vce(oim), in the fourth digit.
+#     Stata stops before the maximum (at its sigma the likelihood is
+#     lower by 1.6e-6, computed apart); here with a tolerance.
+#     Probe: Stata's e(b) of the covariance form has the state
+#     equations first, then the observation equations, then
+#     /state:var(lev) and /observable:var(flow).
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2333,3 +2346,17 @@ PIN y4.argap.se.ar3 0.0883263155 tol=1e-3
 PIN y4.magap.b.ma1 0.3140991007 tol=1e-3
 PIN y4.magap.b.ma3 0.1433815543 tol=1e-3
 PIN y4.argap.k 4
+PIN y5.arima.eb.cols 3 3
+PIN y5.cov.drift.rc 0
+PIN y5.cov.drift.ll -633.07357
+PIN y5.cov.drift.k 5
+PIN y5.cov.statcons.rc 0
+PIN y5.cov.statcons.ll -638.67288
+PIN y5.cov.nocons.ll -638.74015
+PIN y5.cov.rw.rc 0
+PIN y5.cov.rw.ll -633.46456
+PIN y5.cov.mixed.rc 0
+PIN y5.cov.mixed.ll -631.5463
+PIN y5.arima.eb.sigma 145.3621781 tol=1e-3
+PIN y5.arima.se.sigma 10.28095271 tol=1e-3
+PIN y5.arima.se.ar 0.08670758048 tol=1e-3

@@ -70,8 +70,8 @@ sspace: the constraints contradict one another
 198
 predict: smethod(nosuch): onestep, filter or smooth
 198
-predict: after sspace tea has  predict NAME, states [smethod(onestep|filter|smooth) equation(STATE) rmse(NAME)]
-198
+(1 missing value generated)
+0
 predict: equation(nosuch): no such state
 303
 predict: 2 names for 1 state
@@ -93,7 +93,7 @@ sspace: if and in are available for a model written in the error form (with e. t
 predict: after sspace, predict is for a model written in the error form (with e. terms),
          and that fit must be the last one; for the others, sspace's smstates(stub) saves the smoothed states
 301
-line 143: estat vif: not available; tea has  estat ic
+line 145: estat vif: not available; tea has  estat ic
 198
 
 Information criteria (sspace)

@@ -40,7 +40,7 @@ Allow tea-only extensions.
 .B \-q, \-\-quiet
 Suppress the startup banner.
 .TP
-.B \-\-version
+.B \-\-version, \-v, \-version
 Print the version and exit.
 .TP
 .B \-\-help
