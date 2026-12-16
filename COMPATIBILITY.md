@@ -3503,3 +3503,98 @@ state with a constant), `predict` with `rmse()`, `estat ic`.
 1999 pins; 1889 confirmed in twenty-nine runs; 102 not yet run in
 Stata; 8 that stand.
 
+## Run 30; roots of both kinds; onestep and filter (v1.6.107)
+
+Run 30 was of 1.6.106: 1973 pins agreed, 27 differed, the 20 that
+stand and 7 others.  Rulings of 2026-12-15 (third set): the first free
+coefficient of an error is reported positive; `kdensity D.x` stays
+refused; next, a model with roots on and inside the unit circle, then
+`predict` with `smethod(onestep)` and `smethod(filter)`.
+
+### Confirmed by run 30
+
+`sspace` in the error form, 59 of the 63 pins of block y2: every log
+likelihood, the order of `e(b)`, the Hodrick-Prescott filter by a
+constraint held in a scalar, `predict` with `rmse()`, `estat ic` and
+`r(S)`.  The other four are estimates that differ from Stata's in the
+seventh digit, Stata stopping a little before the maximum; they are in
+`stata19.pins` at Stata's value with a tolerance.  Also confirmed: the
+bins of a histogram through `gen()`, 15 of 17; `arima` and `predict` on
+the Nile.
+
+### graph bar (percent) with two over() groups
+
+Answered.  Stata's percentages are of all observations, not of the
+outer group or the inner one: in the exported graph the four bars are
+as 58 : 17 : 14.5 : 10.5, the shares of the four cells in the 200
+rows, and the axis puts the first at 58.  tea drew that already.
+
+### twoway__histogram_gen, settled
+
+Stata's command does its work when it has something to make: `gen()`
+or `display`.  Called with neither it returns 0 and leaves `r()` as it
+was, which is what runs 28 and 29 saw.  With `display` it fills `r()`
+(`PROBE w2.display.rbin`: 14 bins, 200 rows, tea's numbers).  With
+`gen()` and a start above the minimum it stops with 198, as tea does.
+With `gen()` and no observations it returns 0 and makes the two
+variables, empty; tea stopped with 2000 and now does the same.
+
+A trap in the pin: Stata takes `w2h` for `w2half`, a variable of the
+block, where `w2h` itself did not exist, and printed that variable's
+numbers.  The variable has another name now.
+
+### Not built, and now known to be in Stata
+
+- `arima y, ar(1 3)`: a list of lags with a gap.  Stata fits it; tea
+  refuses (198).
+- A constant in a state equation of `sspace`: Stata takes it (the
+  local level with a drift has log likelihood -633.07357 on the Nile);
+  tea asks for `noconstant`.
+
+These two and `predict` after `sspace` with `xb`, `y` or residuals are
+refusals of something Stata runs.  They are not in "Stricter than
+Stata, on purpose": they are not built.
+
+### Roots on the unit circle and inside it together
+
+    sspace (lev L.lev e.lev, state noconstant) (u L.u e.u, state noconstant)
+           (y lev u, noconstant), constraints(1/3)
+
+A trend and a stationary component in one model.  The space of the
+states is split into the part the stable roots of the transition
+matrix act on and the rest; the first starts at its stationary
+distribution, the second diffuse.  Checks:
+
+- A level that moves by a stationary AR(1) is `arima(1,1,0)` on the
+  series: the log likelihood of the levels is that of the differences
+  less ln(2 pi)/2 for the one diffuse observation.  The two agree to
+  eight decimals, the coefficients too.
+- The stationary state's standard error in the first period is its
+  stationary one, sigma/sqrt(1 - phi^2).
+
+Stata has not been asked: block y3.  One of its pins is a model whose
+stable part does not lie along the axes of the states, where a
+different convention for the diffuse part would show as a constant in
+the log likelihood.
+
+### predict, states: onestep, filter, if and in
+
+`smethod(onestep)`, the default as in Stata, and `smethod(filter)` are
+there, and `if` and `in`.  While a state is diffuse its `rmse()` is
+missing; its value is what the filter holds (0 before the first
+observation of a local level).  What Stata puts in those rows is asked
+in block y3.
+
+### A fault found on the way: format with several variables
+
+`format x y %9.2f` gave `x` the "format" `y` and left `y` alone,
+without a word: the command read two words, a variable and a format.
+It takes a list of variables now, with the format last or first, as in
+Stata, and says so when there is no format or there are two.
+
+### The comparison
+
+Block y3, 34 pins.  2033 pins; 1989 confirmed in thirty runs; 35 not
+yet run in Stata (block y3 and `w2g.startabove`); 9 that differ and
+stay: the 8 that stand, and `arima` with a gapped list of lags, which
+is not built.

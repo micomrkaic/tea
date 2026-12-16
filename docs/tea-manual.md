@@ -669,6 +669,12 @@ The full list of functions: `mean`, `sum`, `total`, `count`, `min`,
 A set that exists cannot be defined again without `add`, `modify` or
 `replace` (code 110), as in Stata.
 
+    format gdp pop* %12.2f                       // or: format %12.2f gdp pop*
+    format date %td
+
+`format` sets how the variables of a list are displayed; the format is
+the word that begins with `%`, last or first.
+
 # Exploring data
 
 ## `status`
@@ -1814,10 +1820,16 @@ deviations by a ratio, which makes it the Hodrick-Prescott filter with
 smoothing 1600.  `if` and `in` choose the sample, which must be one
 stretch of periods; a missing value inside it is a missing observation.
 
-The states start at their stationary distribution when all roots of
+The states start at their stationary distribution where the roots of
 the transition matrix are inside the unit circle, and diffuse (the
-exact method of Koopman and Durbin) when none is; `diffuse` asks for
-the second.  A model with roots of both kinds is refused for now.  The
+exact method of Koopman and Durbin) where they are on it.  A model may
+have both: a trend and a stationary component beside it.  The space of
+the states is split into the part the stable roots act on, which
+starts at its stationary distribution, and the rest, which starts
+diffuse.  (v1.6.106 refused such a model.)  `diffuse` makes every state
+start diffuse, which is another likelihood.  A level that moves by a
+stationary AR(1) has, this way, the likelihood of `arima` on the
+differences, less $\ln(2\pi)/2$ for the one diffuse observation.  The
 log likelihood is the one Stata reports: on thirty models of a
 multivariate filter of GDP the two programs agree to twelve digits,
 and the estimates to five or six (Stata stops a little before the
@@ -1827,12 +1839,17 @@ After such a model,
 
     predict trend, states smethod(smooth) equation(s1) rmse(se)
     predict st*, states smethod(smooth)            // every state: st1, st2
+    predict ahead, states                          // smethod(onestep), the default
+    predict now if year > 1990, states smethod(filter)
     estat ic
 
-`predict` gives the smoothed states, those given all the data, in the
-rows of the estimation sample, and with `rmse()` their standard
-errors.  `smethod(onestep)`, Stata's default, and `smethod(filter)` are
-not there yet, nor are `if` and `in` on this `predict`; each is refused.
+`predict` gives the states in the rows of the estimation sample: given
+the data before each period (`smethod(onestep)`, the default, as in
+Stata), up to it (`filter`) or all of them (`smooth`); with `rmse()`
+their standard errors.  While a state is still diffuse its variance
+has no finite value, and `rmse()` is missing there: for a local level,
+in the first period of `onestep`.  `if` and `in` choose the rows that
+get a value; the states are computed on the whole sample.
 `e(b)` holds the coefficients in the order of the equations as written:
 for a state equation the lagged states and the error, for an
 observation equation the states, the regressors, the constant and the
@@ -1840,8 +1857,8 @@ error.  `e(ll)`, `e(N)`, `e(rank)` (the parameters estimated) are left
 as well.
 
 `covstate()` and `covobs()` other than `identity`, a variable or a
-constant in a state equation, and `smstates()` are not for the error
-form.  The covariance form above takes no `if` or `in`.
+constant in a state equation (Stata takes a constant there), and
+`smstates()` are not for the error form.  The covariance form above takes no `if` or `in`.
 
 ## `dfactor`: dynamic factor models
 
@@ -2356,7 +2373,9 @@ A bar for the statistic of each y variable in each category of
 parentheses before the variables it is for: `median`, `p1` to `p99`,
 `sd`, `sum`, `count`, `min`, `max`, `iqr`.  With no variable the bars
 are the percent of the observations in each category, or their number
-with `(count)`.
+with `(count)`.  With two `over()` groups the percentages are of all
+the observations, not of each group, as in Stata (checked there by
+reading the bars of an exported graph, 2026-12-15).
 
     graph bar wage, over(region)
     graph bar (median) wage (p90) wage, over(sex) over(region)
@@ -3282,8 +3301,8 @@ any change keeps the manual and the implementation in agreement.*
 ## `format`
 
 ```
-  format varlist %fmt                          set display format
-      e.g.  format date %td   |   format gdp %12.2f
+  format varlist %fmt | format %fmt varlist    set display format
+      e.g.  format date %td   |   format gdp pop* %12.2f
 ```
 
 ## `sort`
@@ -3758,7 +3777,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
       the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
             e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;
             regressors and lags of the dependent variable in the observation equations
-      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic
+            states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it
+      then: predict v, states [smethod(onestep|filter|smooth) equation(state) rmse(se)]   and   estat ic
 ```
 
 ## `ucm`
@@ -3931,7 +3951,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit
-      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]
+      after arima: xb y residuals yresiduals;  after sspace in the error form: states [smethod(onestep|filter|smooth) equation() rmse()]
 ```
 
 ## `test`
