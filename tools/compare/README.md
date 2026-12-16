@@ -84,6 +84,7 @@ From an empty working folder (the commands write a few files there):
 | y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
 | y3 | `sspace` with roots on the unit circle and inside it together; `predict, states` with `smethod(onestep)`, `filter`, `smooth`, and `if` |
 | y4 | a constant in a state equation of `sspace`; the diffuse periods of `predict`; `arima` with a gap in the list of lags |
+| y6 | `predict` after `sspace` for the observed variables (`xb`, `residuals`, `rstandard`); Stata's names of the coefficients; the order of `e(b)` in the covariance form; asked of Stata: a variable in a state equation |
 | y5 | `e(b)` and `e(V)` of `arima` with sigma; the covariance form of `sspace`: a constant in a state equation, a random walk and a level beside a stationary state without `diffuse` |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
@@ -112,10 +113,10 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 2057 of the
-2079 that `compare.do` prints, from thirty-two runs in StataNow 19.5
-between 2026-12-09 and 2026-12-16.  Not there: block y5 (14 pins, added
-in 1.6.109), not yet run in Stata; six differences that
+`stata19.pins` holds the results confirmed in Stata so far: 2071 of the
+2104 that `compare.do` prints, from thirty-three runs in StataNow 19.5
+between 2026-12-09 and 2026-12-16.  Not there: block y6 (25 pins, added
+in 1.6.110), not yet run in Stata; six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local

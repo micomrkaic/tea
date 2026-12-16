@@ -1857,6 +1857,9 @@ After such a model,
     predict st*, states smethod(smooth)            // every state: st1, st2
     predict ahead, states                          // smethod(onestep), the default
     predict now if year > 1990, states smethod(filter)
+    predict fit                                    // xb, the default
+    predict u, residuals rmse(su)
+    predict z, rstandard
     estat ic
 
 `predict` gives the states in the rows of the estimation sample: given
@@ -1867,6 +1870,29 @@ diffuse as the period begins (the first, for a local level), `onestep`
 and `filter` leave the states and their standard errors missing, as
 Stata does.  `if` and `in` choose the rows that
 get a value; the states are computed on the whole sample.
+
+Without `states`, `predict` is for the observed variables (from
+v1.6.110): `xb`, the default as in Stata, is the constant and the
+regressors of the observation equation and the states of `smethod()`
+times their coefficients; `residuals` is the variable less `xb`;
+`rstandard` is the one-step residual made to have unit variance (with
+several observed variables, through the Cholesky factor of their joint
+variance).  `equation()` names observed variables here, and one name
+without it is the first equation.  `rmse()` gives for `xb` the standard
+error from the uncertainty of the states, and for the one-step
+residuals the root of that variance plus the observation error's.  The
+diffuse periods are missing as for the states.  Not built:
+`rstandard` and the `rmse()` of residuals with `filter` or `smooth`,
+and `dynamic()`.
+
+The coefficients have Stata's names: `_b[s1:L.s1]`, `_b[lgdp:e.lgdp]`,
+`_b[s1:_cons]`, and the same written `[s1]L.s1` in an expression (in a
+`constraint` that form names the parameter).  tea's older names,
+`_b[s1_Ls1]` and the like, still work.  In the covariance form the
+variances are `_b[/state:var(u)]` and `_b[/observable:var(y)]`, and
+`e(b)` is in Stata's order from v1.6.110: the state equations, then
+the observation equations, then the variances (until v1.6.109 the
+observation equations came first).
 `e(b)` holds the coefficients in the order of the equations as written:
 for a state equation the lagged states and the error, for an
 observation equation the states, the regressors, the constant and the

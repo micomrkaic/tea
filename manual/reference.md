@@ -870,7 +870,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit
-      after arima: xb y residuals yresiduals;  after sspace in the error form: states [smethod(onestep|filter|smooth) equation() rmse()]
+      after arima: xb y residuals yresiduals
+      after sspace in the error form: xb|states|residuals|rstandard [smethod(onestep|filter|smooth) equation() rmse()]
 ```
 
 ## `test`

@@ -823,6 +823,43 @@ static int stored_result_name(const char *t){
     return 1;
 }
 
+/* [eq]name at p, where the last estimation stored _b[eq:name]: returns
+ * the length of the text and, if out is given, the value.  0 when it is
+ * not that: no such coefficient, or the line defines a constraint. */
+static int eqcoef_at(Interp *ip, const char *p, const char *line, char *out, size_t outsz)
+{
+    {
+        const char *w = line;
+        for(int k = 0; k < 4; k++){
+            while(*w == ' ' || *w == '\t') w++;
+            size_t n = 0;
+            while(isalpha((unsigned char)w[n])) n++;
+            if(n >= 4 && n <= 10 && !strncmp(w, "constraint", n)) return 0;
+            if(!((n == 7 && !strncmp(w, "capture", 7)) || (n == 3 && !strncmp(w, "cap", 3))
+                 || (n == 7 && !strncmp(w, "quietly", 7)) || (n == 3 && !strncmp(w, "qui", 3))
+                 || (n == 7 && !strncmp(w, "noisily", 7)) || (n == 1 && w[0] == 'n'))) break;
+            w += n;
+        }
+    }
+    const char *rb = strchr(p, ']');
+    if(!rb || rb - p < 2 || rb - p > 40) return 0;
+    for(const char *q = p + 1; q < rb; q++)
+        if(!(isalnum((unsigned char)*q) || *q == '_' || *q == '/')) return 0;
+    const char *t = rb + 1; size_t n = 0;
+    while(isalnum((unsigned char)t[n]) || t[n] == '_' || t[n] == '.' || t[n] == '#') n++;
+    if(!n || n > 60) return 0;
+    /* var(lev) after [/state] */
+    if(t[n] == '(' && n == 3 && !strncmp(t, "var", 3)){
+        const char *cl = strchr(t, ')');
+        if(cl && cl - t < 60) n = (size_t)(cl - t) + 1;
+    }
+    char key[160];
+    snprintf(key, sizeof key, "_b[%.*s:%.*s]", (int)(rb - p - 1), p + 1, (int)n, t);
+    const char *v = mac_get(ip->rret, key);
+    if(!v) return 0;
+    if(out) snprintf(out, outsz, "%s", v);
+    return (int)(t + n - p);
+}
 char *macro_expand(Interp *ip,const char *line){
     size_t cap=strlen(line)*2+64,len=0; char *out=malloc(cap);
     #define PUT(s) do{ const char*_s=(s); size_t _l=strlen(_s); \
@@ -982,6 +1019,15 @@ char *macro_expand(Interp *ip,const char *line){
                 p=e+1; }
             else if(ident && strcmp(key,"e(sample)")){ PUT("."); p=e+1; }
             else { char c2[2]={*p,0}; PUT(c2); p++; }
+        } else if(!in_dquote && p[0]=='[' && (isalpha((unsigned char)p[1]) || p[1]=='_' || p[1]=='/')
+                  && (p==line || !(isalnum((unsigned char)p[-1]) || p[-1]=='_' || p[-1]==']' || p[-1]==')' || p[-1]=='.'))
+                  && eqcoef_at(ip, p, line, NULL, 0)){
+            /* [eq]name is _b[eq:name] (v1.6.110): [lev]_cons, [ARMA]L.ar.
+             * Only where the last estimation has that coefficient, and
+             * not in a constraint, where [eq]name names a parameter. */
+            char vb[64];
+            p += eqcoef_at(ip, p, line, vb, sizeof vb);
+            PUT(vb);
         } else if(!in_dquote && p[0]=='_'
                   && (p[1]=='b' || (p[1]=='s' && p[2]=='e'))
                   && (p[1]=='b' ? p[2]=='[' : p[3]=='[')){

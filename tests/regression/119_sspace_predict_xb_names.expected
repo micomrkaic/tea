@@ -1,0 +1,66 @@
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+=== 1. a stationary state with a mean: arima's AR(1) ===
+ll from the standardized residuals: 1 over 100
+y = xb + residual: 1
+no observation error: the smoothed residuals are 0: 1
+names: 1 1 1 1
+one-step xb is arima's: 1 over 100; the coefficient too: 1
+=== 2. a local level: the first period is diffuse ===
+State-space model                               Number of obs  =      100
+Log likelihood = -633.464764
+Constraints imposed: 4
+------------------------------------------------------------------------------
+             |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+lev          |
+       L.lev |          1  (constrained)
+       e.lev |         38  (constrained)
+-------------+----------------------------------------------------------------
+flow         |
+         lev |          1  (constrained)
+      e.flow |        123  (constrained)
+------------------------------------------------------------------------------
+Note: the errors have variance 1; the coefficient of an error is its standard deviation.
+(1 missing value generated)
+(1 missing value generated)
+(1 missing value generated)
+(1 missing value generated)
+(1 missing value generated)
+(1 missing value generated)
+xb is the predicted level, with its rmse: 1 over 99
+rmse of the residual^2 = rmse of xb^2 + 123^2: 1
+(1 missing value generated)
+ll from the 99 standardized residuals: 1
+     +          +           +           +           +           +           +
+     | year     | xl        | sxl       | rl        | fl        | zl        |
+   1.| 1871     | .         | .         | .         | .         | .         |
+   2.| 1872     |  1120.000 |   128.736 |    40.000 |   178.051 |     0.225 |
+   3.| 1873     |  1140.911 |    96.711 |  -177.911 |   156.467 |    -1.137 |
+     +          +           +           +           +           +           +
+     | year     | xf        | sxf       | xm        | sxm       | rm        |
+  49.| 1919     |   859.290 |    63.304 |   841.311 |    48.058 |   -77.311 |
+  50.| 1920     |   849.147 |    63.304 |   834.833 |    48.058 |   -13.833 |
+  51.| 1921     |   827.653 |    63.304 |   829.676 |    48.058 |   -61.676 |
+=== 3. what is not there says so ===
+predict: rstandard is from the one-step residuals; with smethod(smooth) it is not built in tea
+198
+predict: rmse() of the residuals with smethod(smooth) is not built in tea (it is with onestep, and for xb with all three)
+198
+predict: equation(lev): lev is a state; xb is for the observed variables (predict NAME, states equation(lev))
+303
+predict: equation(nosuch): no such observation equation
+303
+predict: one of xb, states, residuals, rstandard
+198
+predict: dynamic() after sspace is not built in tea
+198
+predict: 2 names for 1 equation
+103
+(80 missing values generated)
+  20
+=== 4. the covariance form: Stata's order and names ===
+e(b): the state equation, the observation equation, the variances: 1 1 1 1 1
+names: 1 1 1 1 1
+[lev]_cons in a string
