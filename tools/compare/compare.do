@@ -3425,7 +3425,9 @@ use grunfeld, clear
 * follow from the two centers.
 capture twoway__histogram_gen invest
 display "PIN w2.default.rc " _rc
-generate w2half = year/2
+* (not a name that w2h, the height variable below, is short for: Stata takes
+* an abbreviation, and run 30 read this variable where w2h did not exist)
+generate w2zz = year/2
 local w2k1 "default"
 local w2c1 "invest,"
 local w2k2 "n45"
@@ -3447,7 +3449,7 @@ local w2c9 "invest, bin(10) start(-100) fraction"
 local w2k10 "discrete"
 local w2c10 "year, discrete"
 local w2k11 "discretehalf"
-local w2c11 "w2half, discrete fraction"
+local w2c11 "w2zz, discrete fraction"
 local w2k12 "discretewidth"
 local w2c12 "year, discrete width(2) frequency"
 local w2k13 "few"

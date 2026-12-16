@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-nine runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -205,6 +205,24 @@
 #       and in kdensity (101).
 #     7 were pins on a series Stata's arima could not fit (1400): they
 #       are asked again on the Nile.
+#   Run 30, against tea 1.6.106: 1973 agreed, 27 differed: the 20 that
+#     stand and 7 others.  Confirmed whole: sspace in the error form,
+#     block y2, 59 of 63 -- the log likelihoods, the order of e(b), the
+#     Hodrick-Prescott filter by a constraint held in a scalar, predict
+#     with rmse(), estat ic and r(S); the bins through gen(), 15 of 17;
+#     arima and predict on the Nile.
+#     4 of y2 are estimates that differ in the seventh digit, where
+#       Stata stops a little before the maximum (the log likelihood
+#       agrees): they are here at Stata's value with a tolerance.
+#     w2g.noobs: with no observations Stata's command returns 0 and
+#       makes the two variables, empty.  tea stopped (2000); it does
+#       the same from 1.6.107 and the pin is here at Stata's value.
+#     w2g.startabove: both programs return 198.  Stata's line showed
+#       numbers because w2h, the name the pin asks for, is also short
+#       for w2half, a variable of the block; that variable has another
+#       name now and the pin is not here until it is run again.
+#     y1.arima.gaplist.rc: Stata fits ar(1 3); tea does not have a list
+#       of lags with a gap (198).  Not here.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2119,3 +2137,103 @@ PIN w1.weight.tsline.rc 0
 PIN w1.twoway.hist.tsop.rc 101
 PIN w1.kdensity.tsop.rc 101
 PIN y1.graph.rarea.weight.rc 0
+PIN w1.weight.negative.qfit.rc 0
+PIN w2g.default 0 11    53.99321429  1433.63678571     0.0068785882       0.00942272
+PIN w2g.n45 0 5   154.23333333  1365.56666667     0.0009172629       0.00412768
+PIN w2g.n74 0 7   123.95000000  1395.85000000     0.0026030433       0.00550358
+PIN w2g.n150 0 10    74.33708333  1425.29291667     0.0054282554       0.00814238
+PIN w2g.n20 0 4   411.32500000  1333.07500000     0.0021155411       0.00325468
+PIN w2g.bin8 0 6    93.79062500  1393.83937500   159.0000000000     200.00000000
+PIN w2g.widthstart 0 11    50.00000000  1450.00000000    72.5000000000     100.00000000
+PIN w2g.width 0 11    50.93000000  1450.93000000     0.0073000000       0.01000000
+PIN w2g.binstart 0 9   -20.66500000  1407.36500000     0.5050000000       1.00000000
+PIN w2g.discrete 0 20  1935.00000000  1954.00000000     0.0500000000       1.00000000
+PIN w2g.discretehalf 0 20   967.50000000   977.00000000     0.0500000000       1.00000000
+PIN w2g.discretewidth 0 10  1935.00000000  1953.00000000    10.0000000000     200.00000000
+PIN w2g.few 0 2   490.33333333   614.46666667     0.0040279270       0.01611171
+PIN w2g.fweight 0 18    25.69283333  1461.93716667     0.0118028791       0.02019155
+PIN w2g.fweightfreq 0 5   124.74416667  1362.88583333  1044.0000000000    1100.00000000
+PIN w2.probe.display.rc 0
+PIN w2.gen6.density 0   0.0042806087   0.0004845972    93.790625  1393.839375 .
+PIN w2.gen6.fraction 0   0.7950000000   0.0900000000    93.790625  1393.839375 .
+PIN w2.gen6.frequency 0 159.0000000000  18.0000000000    93.790625  1393.839375 .
+PIN w2.gen6.percent 0  79.5000000000   9.0000000000    93.790625  1393.839375 .
+PIN y1.tsappend.rc 0
+PIN y1.tsappend.N 104
+PIN y1.tsappend.nonmissing 100
+PIN y1.arima.numlist.rc 0
+PIN y1.arima.xb.rc 0
+PIN y1.arima.xb.n 104
+PIN y1.arima.resid.rc 0
+PIN y1.arima.resid.n 100
+PIN y1.arima.resid.identity 0.000000
+PIN y1.arima.y.rc 0
+PIN y1.arima.y.identity 0.000000
+PIN y1.graph.rline.weight.rc 0
+PIN y1.graph.rcap.weight.rc 0
+PIN y1.graph.rspike.weight.rc 0
+PIN y1.graph.rbar.weight.rc 0
+PIN y2.llevel.rc 0
+PIN y2.llevel.ll -633.464563636245
+PIN y2.llevel.N 100
+PIN y2.llevel.k 4
+PIN y2.llevel.b1 1
+PIN y2.llevel.b3 1
+PIN y2.llevel.b4 122.876028713004
+PIN y2.llevel.estat.rc 0
+PIN y2.llevel.ic1 100
+PIN y2.llevel.ic2 .
+PIN y2.llevel.ic3 -633.464563636245
+PIN y2.llevel.ic4 2
+PIN y2.llevel.ic5 1270.92912727249
+PIN y2.llevel.ic6 1276.13946764447
+PIN y2.llevel.predict.rc 0
+PIN y2.llevel.state 100                 91935      106.147137739318
+PIN y2.hp1.rc 0
+PIN y2.hp1.ll -634.778247644334
+PIN y2.hp1.k 6
+PIN y2.hp1.b1 2
+PIN y2.hp1.b2 1
+PIN y2.hp1.b3 3.35198709584786
+PIN y2.hp1.b4 1
+PIN y2.hp1.b5 1
+PIN y2.hp1.b6 134.079483833914
+PIN y2.hp1.predict.rc 0
+PIN y2.hp1.trend 100                 91935       101.28836580149
+PIN y2.hp1.rmse 100      3398.96908237463      5.68504014487296
+PIN y2.hp1.rmse.ends 60.0454900884112       60.045490088411
+PIN y2.hp2.rc 0
+PIN y2.hp2.ll -636.717469098647
+PIN y2.hp2.k 6
+PIN y2.hp2.b1 2
+PIN y2.hp2.b2 1
+PIN y2.hp2.b3 8.56447340936001
+PIN y2.hp2.b4 1
+PIN y2.hp2.b5 1
+PIN y2.hp2.b6 128.4671011404
+PIN y2.hp2.predict.rc 0
+PIN y2.hp2.trend 100                 91935      106.691372549587
+PIN y2.hp2.rmse 100      4064.40700141258      5.56675178538832
+PIN y2.hp2.rmse.ends 71.1346685218125      71.1346685218124
+PIN y2.reg.rc 0
+PIN y2.reg.ll -564.479579035194
+PIN y2.reg.N 91
+PIN y2.reg.k 5
+PIN y2.reg.b.dam -231.65935672168
+PIN y2.reg.b.eflow 123.690939518622
+PIN y2.lag.rc 0
+PIN y2.lag.ll -501.628077752536
+PIN y2.lag.N 80
+PIN y2.lag.b.Lflow .286807030674503
+PIN y2.ar1.rc 0
+PIN y2.ar1.ll -638.672883323933
+PIN y2.ar1.N 99
+PIN y2.ar1.k 4
+PIN y2.ar1.b.Lu -.398444845394692
+PIN y2.ar1.b.eu 153.151802195829
+PIN y2.ar1.b3 1
+PIN y2.llevel.b2 38.32983619 tol=1e-5
+PIN y2.llevel.rmse 100      4892.96233895586      2.53651729210838 tol=1e-5
+PIN y2.llevel.rmse1 63.49938842 tol=1e-5
+PIN y2.ar1.b4 -4.051650293 tol=1e-5
+PIN w2g.noobs 0 0 . . . 0.00000000
