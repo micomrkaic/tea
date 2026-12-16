@@ -594,6 +594,15 @@ int do_xtabond(Cmd *c)
     int maxldep = opt_value(c->options, "maxldep", mb, sizeof mb) ? atoi(mb) : 99;
     bool twostep = opt_present(c->options, "twostep");
     bool robust = opt_present(c->options, "robust");
+    /* vce(robust), as Stata writes it; vce(gmm) is the conventional one */
+    { char vb[64] = "";
+      if(opt_value(c->options, "vce", vb, sizeof vb)){
+          char *q = vb; while(*q == ' ') q++;
+          size_t ql = strlen(q); while(ql && q[ql-1] == ' ') q[--ql] = 0;
+          if(ql >= 1 && !strncmp(q, "robust", ql)) robust = true;
+          else if(!strcmp(q, "gmm")) { /* the default */ }
+          else { tea_err("xtabond: vce(%s) is not available; use vce(robust) or vce(gmm)\n", q); free(vv); return 198; }
+      } }
     int pi = c->f->ts_panel;
     /* collect panel layout: assume xtset-sorted (panel, time) */
     size_t Nf = c->f->nobs;
@@ -766,6 +775,16 @@ int do_xtabond(Cmd *c)
     double *S = malloc((size_t)L*L*sizeof(double));     /* sum Z'u u'Z */
     cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, L, L, npan_used,
                 1.0, sg, npan_used, sg, npan_used, 0.0, S, L);
+    /* what Windmeijer's correction needs of the first step */
+    double *wm_u1 = NULL, *wm_W1 = NULL, *wm_M1inv = NULL, *wm_S1 = NULL, *wm_sg1 = NULL;
+    bool wm_ok = false;
+    if(twostep && robust){
+        wm_u1 = malloc((size_t)nrow*sizeof(double));       memcpy(wm_u1, u, (size_t)nrow*sizeof(double));
+        wm_W1 = malloc((size_t)L*L*sizeof(double));        memcpy(wm_W1, W, (size_t)L*L*sizeof(double));
+        wm_M1inv = malloc((size_t)K*K*sizeof(double));     memcpy(wm_M1inv, Minv, (size_t)K*K*sizeof(double));
+        wm_S1 = malloc((size_t)L*L*sizeof(double));        memcpy(wm_S1, S, (size_t)L*L*sizeof(double));
+        wm_sg1 = malloc((size_t)npan_used*L*sizeof(double)); memcpy(wm_sg1, sg, (size_t)npan_used*L*sizeof(double));
+    }
     if(twostep){
         /* W2 = S^-1; re-estimate */
         double *W2 = malloc((size_t)L*L*sizeof(double));
@@ -804,6 +823,7 @@ int do_xtabond(Cmd *c)
             }
             cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, L, L, npan_used,
                         1.0, sg, npan_used, sg, npan_used, 0.0, S, L);
+            wm_ok = true;
         }
         free(ip4); free(Sc); free(W2);
     }
@@ -818,6 +838,80 @@ int do_xtabond(Cmd *c)
          * too, with S at the two-step residuals: standard errors about
          * half a percent off Stata's; run 15 of the comparison.) */
         memcpy(V, Minv, (size_t)K*K*sizeof(double));
+    } else if(twostep && robust && wm_ok){
+        /* Two-step, robust: Windmeijer's (2005) finite-sample correction,
+         * as Stata reports it.  The second-step weight S(b1)^-1 depends
+         * on the first-step estimate b1, and the conventional variance
+         * V2 = (X'Z S(b1)^-1 Z'X)^-1 ignores that.  With D = d b2 / d b1,
+         *
+         *     V = V2 + D V2 + V2 D' + D V1 D'
+         *
+         * V1 the robust variance of the first step, and column k of D
+         *
+         *     D_k = -V2 X'Z S^-1 (dS/db_k) S^-1 Z'u2,
+         *     dS/db_k = -sum_i [ (Z_i'x_ik)(Z_i'u1_i)' + (Z_i'u1_i)(Z_i'x_ik)' ]
+         *
+         * (Until v1.6.104 the standard errors here were the uncorrected
+         * sandwich at the second-step residuals, with a note saying that
+         * Stata's were not those.) */
+        double *V2 = Minv;
+        /* V1 = M1^-1 X'Z W1 S1 W1 Z'X M1^-1 */
+        double *V1 = malloc((size_t)K*K*sizeof(double));
+        {
+            double *A = malloc((size_t)L*K*sizeof(double)), *B = malloc((size_t)L*K*sizeof(double));
+            cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, L, K, L, 1.0, wm_W1, L, ZX, L, 0.0, A, L);   /* W1 Z'X */
+            cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, L, K, L, 1.0, wm_S1, L, A, L, 0.0, B, L);    /* S1 W1 Z'X */
+            double *mid = malloc((size_t)K*K*sizeof(double)), *T1 = malloc((size_t)K*K*sizeof(double));
+            cblas_dgemm(CblasColMajor, CblasTrans, CblasNoTrans, K, K, L, 1.0, A, L, B, L, 0.0, mid, K);
+            cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K, K, K, 1.0, wm_M1inv, K, mid, K, 0.0, T1, K);
+            cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K, K, K, 1.0, T1, K, wm_M1inv, K, 0.0, V1, K);
+            free(A); free(B); free(mid); free(T1);
+        }
+        /* q = S^-1 Z'u2 */
+        double *Zu2 = calloc((size_t)L, sizeof(double)), *q = malloc((size_t)L*sizeof(double));
+        for(int l1 = 0; l1 < L; l1++)
+            for(int gp = 0; gp < npan_used; gp++) Zu2[l1] += sg[(size_t)l1*npan_used + gp];
+        cblas_dgemv(CblasColMajor, CblasNoTrans, L, L, 1.0, W, L, Zu2, 1, 0.0, q, 1);
+        double *D = calloc((size_t)K*K, sizeof(double));
+        double *dq = malloc((size_t)L*sizeof(double)), *r = malloc((size_t)L*sizeof(double));
+        double *zx = malloc((size_t)L*sizeof(double)), *col = malloc((size_t)K*sizeof(double));
+        for(int k = 0; k < K; k++){
+            memset(dq, 0, (size_t)L*sizeof(double));         /* (dS/db_k) q */
+            long i0 = 0; int gp = 0;
+            while(i0 < nrow){
+                long i1 = i0;
+                while(i1 < nrow && rowg[i1] == rowg[i0]) i1++;
+                memset(zx, 0, (size_t)L*sizeof(double));     /* Z_i'x_ik */
+                for(long a = i0; a < i1; a++){
+                    double xv = DX[(size_t)k*nrow + a];
+                    if(xv == 0) continue;
+                    for(int l1 = 0; l1 < L; l1++) zx[l1] += ZM[(size_t)l1*nrow + a]*xv;
+                }
+                double uq = 0, xq = 0;
+                for(int l1 = 0; l1 < L; l1++){ uq += wm_sg1[(size_t)l1*npan_used + gp]*q[l1]; xq += zx[l1]*q[l1]; }
+                for(int l1 = 0; l1 < L; l1++) dq[l1] -= zx[l1]*uq + wm_sg1[(size_t)l1*npan_used + gp]*xq;
+                gp++; i0 = i1;
+            }
+            cblas_dgemv(CblasColMajor, CblasNoTrans, L, L, 1.0, W, L, dq, 1, 0.0, r, 1);       /* S^-1 dS q */
+            cblas_dgemv(CblasColMajor, CblasTrans, L, K, 1.0, ZX, L, r, 1, 0.0, col, 1);        /* X'Z ... */
+            for(int j = 0; j < K; j++){
+                double acc = 0;
+                for(int m = 0; m < K; m++) acc += V2[(size_t)m*K + j]*col[m];
+                D[(size_t)k*K + j] = -acc;
+            }
+        }
+        double *DV2 = malloc((size_t)K*K*sizeof(double)), *DV1 = malloc((size_t)K*K*sizeof(double));
+        double *DVD = malloc((size_t)K*K*sizeof(double));
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K, K, K, 1.0, D, K, V2, K, 0.0, DV2, K);
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, K, K, K, 1.0, D, K, V1, K, 0.0, DV1, K);
+        cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, K, K, K, 1.0, DV1, K, D, K, 0.0, DVD, K);
+        for(int j = 0; j < K; j++)
+            for(int m = 0; m < K; m++)
+                V[(size_t)m*K + j] = V2[(size_t)m*K + j] + DV2[(size_t)m*K + j] + DV2[(size_t)j*K + m] + DVD[(size_t)m*K + j];
+        if(getenv("TEA_XTABOND_D")){                       /* for the referee of test 112: D itself */
+            for(int j = 0; j < K; j++){ for(int m = 0; m < K; m++) fprintf(stderr, " %.12g", D[(size_t)m*K + j]); fprintf(stderr, "\n"); }
+        }
+        free(V1); free(Zu2); free(q); free(D); free(dq); free(r); free(zx); free(col); free(DV2); free(DV1); free(DVD);
     } else if(robust){
         double *WS = malloc((size_t)L*L*sizeof(double));
         cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, L, L, L,
@@ -881,7 +975,9 @@ int do_xtabond(Cmd *c)
         printf("Number of instruments = %d                     %s GMM\n", L,
                twostep ? "Two-step" : "One-step");
         if(twostep && !robust)
-            printf("Note: two-step SEs without Windmeijer correction (staged) are downward biased.\n");
+            printf("Note: two-step standard errors are biased downward; with robust they carry Windmeijer's correction.\n");
+        if(twostep && robust && wm_ok)
+            printf("Standard errors: robust, with Windmeijer's finite-sample correction\n");
         p2_table(c->f->vars[yi].name, names, b, V, K, (int)(nrow-K), 0);
         printf("Sargan overidentification test: chi2(%d) = %.4f,  p = %.4f\n",
                jdf, sargan, jdf > 0 ? 1.0 - gsl_cdf_chisq_P(sargan, jdf) : 1.0);
@@ -896,5 +992,6 @@ int do_xtabond(Cmd *c)
     free(names); free(pstart); free(colt); free(cols); free(DY); free(DX);
     free(ZM); free(rowg); free(Aw); free(W); free(ZX); free(Zy); free(WZX);
     free(M); free(b); free(Minv); free(u); free(sg); free(S); free(V); free(vv);
+    free(wm_u1); free(wm_W1); free(wm_M1inv); free(wm_S1); free(wm_sg1);
     return 0;
 }

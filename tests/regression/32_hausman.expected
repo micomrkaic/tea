@@ -1,10 +1,4 @@
 number of observations set to 100
-(100 values changed)
-(100 values changed)
-(100 values changed)
-(100 values changed)
-(100 values changed)
-(100 values changed)
 panel id: pid
     time: tid
     step: 1 unit
@@ -30,12 +24,6 @@ Null hypothesis: fe and re differ only by sampling error (re is adequate).
 
 === Hausman when α_i correlated with x: expect rejection ===
 number of observations set to 100
-(100 values changed)
-(100 values changed)
-(100 values changed)
-(100 values changed)
-(100 values changed)
-(100 values changed)
 panel id: pid
     time: tid
     step: 1 unit
@@ -60,5 +48,4 @@ Null hypothesis: fe and re differ only by sampling error (re is adequate).
 
 === hausman errors with no estimates ===
 number of observations set to 4
-(4 values changed)
 rc=0

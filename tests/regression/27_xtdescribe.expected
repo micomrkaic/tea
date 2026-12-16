@@ -1,9 +1,6 @@
 number of observations set to 12
-(12 values changed)
-(4 values changed)
-(4 values changed)
-(12 values changed)
-(12 values changed)
+(4 real changes made)
+(4 real changes made)
 panel id: panel
     time: year
     step: 1 unit
@@ -37,14 +34,11 @@ panel id: panel
 
 --- unbalanced panel ---
 number of observations set to 10
-(10 values changed)
-(4 values changed)
-(3 values changed)
-(10 values changed)
-(3 values changed)
-(4 values changed)
-(3 values changed)
-(10 values changed)
+(4 real changes made)
+(3 real changes made)
+(0 real changes made)
+(4 real changes made)
+(3 real changes made)
 panel id: cid
     time: year
     step: 1 unit
@@ -63,5 +57,4 @@ panel id: cid
 
 --- xtdescribe without xtset should error ---
 number of observations set to 4
-(4 values changed)
 rc=459

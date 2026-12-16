@@ -2212,6 +2212,7 @@ struct TeaSession {
     int     star_cont;   /* a * comment line ended in ///: the next line belongs to it */
     char    bcont[16384];/* inside a block: a line that ended in ///, waiting
                           * for the line that continues it */
+    char    bdel[16384]; /* inside a block under #delimit ; : text waiting for its ; */
     Lines   L;
     /* input: the lines up to `end' are data, not commands */
     bool    input_mode;
@@ -2408,6 +2409,44 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
             snprintf(bl, sizeof bl, "%s", joined);
         }
         raw = bl;
+        /* #delimit inside a block (a loop that holds a long command
+         * written over several lines and ended by ;).  Until v1.6.104 the
+         * directive was only read outside blocks; inside one it was run
+         * as a command and stopped the do-file. */
+        { const char *ds=raw; while(*ds==' '||*ds=='\t')ds++;
+          if(!strncmp(ds,"#delimit",8)){
+              while(*ds&&!isspace((unsigned char)*ds))ds++;
+              while(*ds==' '||*ds=='\t')ds++;
+              s->delim = (*ds==';') ? ';' : '\n';
+              /* text left without its ; when the mode ends is a statement */
+              if(s->delim=='\n' && s->bdel[0]){
+                  const char *lt=s->bdel; while(*lt==' '||*lt=='\t')lt++;
+                  if(*lt){ s->inblk += brace_delta(lt); add_line(&s->L,lt); }
+                  s->bdel[0]=0;
+              }
+              if(need_more)*need_more=true;
+              return 0;
+          } }
+        if(s->delim==';'){
+            size_t have=strlen(s->bdel);
+            snprintf(s->bdel+have, sizeof s->bdel-have, "%s%s", have?" ":"", raw);
+            for(;;){
+                char *semi=NULL; int q2=0;
+                for(char *z=s->bdel; *z; z++){ if(*z=='"') q2=!q2; else if(*z==';' && !q2){ semi=z; break; } }
+                if(!semi) break;
+                *semi=0;
+                const char *st=s->bdel; while(*st==' '||*st=='\t')st++;
+                if(*st){ s->inblk += brace_delta(st); add_line(&s->L,st); }
+                memmove(s->bdel, semi+1, strlen(semi+1)+1);
+            }
+            /* a closing brace needs no ; */
+            { const char *lt=s->bdel; while(*lt==' '||*lt=='\t')lt++;
+              if(lt[0]=='}' ){ s->inblk += brace_delta(lt); add_line(&s->L,lt); s->bdel[0]=0; } }
+            if(s->inblk>0){ if(need_more)*need_more=true; return 0; }
+            s->in_block=false; s->pending=true;
+            if(need_more)*need_more=true;
+            return 0;
+        }
         s->inblk += brace_delta(raw);
         add_line(&s->L,raw);
         if(s->inblk>0){ if(need_more)*need_more=true; return 0; }

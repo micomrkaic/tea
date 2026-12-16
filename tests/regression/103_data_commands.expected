@@ -112,7 +112,7 @@ alice,bob b,carol,dave,erin
 age 41
 age 50
 age 61
-(8 values changed)
+(2 missing values generated)
 10 13.66666666666667 16.66666666666667 20.33333333333333
 [30 41]
 
@@ -132,11 +132,9 @@ age         w
 line 142: ds: has() and not() take  type numeric  or  type string
 rc = 198
 === 5. tempvar ===
-(8 values changed)
-(8 values changed)
+(2 missing values generated)
 the names: __000000 __000001
 sum = 506
-(8 values changed)
 inside the do-file: name age w sex third __000000 __000001 __000002
 name        age         w           sex         third       __000000    
 __000001    

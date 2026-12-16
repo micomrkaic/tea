@@ -1,16 +1,13 @@
 number of observations set to 18
-(18 values changed)
-(6 values changed)
-(6 values changed)
-(18 values changed)
-(18 values changed)
+(6 real changes made)
+(6 real changes made)
 panel id: p
     time: t
     step: 1 unit
-(18 values changed)
-(6 values changed)
-(6 values changed)
-(6 values changed)
+(18 missing values generated)
+(6 real changes made)
+(6 real changes made)
+(6 real changes made)
 === xtreg with TS ops ===
 
 Panel regression, fixed effects (within)        Observations      =         12

@@ -28,7 +28,6 @@ local x: extended macro function `piece' not supported (tea has: subinstr, word,
     value label, label, type, format, sortedby, length, display)
 unknown extended function: rc = 198
 number of observations set to 7
-(7 values changed)
 c(N) as a macro: [7] c(k): [1]
 half of N: 3.5
 c(pi) as a macro: 3.141593

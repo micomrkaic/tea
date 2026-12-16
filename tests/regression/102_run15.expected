@@ -2,15 +2,12 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 [          29191.65] [         145.95825] [ 47034.89411501257] [ 216.8752962303742]
 [         216336.22] [         1081.6811]
-(200 values changed)
 year: [ 33.41708542713568]
 big:  [ 33.41708542713568] [      1000001944.5]
 number of observations set to 3
-(3 values changed)
 [                 2] [ .6666666666666666] [ .1111111111111111]
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 aweight: [          55203.43]   301.928653    386.40113
-(200 values changed)
 fweight: N = 401    148.187556    224.41875
 one: [             317.6] sd = . Var = .
 none: N = 0 mean = .
@@ -54,7 +51,7 @@ xtabond: tea estimates this model without a constant, and Stata's default
          (the other coefficients are the same either way)
 rc = 198
 === 3. xtivreg, fe: the constant ===
-(200 values changed)
+(10 missing values generated)
 b:   0.25737   0.25305  -206.3422
 se:   0.06536    63.9238
 === 4. while ===

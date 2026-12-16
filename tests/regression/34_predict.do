@@ -69,8 +69,8 @@ predict xbu_hat, xbu
 * e is a mathematical zero here; its last bits depend on the BLAS backend.
 * Clean it through a tolerance that doubles as the assertion: a non-tiny
 * value would survive and fail the golden diff.
-replace e_hat = cond(abs(e_hat) < 1e-9, 0, e_hat)
-replace ue_hat = cond(abs(ue_hat - u_hat) < 1e-9, u_hat, ue_hat)
+quietly replace e_hat = cond(abs(e_hat) < 1e-9, 0, e_hat)
+quietly replace ue_hat = cond(abs(ue_hat - u_hat) < 1e-9, u_hat, ue_hat)
 display ""
 display "xtreg FE perfect-fit case:"
 display "  xb = beta*x = x (since beta=1, no _cons)"
@@ -94,7 +94,7 @@ predict gh
 predict gr, resid
 * g on L.g is an exact fit; gr is a mathematical zero whose FP noise is
 * backend-dependent.  Tolerance-clean (a real residual would survive).
-replace gr = cond(abs(gr) < 1e-9, 0, gr)
+quietly replace gr = cond(abs(gr) < 1e-9, 0, gr)
 display "First few rows (row 1 has L.g missing -> all missing):"
 list t g gh gr in 1/5
 

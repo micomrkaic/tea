@@ -3626,4 +3626,244 @@ capture label define x2lab 0 "a" 1 "b"
 display "PIN x2.labels.import.rc " _rc
 capture erase x2_tmp.csv
 
+* Y1. What a research project needed, and the commands of v1.6.105:
+* do-file arguments and args, the do-file's own locals, #delimit in a
+* block, describe short, tsappend, predict after arima, joinby, pctile,
+* _pctile, xtabond twostep with robust standard errors (Windmeijer),
+* and the graph options of that release (all nodraw).
+tempname y1h
+file open `y1h' using y1_sub.do, write replace text
+file write `y1h' "args first second third" _n
+file write `y1h' "global y1first \`first'" _n
+file write `y1h' "global y1second \`second'" _n
+file write `y1h' "global y1third \`third'" _n
+file write `y1h' "global y1seen [\`mine']" _n
+file write `y1h' "local y1leak 7" _n
+file close `y1h'
+local mine "caller"
+capture do y1_sub.do alpha "two words"
+display "PIN y1.do.args.rc " _rc
+display "PIN y1.do.args.first $y1first"
+display "PIN y1.do.args.second $y1second"
+display "PIN y1.do.args.third [$y1third]"
+display "PIN y1.do.locals.seen $y1seen"
+display "PIN y1.do.locals.left [`y1leak'] [`first']"
+capture do y1_sub
+display "PIN y1.do.noext.rc " _rc
+capture erase y1_sub.do
+forvalues i = 1/2 {
+    #delimit ;
+    display "PIN y1.delimit.block."
+        `i' " " `i'*10 ;
+    #delimit cr
+}
+use grunfeld, clear
+capture describe, short
+display "PIN y1.describe.short " _rc " " r(N) " " r(k)
+capture noisily quietly export excel firm year invest using y1_tmp.xls if year == 1935, firstrow(variables) replace
+display "PIN y1.export.xls.rc " _rc
+capture erase y1_tmp.xls
+* tsappend, and predict after arima
+clear
+set obs 40
+generate t = _n
+quietly tsset t
+generate double z = sin(t/3) + t/20
+capture tsappend, add(4)
+display "PIN y1.tsappend.rc " _rc
+quietly count
+display "PIN y1.tsappend.N " r(N)
+quietly count if z < .
+display "PIN y1.tsappend.nonmissing " r(N)
+capture quietly arima z, ar(1/2)
+display "PIN y1.arima.numlist.rc " _rc
+capture predict double y1f, xb
+display "PIN y1.arima.xb.rc " _rc
+capture quietly count if y1f < .
+display "PIN y1.arima.xb.n " r(N)
+capture predict double y1r, r
+display "PIN y1.arima.resid.rc " _rc
+capture quietly count if y1r < .
+display "PIN y1.arima.resid.n " r(N)
+scalar zzpin = .
+capture scalar zzpin = y1r[10] - (z[10] - y1f[10])
+display "PIN y1.arima.resid.identity " %9.6f zzpin
+capture quietly arima z, arima(1,1,0)
+capture predict double y1fy, y
+display "PIN y1.arima.y.rc " _rc
+capture predict double y1fd, xb
+scalar zzpin = .
+capture scalar zzpin = y1fy[20] - (z[19] + y1fd[20])
+display "PIN y1.arima.y.identity " %9.6f zzpin
+capture quietly arima z, ar(1 3)
+display "PIN y1.arima.gaplist.rc " _rc
+* joinby
+clear
+input id str1 a x
+1 "p" 10
+1 "q" 11
+2 "r" 20
+4 "s" 40
+end
+quietly save y1_m.dta, replace
+clear
+input id y str2 b
+1 100 "aa"
+1 101 "bb"
+1 102 "cc"
+2 200 "dd"
+3 300 "ee"
+end
+quietly save y1_u.dta, replace
+use y1_m.dta, clear
+capture joinby id using y1_u.dta
+display "PIN y1.joinby.rc " _rc
+quietly count
+display "PIN y1.joinby.N " r(N)
+quietly summarize y
+display "PIN y1.joinby.y " r(N) " " r(sum)
+quietly summarize x
+display "PIN y1.joinby.x " r(N) " " r(sum)
+use y1_m.dta, clear
+capture joinby id using y1_u.dta, unmatched(both)
+display "PIN y1.joinby.both.rc " _rc
+quietly count
+display "PIN y1.joinby.both.N " r(N)
+forvalues k = 1/3 {
+    capture quietly count if _merge == `k'
+    display "PIN y1.joinby.both.merge`k' " r(N)
+}
+use y1_m.dta, clear
+capture joinby using y1_u.dta, unmatched(master) _merge(mm)
+display "PIN y1.joinby.master.rc " _rc
+quietly count
+display "PIN y1.joinby.master.N " r(N)
+capture quietly count if mm == 1
+display "PIN y1.joinby.master.only " r(N)
+use y1_m.dta, clear
+capture joinby id using y1_u.dta, unmatched(using)
+quietly count
+display "PIN y1.joinby.using.N " r(N)
+use y1_m.dta, clear
+capture joinby nosuch using y1_u.dta
+display "PIN y1.joinby.nokey.rc " _rc
+capture erase y1_m.dta
+capture erase y1_u.dta
+* pctile, _pctile
+use grunfeld, clear
+capture pctile y1dec = invest, nquantiles(10) genp(y1pc)
+display "PIN y1.pctile.rc " _rc
+foreach k in 1 5 9 {
+    scalar zzpin = .
+    capture scalar zzpin = y1dec[`k']
+    display "PIN y1.pctile.dec`k' " %21.15g zzpin
+}
+scalar zzpin = .
+capture scalar zzpin = y1pc[3]
+display "PIN y1.pctile.genp3 " %21.15g zzpin
+capture quietly count if y1dec < .
+display "PIN y1.pctile.n " r(N)
+capture pctile y1med = invest
+scalar zzpin = .
+capture scalar zzpin = y1med[1]
+display "PIN y1.pctile.default " %21.15g zzpin
+capture pctile y1aw = invest [aweight=capital], nquantiles(4)
+display "PIN y1.pctile.aw.rc " _rc
+forvalues k = 1/3 {
+    scalar zzpin = .
+    capture scalar zzpin = y1aw[`k']
+    display "PIN y1.pctile.aw`k' " %21.15g zzpin
+}
+capture pctile y1dec = invest
+display "PIN y1.pctile.exists.rc " _rc
+capture _pctile invest, percentiles(10 50 90)
+display "PIN y1._pctile.p.rc " _rc
+display "PIN y1._pctile.p " %21.15g r(r1) " " %21.15g r(r2) " " %21.15g r(r3)
+capture _pctile invest, nquantiles(4)
+display "PIN y1._pctile.nq " %21.15g r(r1) " " %21.15g r(r2) " " %21.15g r(r3)
+capture _pctile invest
+display "PIN y1._pctile.default " _rc " " %21.15g r(r1)
+generate int y1fw = firm + 1
+capture _pctile invest if firm <= 3 [fweight=y1fw], p(25(25)75)
+display "PIN y1._pctile.fw " _rc " " %21.15g r(r1) " " %21.15g r(r2) " " %21.15g r(r3)
+capture _pctile invest, percentiles(0 50)
+display "PIN y1._pctile.zero.rc " _rc
+capture _pctile invest, percentiles(50 100)
+display "PIN y1._pctile.hundred.rc " _rc
+* xtabond, twostep with robust standard errors.  The data of block q1.
+clear
+set obs 800
+generate id = ceil(_n/8)
+generate t = _n - 8*(id - 1)
+quietly xtset id t
+generate double a = mod(id*id*7919 + id*104729, 1009)/1009 - .5
+generate double x = mod(_n*_n*7907 + _n*104723, 997)/997 - .5
+generate double e = mod(_n*_n*7901 + _n*104717, 991)/991 - .5
+generate double y = a + x + e
+forvalues s = 2/8 {
+    quietly replace y = .5*L.y + x + a + e if t == `s'
+}
+capture noisily quietly xtabond y x, lags(1) noconstant twostep vce(robust)
+display "PIN y1.abr.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _b[L.y]
+display "PIN y1.abr.b.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[L.y]
+display "PIN y1.abr.se.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[x]
+display "PIN y1.abr.b.x " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[x]
+display "PIN y1.abr.se.x " %21.15g zzpin
+capture noisily quietly xtabond y x, lags(1) noconstant twostep robust
+display "PIN y1.abr.robust.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _se[L.y]
+display "PIN y1.abr.robust.se.Ly " %21.15g zzpin
+capture noisily quietly xtabond y x, lags(1) noconstant vce(robust)
+display "PIN y1.ab1r.rc " _rc
+scalar zzpin = .
+capture scalar zzpin = _se[L.y]
+display "PIN y1.ab1r.se.Ly " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[x]
+display "PIN y1.ab1r.se.x " %21.15g zzpin
+* the graph options of v1.6.105: return codes
+use grunfeld, clear
+quietly keep if firm == 1
+generate y1lo = invest - 100
+generate y1hi = invest + 100
+foreach k in rarea rline rcap rspike rbar {
+    capture twoway (`k' y1lo y1hi year), nodraw
+    display "PIN y1.graph.`k'.rc " _rc
+}
+capture twoway (rarea y1lo year), nodraw
+display "PIN y1.graph.rarea.twovars.rc " _rc
+capture twoway (rcap y1lo y1hi invest year), nodraw
+display "PIN y1.graph.rcap.fourvars.rc " _rc
+capture twoway (rarea y1lo y1hi year [aweight=invest]), nodraw
+display "PIN y1.graph.rarea.weight.rc " _rc
+capture twoway (line invest year) (scatter capital year, yaxis(2)), ytitle("b", axis(2)) ylabel(0(1000)3000, axis(2)) nodraw
+display "PIN y1.graph.yaxis2.rc " _rc
+capture twoway (line invest year, lw(thick) lc(red) lp(longdash_dot)) (line capital year), leg(pos(8) ring(0) col(1)) ysc(r(0 3000)) xli(1945) yti("a") nodraw
+display "PIN y1.graph.short.rc " _rc
+capture twoway (line invest year, lp(nosuchpattern)), nodraw
+display "PIN y1.graph.badpattern.rc " _rc
+capture twoway (line invest year), nodraw
+capture graph save y1_a, replace
+display "PIN y1.graph.save.rc " _rc
+capture twoway (line capital year), nodraw
+capture graph save y1_b.gph, replace
+display "PIN y1.graph.save.gph.rc " _rc
+capture graph save y1_b.gph
+display "PIN y1.graph.save.exists.rc " _rc
+capture graph combine y1_a.gph y1_b.gph, rows(2) cols(1) nodraw
+display "PIN y1.graph.combine.gph.rc " _rc
+capture erase y1_a.gph
+capture erase y1_b.gph
+capture erase y1_a.svg
+capture erase y1_b.svg
+
 display "PIN z.done 1"

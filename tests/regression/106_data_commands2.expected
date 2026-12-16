@@ -89,7 +89,7 @@ panel id: id
 | 3        | 2000     | 30       |
 | 3        | 2001     | .        |
 | 3        | 2002     | .        |
-(9 values changed)
+(6 missing values generated)
 +          +          +          +          +
 | id       | year     | x        | lx       |
 | 1        | 2000     | 10       | .        |
@@ -114,12 +114,12 @@ line 84: tsfill: full is for panel data
 rc = 198
 line 86: tsfill: takes no variables (it fills the time variable of tsset or xtset)
 rc = 198
-(1 value changed)
+(1 real change made)
 line 89: tsfill: repeated time values
 rc = 451
 === 4. xtile ===
-(1 value changed)
-(1 value changed)
+(9 missing values generated)
+(1 real change made)
 +          +          +          +          +          +          +          +          +          +
 | x        | w        | q2       | q4       | q3       | qw       | qi       | qc       | qe       |
 | 1        | 1        | 1        | 1        | 1        | 1        | .        | 1        | 1        |
@@ -233,7 +233,7 @@ line 175: split: one string variable
 rc = 103
 (no variable created: s is empty on the rows chosen)
 0 []
-(1 value changed)
+(1 real change made)
 (2 variables created as string: tr1 tr2)
 2 [t|u]
 === 6. rows added after a sort ===

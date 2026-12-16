@@ -77,15 +77,19 @@ static long ts_sample(Frame *f, const int *vidx, int nv, size_t *rows){
     if(f->ts_panel >= 0){ tea_err("time-series command: panel data not supported here (use the panel tier)\n"); return -1; }
     /* frame is kept sorted by tsset; walk in order, require contiguity */
     Variable *tv = &f->vars[f->ts_time];
-    long n = 0; double prev = 0; int have_prev = 0;
+    long n = 0; double prev = 0; int have_prev = 0, ended = 0;
     for(size_t r = 0; r < f->nobs; r++){
         int ok = !sv_is_miss(tv->num[r]);
         for(int j = 0; ok && j < nv; j++)
             if(sv_is_miss(f->vars[vidx[j]].num[r])) ok = 0;
         if(!ok){
-            if(have_prev){ tea_err("time-series command: sample contains gaps (missing values inside the range)\n"); return -1; }
+            /* Missing values after the last observation end the sample;
+             * they are no gap.  (Until v1.6.104 a series followed by
+             * missing values, or by rows with no time, was refused.) */
+            if(have_prev) ended = 1;
             continue;
         }
+        if(ended){ tea_err("time-series command: sample contains gaps (missing values inside the range)\n"); return -1; }
         if(have_prev && tv->num[r] != prev + f->ts_delta){
             tea_err("time-series command: time variable has gaps\n"); return -1;
         }

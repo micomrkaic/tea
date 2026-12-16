@@ -1,7 +1,4 @@
 number of observations set to 100
-(100 values changed)
-(100 values changed)
-(100 values changed)
 
 === estimates dir ===
 
@@ -98,7 +95,6 @@ after restore, e(N)  = 100
 
 === .dta value-label round-trip ===
 number of observations set to 5
-(5 values changed)
 (saved /tmp/_test_labels.dta)
 (1 vars, 5 obs)
      +          +

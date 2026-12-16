@@ -11,10 +11,8 @@ line 27: warning: this line is part of the comment before it, which has /// on i
 block x
 block y
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
 6
 === 2. a regressor that does not vary within panels ===
-(200 values changed)
   0.01185669  52.76796595 188  309.01418
   0.01185669  52.76796595 188  309.01418
 
@@ -51,7 +49,7 @@ line 51: display: %9s is a string format, and the value is a number
 [       .5] [      -.5] [     0.50]
 [     .931021530849239]
 === 4. tabstat with no observations ===
-(152 values changed)
+(152 missing values generated)
 
 Statistics: n, mean, sum
   variables:  invest empty
@@ -63,7 +61,6 @@ Statistics: n, mean, sum
          sum |   26084.38          0
 === 5. outreg2: the base level of an interaction ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
 (outreg2: column 1 written to /tmp/t97or.txt)
 (outreg2: column 2 written to /tmp/t97or.txt)
 	(1)	(2)

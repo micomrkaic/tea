@@ -1,25 +1,23 @@
 number of observations set to 12
-(12 values changed)
-(4 values changed)
-(4 values changed)
-(12 values changed)
-(12 values changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(12 values changed)
-(4 values changed)
-(4 values changed)
-(4 values changed)
+(4 real changes made)
+(4 real changes made)
+(12 missing values generated)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(12 missing values generated)
+(4 real changes made)
+(4 real changes made)
+(4 real changes made)
 panel id: panel
     time: year
     step: 1 unit
@@ -99,17 +97,11 @@ corr(u_i, Xb) = 0.9461                          p-value (F)       =     0.0000
 
 === xtreg fails cleanly when xtset not declared ===
 number of observations set to 6
-(6 values changed)
-(6 values changed)
 rc=459
 
 === xtreg rejects ,re and ,be (not yet implemented) ===
 number of observations set to 12
-(12 values changed)
-(6 values changed)
-(12 values changed)
-(12 values changed)
-(12 values changed)
+(6 real changes made)
 panel id: p
     time: t
     step: 1 unit

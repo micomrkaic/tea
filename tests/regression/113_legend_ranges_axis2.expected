@@ -1,0 +1,101 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 1. the legend: under the plot, and the plot shorter for it ===
+(graph written to /tmp/t113.svg, n=40)
+     +                                                                                            +
+     | v1                                                                                         |
+   3.| <rect x="70" y="40" width="550" height="310" fill="none" stroke="black" stroke-width="1"/> |
+     +                                                                                                                     +
+     | v1                                                                                                                  |
+  39.| <rect x="92" y="400" width="505" height="24" fill="white" fill-opacity="0.85" stroke="#999999" stroke-width="0.5"/> |
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 2. legend(pos(8) ring(0) col(1)): inside, bottom left, one column ===
+(graph written to /tmp/t113.svg, n=40)
+     +                                                                                            +
+     | v1                                                                                         |
+   3.| <rect x="70" y="40" width="550" height="340" fill="none" stroke="black" stroke-width="1"/> |
+     +                                                                                                                     +
+     | v1                                                                                                                  |
+  39.| <rect x="76" y="334" width="318" height="40" fill="white" fill-opacity="0.85" stroke="#999999" stroke-width="0.5"/> |
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 3. legend(pos(3)): at the right; legend(pos(12)): above ===
+(graph written to /tmp/t113.svg, n=40)
+(graph written to /tmp/t113b.svg, n=40)
+     +                                                                                                                      +
+     | v1                                                                                                                   |
+   3.| <rect x="70" y="40" width="224" height="340" fill="none" stroke="black" stroke-width="1"/>                           |
+  39.| <rect x="316" y="190" width="318" height="40" fill="white" fill-opacity="0.85" stroke="#999999" stroke-width="0.5"/> |
+     +                                                                                                                     +
+     | v1                                                                                                                  |
+   3.| <rect x="70" y="86" width="550" height="294" fill="none" stroke="black" stroke-width="1"/>                          |
+  39.| <rect x="186" y="38" width="318" height="40" fill="white" fill-opacity="0.85" stroke="#999999" stroke-width="0.5"/> |
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 4. the range plots ===
+(graph written to /tmp/t113.svg, n=40)
+(graph written to tea_graph.svg, n=64)
+line 50: twoway: `rarea' takes two y variables and x:  (rarea lower upper x)
+102
+line 52: twoway: `rcap' takes two y variables and x:  (rcap lower upper x)
+103
+line 54: twoway: weights are not supported by `rarea'
+101
+polygons 1
+its points 40
+     +                                                                                         +
+     | v1                                                                                      |
+  50.| <text x="182" y="412" font-size="11">lo/hi</text>                                       |
+  52.| <text x="249" y="412" font-size="11">Gross investment (millions of 1947 dollars)</text> |
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 5. a second y axis ===
+(graph written to /tmp/t113.svg, n=40)
+     +                                                                                                    +
+     | v1                                                                                                 |
+  44.| <text x="573" y="334.00" text-anchor="start" dominant-baseline="middle" font-size="12">0</text>    |
+  46.| <text x="573" y="236.00" text-anchor="start" dominant-baseline="middle" font-size="12">1000</text> |
+  48.| <text x="573" y="138.00" text-anchor="start" dominant-baseline="middle" font-size="12">2000</text> |
+  50.| <text x="573" y="40.00" text-anchor="start" dominant-baseline="middle" font-size="12">3000</text>  |
+     +                                                                                                               +
+     | v1                                                                                                            |
+  78.| <text x="18" y="187.0" text-anchor="middle" font-size="13" transform="rotate(-90 18 187.0)">Investment</text> |
+  79.| <text x="630" y="187.0" text-anchor="middle" font-size="13" transform="rotate(-90 630 187.0)">Capital</text>  |
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 6. short names of options; the line patterns ===
+(graph written to /tmp/t113.svg, n=40)
+line 79: warning: twoway: not drawn by tea: lpattern(nosuchpattern)
+(graph written to tea_graph.svg, n=20)
+longdash_dot 1
+shortdash_dot 1
+legend boxes 0
+     +                                                                                      +
+     | v1                                                                                   |
+  41.| <text x="320" y="24" text-anchor="middle" font-size="16" font-weight="bold">T</text> |
+  42.| <text x="320" y="42" text-anchor="middle" font-size="12">S</text>                    |
+  43.| <text x="345" y="420" text-anchor="middle" font-size="13">X</text>                   |
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+=== 7. by(): one legend for all the panels, under them ===
+(graph written to /tmp/t113.svg, n=88)
+legend boxes 1
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+(observations now 20)
+=== 8. graph save, graph combine of the saved graphs, export of other formats ===
+(graph written to tea_graph.svg, n=20)
+line 100: note: graph save: tea has no .gph format; the graph is kept as t113_a and written to /tmp/t113_a.svg
+(graph written to tea_graph.svg, n=20)
+line 102: note: graph save: tea has no .gph format; the graph is kept as t113_b and written to /tmp/t113_b.svg
+line 103: graph save: file /tmp/t113_b.svg already exists (use the replace option)
+602
+(graph written to tea_graph.svg, 2 panels)
+line 106: graph combine: graph nosuch not found (was it made with name(nosuch)?)
+111
+line 108: warning: graph export: tea does not write .emf files; the graph is written as /tmp/t113_c.svg
+(file /tmp/t113_c.svg written in SVG format)
+line 109: graph export: file /tmp/t113_c.svg already exists (use the replace option)
+602
+line 111: warning: graph export: tea does not write .pdf files; the graph is written as /tmp/t113_c.svg
+(file /tmp/t113_c.svg written in SVG format)
+0

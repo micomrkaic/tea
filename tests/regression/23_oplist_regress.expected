@@ -1,7 +1,4 @@
 number of observations set to 40
-(40 values changed)
-(40 values changed)
-(40 values changed)
 panel id: panel
     time: year
     step: 1 unit
@@ -76,7 +73,6 @@ panel id: panel
 ------------------------------------------------------------------------------
 
 --- mixed: plain var + operator-list ---
-(40 values changed)
 
       Source |       SS           df       MS      Observations    =         38
 -------------+----------------------------------   F(3, 34)        =        inf

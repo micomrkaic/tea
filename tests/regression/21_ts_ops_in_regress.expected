@@ -1,9 +1,6 @@
 number of observations set to 24
-(24 values changed)
-(8 values changed)
-(8 values changed)
-(24 values changed)
-(24 values changed)
+(8 real changes made)
+(8 real changes made)
 panel id: cid
     time: year
     step: 1 unit
@@ -89,7 +86,6 @@ panel id: cid
 ------------------------------------------------------------------------------
 
 --- mixed: TS-op + plain variable ---
-(24 values changed)
 
       Source |       SS           df       MS      Observations    =          7
 -------------+----------------------------------   F(2, 4)         =      35.60

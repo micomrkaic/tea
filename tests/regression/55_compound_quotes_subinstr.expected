@@ -3,10 +3,6 @@ expanded: abc end
 He said ""hi"" twice: ""hi""
 He said "bye" twice: "hi"
 number of observations set to 2
-(2 values changed)
-(2 values changed)
-(2 values changed)
-(2 values changed)
 
 Dataset in memory
   observations: 2

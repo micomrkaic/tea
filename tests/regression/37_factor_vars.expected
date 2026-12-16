@@ -1,7 +1,4 @@
 number of observations set to 12
-(12 values changed)
-(12 values changed)
-(12 values changed)
 === regress y x i.country (default base = 1) ===
 Expected: beta_x = 1.0, _cons = 10, 2.country = 10, 3.country = 20
 
@@ -50,8 +47,6 @@ _b[3.country] = 10
 
 === c.x#c.x: y = x^2 ===
 number of observations set to 5
-(5 values changed)
-(5 values changed)
 
       Source |       SS           df       MS      Observations    =          5
 -------------+----------------------------------   F(1, 3)         =        inf
@@ -71,9 +66,6 @@ Expected: exactly 1.0
 
 === i.country#c.x: country-specific slopes ===
 number of observations set to 12
-(12 values changed)
-(12 values changed)
-(12 values changed)
 
       Source |       SS           df       MS      Observations    =         12
 -------------+----------------------------------   F(3, 8)         =        inf
@@ -98,9 +90,6 @@ Expected: c.x = 0.5, 2.country#c.x = 0.5, 3.country#c.x = 1.0
 === regress y i.country##c.x ===
 Adds y intercepts: y = α_country + slope_country * x
 number of observations set to 12
-(12 values changed)
-(12 values changed)
-(12 values changed)
 
       Source |       SS           df       MS      Observations    =         12
 -------------+----------------------------------   F(5, 6)         =        inf
@@ -128,17 +117,11 @@ _b[3.country#c.x]  = 1
 
 === i.A#i.B with K_A=3, K_B=2 → 2 interaction cols ===
 number of observations set to 12
-(12 values changed)
-(12 values changed)
-(12 values changed)
 _b[2.A#6.B] = 5
 _b[3.A#6.B] = 9
 
 === logit with factor vars + predict ===
 number of observations set to 200
-(200 values changed)
-(200 values changed)
-(200 values changed)
 (option Pr(y) assumed; 200 observations)
 First few predictions look reasonable:
      +          +          +          +          +
@@ -151,12 +134,8 @@ First few predictions look reasonable:
 
 === xtreg with i.year as time FE ===
 number of observations set to 30
-(30 values changed)
-(10 values changed)
-(10 values changed)
-(30 values changed)
-(30 values changed)
-(30 values changed)
+(10 real changes made)
+(10 real changes made)
 panel id: cid
     time: year
     step: 1 unit
@@ -195,15 +174,10 @@ corr(u_i, Xb) = 0.9433                          p-value (F)       =     0.0000
 
 === Error: i.var on string variable ===
 number of observations set to 5
-(5 values changed)
-(5 values changed)
 rc=198
 
 === Error: i.var with only one level ===
 number of observations set to 5
-(5 values changed)
-(5 values changed)
-(5 values changed)
 
       Source |       SS           df       MS      Observations    =          5
 -------------+----------------------------------   F(1, 3)         =        inf

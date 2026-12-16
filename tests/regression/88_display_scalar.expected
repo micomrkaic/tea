@@ -32,7 +32,7 @@ format with nothing after it: rc=198
 line 40: local bad: variable nosuchvariable not found
 local from a bad expression: rc=111
 7   2.33333  tea  8
-(2 values changed)
+(198 missing values generated)
 x[1] = 14
            s = tea
            b = 2.3333333

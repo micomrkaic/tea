@@ -13,7 +13,6 @@
 [.0000333333333333] [3.33333333333e+16] [1.23456789012e+16] [-3.3333333333e-101]
            s = .33333333
 number of observations set to 3
-(3 values changed)
 +           +
 | x         |
 | .00033333 |
@@ -21,8 +20,6 @@ number of observations set to 3
 | .001      |
 === 2. in and _n when the rows are not in panel order ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
-(200 values changed)
 marker   0.0333803321 120 8
 in       0.0333803321 120 8
 _n       0.0333803321 120 8

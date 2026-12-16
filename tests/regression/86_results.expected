@@ -8,8 +8,6 @@ two variables: r(mean) is the last one's: 1081.6811
 ttest: t=2.996873 df=199 p=.003075 se=15.335399 N=200
        r(mean) from the summarize before it: .
 an r() nobody stored: .
-(200 values changed)
-(200 values changed)
 floor(mean) with r(mean) set: 2
 (nothing printed between these two lines)
 shown

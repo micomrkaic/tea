@@ -314,6 +314,12 @@ int xlsx_to_csv(const char *xlsx_path, const char *sheet_name,
                     is_text = 1;
                 } else if(ty && !strcmp(ty, "b")){
                     text = strcmp(val, "0") ? "1" : "0";
+                } else if(ty && !strcmp(ty, "e")){
+                    /* an error of the workbook, #N/A, #DIV/0!: a missing
+                     * value, and the column stays a number.  (Until
+                     * v1.6.104 the text of the error made the whole
+                     * column a string.) */
+                    text = "";
                 } else {
                     text = val;    /* number, or t="str" cached formula value */
                     if(ty && (!strcmp(ty, "str") || !strcmp(ty, "inlineStr"))) is_text = 1;

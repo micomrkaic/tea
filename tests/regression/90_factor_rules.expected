@@ -1,7 +1,4 @@
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
-(200 values changed)
-(200 values changed)
-(200 values changed)
 i.big#i.late: df_m = 3  b[0.big#1.late] =   25.6683  b[1.big#0.late] =  241.5220
 i.big##i.late: df_m = 3  b[1.big#1.late] =  136.8084
 i.era i.era#i.big: df_m = 5  b[1.era#1.big] =  228.2723
@@ -23,24 +20,16 @@ test: 1.firm is a base level (its coefficient is 0 by construction)
 test on a base level: rc = 111
 testparm: no coefficient of the model matches i.late
 testparm on a variable not in the model: rc = 111
-(200 values changed)
 value capital vc: rank = 3  _b[capital] = 0  _b[vc] =  0.230678  _b[value] = -0.115116
 vc value capital: _b[capital] = 0  _b[vc] =  0.230678
 capital value vc: _b[capital] = 0  _b[value] = -0.115116
-(200 values changed)
-(200 values changed)
-(200 values changed)
 regress e1 e2 e3: omitted 100
 regress e3 e1 e2: omitted 010
-(200 values changed)
 regress -y value capital vc: omitted 010
 regress -y e3 e2 e1: omitted 001
 regress e1 e2 e3 value: omitted 0100
-(200 values changed)
 regress y-1000 value capital vc, noconstant: omitted 010
-(200 values changed)
 regress value capital vc v2: omitted 1100  rank = 3
-(200 values changed)
 regress vdup value capital: omitted 010
 regress [aweight]: omitted 010
 regress [aweight = value]: omitted 010
@@ -68,7 +57,6 @@ Instruments used:      capital L.value _cons
 First-stage diagnostic (weakest endog regressor):
     value: F(1, 187) = 1568.03
 ivregress with collinear regressors: rc = 0  _b[vc] = 0  _se[vc] = 0  N = 190
-(200 values changed)
 same fit as without vc: max difference of xb =  0.00e+00  coefficient  0.00e+00
 ivregress vc capital (value): omitted 010
 ivregress, small vce(cluster): e(df_r) = 9
@@ -78,8 +66,6 @@ ivregress, small: e(df_r) = 187
 predict double made a variable called double: 0
 predict double: mean =  145.95825
 areg value capital vc: _b[capital] = .31006534  _b[vc] =  0.000000  df_m = 2
-(200 values changed)
-(200 values changed)
 d1 d2 _cons: _b[d2] = 0  _b[_cons] =   38.1743
 logit d1 d2: _b[d2] = 0  rank = 3
 after xtreg, re: chi2(2) =   657.674  r(F) = .

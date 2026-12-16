@@ -1,9 +1,6 @@
 number of observations set to 5
-(5 values changed)
-(5 values changed)
-(1 value changed)
-(5 values changed)
-(1 value changed)
+(1 real change made)
+(1 real change made)
 --- [aweight=w], robust ---
 
 Linear regression                                   Observations    =          5
@@ -65,13 +62,10 @@ aweight, pweight, iweight should show unweighted N=5:
 ------------------------------------------------------------------------------
 --- fweight row-replication identity ---
 number of observations set to 5
-(5 values changed)
-(5 values changed)
-(5 values changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
 fweight on 5 rows:
 
       Source |       SS           df       MS      Observations    =         11
@@ -88,30 +82,30 @@ fweight on 5 rows:
        _cons |         .5           0    0.00 1.000           .5          .5
 ------------------------------------------------------------------------------
 number of observations set to 11
-(11 values changed)
-(11 values changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
-(1 value changed)
+(11 missing values generated)
+(11 missing values generated)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
+(1 real change made)
 manually expanded to 11 rows:
 
       Source |       SS           df       MS      Observations    =         11
