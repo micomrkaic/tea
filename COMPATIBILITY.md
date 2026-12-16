@@ -3665,3 +3665,52 @@ Block y4, 32 pins.  2065 pins; 2025 confirmed in thirty-one runs; 32
 not yet run in Stata; 8 that stand.  The pin on `ar(1 3)` that differed
 is now Stata's 0.
 
+## Run 32; sigma in arima's e(b); the covariance form of sspace (v1.6.109)
+
+Run 32 was of 1.6.108: 2025 pins agreed, 41 differed.  Rulings of
+2026-12-16: build the constant in a state equation of the covariance
+form too; `e(b)` after `arima` as Stata has it.
+
+### Confirmed by run 32
+
+A constant in a state equation of the error form (every log
+likelihood, the place of `[s]_cons` in `e(b)`).  The diffuse periods of
+`predict`: with a diffuse level and a stationary state beside it, Stata
+leaves both states missing in the first period, as tea does.  `arima`
+with a gap in the lags: log likelihoods and `predict`.  Eight pins are
+estimates where Stata stops before the maximum (three of `sspace` in
+the seventh digit, five of `arima` in the fourth, as in block d4); they
+are in `stata19.pins` at Stata's value with a tolerance.
+
+### Changed to what Stata does: e(b) and e(V) of arima
+
+Stata's `e(b)` after `arima` has sigma as its last column, and `e(V)`
+a row and a column for it; tea's stopped at the coefficients (run 32:
+`colsof(e(b))` 4 in Stata, 3 in tea, for `ar(1 3)` with a constant).
+tea has the column now.  `_b[]`, `_se[]`, `predict` and the table are
+as they were.  A do-file that took `colsof(e(b))` as the number of
+coefficients gets one more.  New: `e(se_sigma)`, the standard error of
+sigma (tea only).
+
+### Changed to what Stata does: the covariance form of sspace
+
+- **A constant in a state equation**, unless `noconstant`.  Until
+  1.6.108 there was none, with or without the option.  A do-file that
+  wrote `(u L.u, state)` and gave the observation equation its own
+  constant now has two constants where one is identified: write
+  `noconstant` on one of them (in Stata the same).  The stored name is
+  `_b[s__cons]` for state `s`.
+- **The start.**  A transition with a root on the unit circle starts
+  diffuse in that direction without an option, as the error form does.
+  The option `diffuse` (tea only) still makes every state diffuse.
+  Checks against values Stata confirmed for the error form: a level
+  with drift -633.07357, a stationary state with a mean -638.67288, a
+  level beside an AR(1) -631.5463.
+
+### Two silent failures found on the way, both in the covariance form
+
+- A random walk without `diffuse`: every value of the likelihood was
+  refused, and the command printed its starting values as estimates, a
+  log likelihood of -1e30, and returned 0.  It fits now (above).
+- A model with no error anywhere: log likelihood 0, a table, return
+  code 0.  It is error 430 now, as in the error form.

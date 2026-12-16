@@ -1590,7 +1590,8 @@ differ from Stata (see COMPATIBILITY.md):
 with a gap, `ar(1 3)`, which is an AR(3) whose second coefficient is
 0 (from v1.6.108; `sarima()` cannot be combined with a gap).  The
 coefficients are `_b[ar1]` and `_b[ar3]`, or `_b[ARMA:L.ar]` and
-`_b[ARMA:L3.ar]` as in Stata.  A sample with a hole in it is refused, a missing value or a
+`_b[ARMA:L3.ar]` as in Stata.  `e(b)` and `e(V)` have sigma as their
+last column, as Stata's do (from v1.6.109).  A sample with a hole in it is refused, a missing value or a
 missing period between the first and the last observation: until
 v1.6.104 the rows on either side were joined without a word.  Rows
 without data at the end of the sample are left out, as they are when
@@ -1782,14 +1783,24 @@ book values exactly.
 
 State equations (marked `, state`) are linear in lag-1 states;
 observation equations are linear in contemporaneous states, with
-optional constants and per-equation `noerror`.  Identification is
+optional constants and per-equation `noerror`.  Every equation has a
+constant unless it says `noconstant`, a state equation too, as in
+Stata: in the example the constant of `u` gives `y` its mean.  (Until
+v1.6.108 a state equation of this form had no constant, with or
+without the option; a do-file that left `noconstant` out fitted another
+model in tea than in Stata.  A constant in both the state and the
+observation equation is not identified.)  Identification is
 the user's job through the `constraint` subsystem, as in
 Stata.  `covstate(identity)` (the default) fixes state disturbance
-variances at 1; `covstate(diagonal)` frees them.  Stationary models
-initialize by Lyapunov solve with a positive-definiteness guard;
-`diffuse` switches to exact diffuse initialization and lifts the
-stationarity requirement (a tea extension — Stata's sspace has no
-diffuse option).  Higher lags are written with auxiliary identity
+variances at 1; `covstate(diagonal)` frees them.  The filter starts
+as in Stata, and as in the error form below: a state with its roots
+inside the unit circle starts at its stationary mean and covariance;
+where the transition has a root on the circle, that direction starts
+diffuse (exact diffuse initialization) and the rest stationary.
+`diffuse` makes every state diffuse (a tea extension — Stata's sspace
+has no such option; until v1.6.108 a random walk needed it).  A model
+whose likelihood cannot be evaluated at any start, such as one with no
+error anywhere, is an error (430).  Higher lags are written with auxiliary identity
 states.  The AR(1) written as `sspace` reproduces `arima` to every
 reported digit, standard error included.
 
@@ -1863,10 +1874,7 @@ error.  `e(ll)`, `e(N)`, `e(rank)` (the parameters estimated) are left
 as well.
 
 `covstate()` and `covobs()` other than `identity`, a variable in a
-state equation, and `smstates()` are not for the error form.  In the
-covariance form a state equation has no constant, with or without
-`noconstant`; in Stata it has one unless `noconstant`, so write the
-option there to have the same model in both.  The covariance form above takes no `if` or `in`.
+state equation, and `smstates()` are not for the error form.  The covariance form above takes no `if` or `in`.
 
 ## `dfactor`: dynamic factor models
 

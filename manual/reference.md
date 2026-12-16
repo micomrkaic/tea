@@ -690,7 +690,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `sspace`
 
 ```
-  sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..
+  sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..
       , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]
       linear state-space models; diffuse = nonstationary initialization
       the error form:  sspace (s L.s.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)

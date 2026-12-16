@@ -14,7 +14,7 @@ quietly tsset year
 constraint drop _all
 constraint 1 [flow]u = 1
 constraint 2 [u]L.u = 1
-quietly sspace (u L.u, state) (flow u, noconstant), constraints(1 2) covstate(diagonal) diffuse
+quietly sspace (u L.u, state noconstant) (flow u, noconstant), constraints(1 2) covstate(diagonal) diffuse
 display "diffuse ll == ucm ok: "  (abs(e(ll) - (-633.46456)) < .0005)
 display "diffuse var(u) ok: "     (abs(_b[var_u] - 1469.18) < .5)
 * -- seasonal arima: the canonical airline model --

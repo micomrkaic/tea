@@ -9029,7 +9029,7 @@ Disp TABLE[]={
         "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
     {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))",1},
     {"sspace",do_sspace,1,
-        "sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..\n"
+        "sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
         "      linear state-space models; diffuse = nonstationary initialization\n"
         "      the error form:  sspace (s L.s.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
