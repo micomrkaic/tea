@@ -90,8 +90,8 @@ display abs(ll1 - e(ll)) < 1e-4
 display "=== 5. what is refused, and how ==="
 constraint drop _all
 constraint 1 [lev]L.lev = 1
-capture noisily sspace (lev L.lev e.lev, state) (flow lev e.flow, noconstant), constraints(1)
-display _rc
+* (a state equation without noconstant was refused in v1.6.106 and
+* v1.6.107; it has a constant now, as in Stata: test 117)
 capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1) covstate(diagonal)
 display _rc
 capture noisily sspace (lev L.lev e.flow, state noconstant) (flow lev e.flow, noconstant), constraints(1)

@@ -34,9 +34,10 @@ predict a b, states smethod(smooth) rmse(ra rb)
 generate double d = abs(flow - a - b)
 quietly summarize d
 display "the two states add up to the series: " (r(max) < 1e-8)
-* the stationary state has a finite variance from the first period on, the level has not
+* while a state is diffuse as a period begins, onestep and filter leave
+* every state of that period missing, as Stata does (run 31)
 predict a1 b1, states rmse(ra1 rb1)
-display (ra1[1] >= .) " " (rb1[1] < .) " " %8.3f rb1[1] " " %8.3f b[1,4]/sqrt(1 - b[1,3]^2)
+display (a1[1] >= .) " " (b1[1] >= .) " " (ra1[1] >= .) " " (rb1[1] >= .) " " (a1[2] < .) " " (rb1[2] < .)
 * with every state diffuse the likelihood is another
 quietly sspace (lev L.lev e.lev, state noconstant) (u L.u e.u, state noconstant) (flow lev u, noconstant), constraints(1/3) diffuse
 display %11.4f e(ll)

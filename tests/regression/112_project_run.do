@@ -47,7 +47,8 @@ predict r, r
 count if f < .
 count if r < .
 display %9.6f r[10] - (z[10] - f[10])
-capture noisily arima z, ar(1 3)
+* (a list of lags with a gap was refused until v1.6.107: test 117)
+capture noisily arima z, ar(0 3)
 display _rc
 quietly arima z, arima(1,1,0)
 display %9.2f e(ll) " " e(N)

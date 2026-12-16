@@ -1586,9 +1586,11 @@ differ from Stata (see COMPATIBILITY.md):
 
 - Standard errors for constants/exog in ARMAX are asymptotic.
 
-`ar()` and `ma()` take the lags 1 to $p$ as a list (`ar(1/2)`,
-`ar(1 2)`).  A list with a gap, `ar(1 3)`, is another model and is
-refused.  So is a sample with a hole in it, a missing value or a
+`ar()` and `ma()` take the lags as a list: `ar(1/2)`, `ar(1 2)`, or
+with a gap, `ar(1 3)`, which is an AR(3) whose second coefficient is
+0 (from v1.6.108; `sarima()` cannot be combined with a gap).  The
+coefficients are `_b[ar1]` and `_b[ar3]`, or `_b[ARMA:L.ar]` and
+`_b[ARMA:L3.ar]` as in Stata.  A sample with a hole in it is refused, a missing value or a
 missing period between the first and the last observation: until
 v1.6.104 the rows on either side were joined without a word.  Rows
 without data at the end of the sample are left out, as they are when
@@ -1812,7 +1814,10 @@ tea reports the first free one as positive.  An equation without an
 `e.` term has no error.  An observation equation takes variables beside
 the states: regressors, with time-series operators, so also lags of
 the dependent variable.  A state equation takes lagged states and its
-error, and needs `noconstant`.
+error.  Every equation has a constant unless it says `noconstant`, a
+state equation too, as in Stata: `(lev L.lev e.lev, state)` with the
+coefficient of `L.lev` held at 1 is a level with a drift.  (v1.6.106
+and v1.6.107 asked for `noconstant` in a state equation.)
 
 Every coefficient is a parameter that a constraint can fix or tie to
 another, those of the errors too; the example above ties two standard
@@ -1846,9 +1851,10 @@ After such a model,
 `predict` gives the states in the rows of the estimation sample: given
 the data before each period (`smethod(onestep)`, the default, as in
 Stata), up to it (`filter`) or all of them (`smooth`); with `rmse()`
-their standard errors.  While a state is still diffuse its variance
-has no finite value, and `rmse()` is missing there: for a local level,
-in the first period of `onestep`.  `if` and `in` choose the rows that
+their standard errors.  In the periods in which a state is still
+diffuse as the period begins (the first, for a local level), `onestep`
+and `filter` leave the states and their standard errors missing, as
+Stata does.  `if` and `in` choose the rows that
 get a value; the states are computed on the whole sample.
 `e(b)` holds the coefficients in the order of the equations as written:
 for a state equation the lagged states and the error, for an
@@ -1856,9 +1862,11 @@ observation equation the states, the regressors, the constant and the
 error.  `e(ll)`, `e(N)`, `e(rank)` (the parameters estimated) are left
 as well.
 
-`covstate()` and `covobs()` other than `identity`, a variable or a
-constant in a state equation (Stata takes a constant there), and
-`smstates()` are not for the error form.  The covariance form above takes no `if` or `in`.
+`covstate()` and `covobs()` other than `identity`, a variable in a
+state equation, and `smstates()` are not for the error form.  In the
+covariance form a state equation has no constant, with or without
+`noconstant`; in Stata it has one unless `noconstant`, so write the
+option there to have the same model in both.  The covariance form above takes no `if` or `in`.
 
 ## `dfactor`: dynamic factor models
 

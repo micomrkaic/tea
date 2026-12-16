@@ -189,6 +189,31 @@ static void coef_to_z(const double *coef, int k, double *z)
     }
 }
 
+/* A list of lags with a gap: ar(1 3) is an AR(3) whose second
+ * coefficient is 0 (v1.6.108; refused until then).  The orders p and q
+ * stay the numbers of coefficients estimated; g_gap_ar holds the lag of
+ * each and g_gap_ar_top the highest (0: the lags are 1 to p, the usual
+ * case).  With a gap the coefficients are the parameters themselves --
+ * the transform through partial autocorrelations cannot hold a
+ * coefficient at 0 -- and a point outside the stationary (for ma, the
+ * invertible) region is turned away by the likelihood. */
+static int g_gap_ar[16], g_gap_ar_top = 0, g_gap_ma[16], g_gap_ma_top = 0;
+/* are the roots of 1 - a1 z - ... - ak z^k outside the unit circle?  (the step-down recursion) */
+static int coef_stationary(const double *coef, int k, double sign)
+{
+    double a[16], b[16];
+    for(int i = 0; i < k; i++) a[i] = sign*coef[i];
+    for(int i = k-1; i >= 0; i--){
+        double r = a[i];
+        if(!(fabs(r) < 1.0 - 1e-8)) return 0;
+        if(i > 0){
+            double den = 1.0 - r*r;
+            for(int j = 0; j < i; j++) b[j] = (a[j] + r*a[i-1-j])/den;
+            memcpy(a, b, (size_t)i*sizeof(double));
+        }
+    }
+    return 1;
+}
 typedef struct {
     const double *y;      /* differenced series */
     const double *X;      /* exog, col-major n x K_ex */
@@ -234,12 +259,21 @@ static double exact_negll(const gsl_vector *x, void *params)
     const double *beta = psi + e->hc;
     double phi0[16] = {0}, thq0[16] = {0}, PHI0[16] = {0}, THQ0[16] = {0};
     int off = e->hc + e->K_ex;
-    if(p) z_to_coef(psi + off, p, phi0);
+    int pf = p, qf = q;                  /* the highest lag on each side */
+    if(p && g_gap_ar_top){
+        for(int k = 0; k < p; k++) phi0[g_gap_ar[k] - 1] = psi[off + k];
+        pf = g_gap_ar_top;
+        if(!coef_stationary(phi0, pf, 1.0)) return 1e30;
+    } else if(p) z_to_coef(psi + off, p, phi0);
     if(e->P) z_to_coef(psi + off + p, e->P, PHI0);
-    if(q) z_to_coef(psi + off + p + e->P, q, thq0);
+    if(q && g_gap_ma_top){
+        for(int k = 0; k < q; k++) thq0[g_gap_ma[k] - 1] = psi[off + p + e->P + k];
+        qf = g_gap_ma_top;
+        if(!coef_stationary(thq0, qf, -1.0)) return 1e30;
+    } else if(q) z_to_coef(psi + off + p + e->P, q, thq0);
     if(e->Q2) z_to_coef(psi + off + p + e->P + q, e->Q2, THQ0);
     double phi[16] = {0}, thq[16] = {0};
-    int pT = p, qT = q;
+    int pT = pf, qT = qf;
     if(e->s2){
         seas_expand_ar(phi0, p, PHI0, e->P, e->s2, phi, &pT);
         seas_expand_ma(thq0, q, THQ0, e->Q2, e->s2, thq, &qT);
@@ -307,11 +341,13 @@ static void psi_to_theta(const ExactCtx *e, const double *psi, double *theta)
     if(e->hc) theta[idx++] = psi[0];
     for(int k = 0; k < e->K_ex; k++) theta[idx++] = psi[e->hc + k];
     double tmp[16];
-    if(e->p){ z_to_coef(psi + off, e->p, tmp);
+    if(e->p && g_gap_ar_top){ for(int k = 0; k < e->p; k++) theta[idx++] = psi[off + k]; }
+    else if(e->p){ z_to_coef(psi + off, e->p, tmp);
               for(int k = 0; k < e->p; k++) theta[idx++] = tmp[k]; }
     if(e->P){ z_to_coef(psi + off + e->p, e->P, tmp);
               for(int k = 0; k < e->P; k++) theta[idx++] = tmp[k]; }
-    if(e->q){ z_to_coef(psi + off + e->p + e->P, e->q, tmp);
+    if(e->q && g_gap_ma_top){ for(int k = 0; k < e->q; k++) theta[idx++] = psi[off + e->p + e->P + k]; }
+    else if(e->q){ z_to_coef(psi + off + e->p + e->P, e->q, tmp);
               for(int k = 0; k < e->q; k++) theta[idx++] = tmp[k]; }
     if(e->Q2){ z_to_coef(psi + off + e->p + e->P + e->q, e->Q2, tmp);
                for(int k = 0; k < e->Q2; k++) theta[idx++] = tmp[k]; }
@@ -321,6 +357,7 @@ static void psi_to_theta(const ExactCtx *e, const double *psi, double *theta)
 static struct {
     int valid; long serial;
     int hc, K_ex, p, P, q, Q2, s2, d, D2;
+    int gap_ar[16], gap_ar_top, gap_ma[16], gap_ma_top;   /* the lags, when a list has a gap */
     char dep[64]; char exn[MAX_EXOG][64];
     double theta[MAX_EXOG + 40];
 } g_ar;
@@ -385,8 +422,10 @@ int arima_predict(Cmd *c, Estimates *e)
         seas_expand_ar(th + off, g_ar.p, th + off + g_ar.p, g_ar.P, g_ar.s2, phi, &pT);
         seas_expand_ma(th + off + g_ar.p + g_ar.P, g_ar.q, th + off + g_ar.p + g_ar.P + g_ar.q, g_ar.Q2, g_ar.s2, thq, &qT);
     } else {
-        memcpy(phi, th + off, (size_t)g_ar.p * sizeof(double));
-        memcpy(thq, th + off + g_ar.p + g_ar.P, (size_t)g_ar.q * sizeof(double));
+        if(g_ar.gap_ar_top){ for(int k = 0; k < g_ar.p; k++) phi[g_ar.gap_ar[k] - 1] = th[off + k]; pT = g_ar.gap_ar_top; }
+        else memcpy(phi, th + off, (size_t)g_ar.p * sizeof(double));
+        if(g_ar.gap_ma_top){ for(int k = 0; k < g_ar.q; k++) thq[g_ar.gap_ma[k] - 1] = th[off + g_ar.p + g_ar.P + k]; qT = g_ar.gap_ma_top; }
+        else memcpy(thq, th + off + g_ar.p + g_ar.P, (size_t)g_ar.q * sizeof(double));
     }
     int m = (pT > qT + 1) ? pT : qT + 1;
     double s2 = e->sigma2;
@@ -491,6 +530,7 @@ int do_arima(Cmd *c)
     /* Parse arima(p d q), or ar(numlist) and ma(numlist) */
     char pdq[64] = "";
     int p = 0, d = 0, q = 0;
+    g_gap_ar_top = 0; g_gap_ma_top = 0;
     if(!opt_value(c->options, "arima", pdq, sizeof pdq)){
         /* ar(1/2) ma(1): the lags 1 to p and 1 to q, as arima(p 0 q)
          * (v1.6.105).  A list with a gap, ar(1 4), is another model, which
@@ -514,15 +554,19 @@ int do_arima(Cmd *c)
                 if(a < 1 || b < a || b > 15){ bad = 1; break; }
                 for(int k = a; k <= b; k++){ seen[k] = 1; if(k > top) top = k; }
             }
-            for(int k = 1; k <= top && !bad; k++) if(!seen[k]) bad = 2;
             if(bad || !top){
-                fprintf(stderr, bad == 2
-                    ? "arima: %s(%s): tea has the lags 1 to p without a gap, %s(1/p); a list with a gap is another model\n"
-                    : "arima: %s(%s) is a list of lags from 1 to 15, e.g. %s(1/2)\n",
-                    which ? "ma" : "ar", lst, which ? "ma" : "ar");
+                fprintf(stderr, "arima: %s(%s) is a list of lags from 1 to 15, e.g. %s(1/2) or %s(1 4)\n",
+                    which ? "ma" : "ar", lst, which ? "ma" : "ar", which ? "ma" : "ar");
                 return 198;
             }
-            if(which) q = top; else p = top;
+            int gap = 0, cnt = 0;
+            for(int k = 1; k <= top; k++){ if(seen[k]) cnt++; else gap = 1; }
+            if(gap){
+                /* the lags of the list, in order; the order is the number of them */
+                int *gl = which ? g_gap_ma : g_gap_ar, w2 = 0;
+                for(int k = 1; k <= top; k++) if(seen[k]) gl[w2++] = k;
+                if(which){ g_gap_ma_top = top; q = cnt; } else { g_gap_ar_top = top; p = cnt; }
+            } else { if(which) q = top; else p = top; }
         }
     } else if(parse_pdq(pdq, &p, &d, &q) < 0){
         fprintf(stderr,"arima: arima() must contain three nonnegative integers, e.g. arima(1 1 1)\n");
@@ -535,6 +579,10 @@ int do_arima(Cmd *c)
     int P = 0, D2 = 0, Q2 = 0, s2 = 0;
     char sar[64] = "";
     if(opt_value(c->options, "sarima", sar, sizeof sar) && sar[0]){
+        if(g_gap_ar_top || g_gap_ma_top){
+            fprintf(stderr, "arima: a list of lags with a gap together with sarima() is not available\n");
+            return 198;
+        }
         char sb[64]; snprintf(sb, sizeof sb, "%s", sar);
         char *sp2 = NULL; int nn2 = 0; int vals[4] = {0,0,0,0};
         for(char *t = strtok_r(sb, " ,", &sp2); t && nn2 < 4; t = strtok_r(NULL, " ,", &sp2))
@@ -762,7 +810,9 @@ int do_arima(Cmd *c)
         int idx = 0;
         if(has_cons) psi0[idx++] = theta[0];
         for(int k = 0; k < K_ex; k++) psi0[idx++] = theta[has_cons + k];
-        if(p){
+        if(p && g_gap_ar_top){
+            for(int k = 0; k < p; k++) psi0[idx++] = 0.0;      /* the coefficients themselves: from 0 */
+        } else if(p){
             double zar[16];
             coef_to_z(theta + has_cons + K_ex, p, zar);
             for(int k = 0; k < p; k++) psi0[idx++] = zar[k];
@@ -973,9 +1023,9 @@ int do_arima(Cmd *c)
     for(int k = 0; k < K_ex; k++){
         snprintf(xnames[idx++], 33, "%s", c->f->vars[exi[k]].name);
     }
-    for(int k = 0; k < p; k++) snprintf(xnames[idx++], 33, "ar%d", k+1);
+    for(int k = 0; k < p; k++) snprintf(xnames[idx++], 33, "ar%d", g_gap_ar_top ? g_gap_ar[k] : k+1);
     for(int k = 0; k < P; k++) snprintf(xnames[idx++], 33, "sar%d", k+1);
-    for(int k = 0; k < q; k++) snprintf(xnames[idx++], 33, "ma%d", k+1);
+    for(int k = 0; k < q; k++) snprintf(xnames[idx++], 33, "ma%d", g_gap_ma_top ? g_gap_ma[k] : k+1);
     for(int k = 0; k < Q2; k++) snprintf(xnames[idx++], 33, "sma%d", k+1);
 
     /* Print Stata-style header + coefficient table. */
@@ -1069,6 +1119,8 @@ int do_arima(Cmd *c)
     memset(&g_ar, 0, sizeof g_ar);
     g_ar.valid = 1; g_ar.serial = e->serial;
     g_ar.hc = hc; g_ar.K_ex = K_ex; g_ar.p = p; g_ar.P = P; g_ar.q = q; g_ar.Q2 = Q2; g_ar.s2 = s2; g_ar.d = d; g_ar.D2 = D2;
+    memcpy(g_ar.gap_ar, g_gap_ar, sizeof g_gap_ar); g_ar.gap_ar_top = g_gap_ar_top;
+    memcpy(g_ar.gap_ma, g_gap_ma, sizeof g_gap_ma); g_ar.gap_ma_top = g_gap_ma_top;
     snprintf(g_ar.dep, sizeof g_ar.dep, "%s", c->f->vars[yi].name);
     for(int k = 0; k < K_ex; k++) snprintf(g_ar.exn[k], sizeof g_ar.exn[k], "%s", c->f->vars[exi[k]].name);
     memcpy(g_ar.theta, theta, (size_t)K * sizeof(double));
@@ -1101,9 +1153,9 @@ int do_arima(Cmd *c)
         for(int k = 0; k < K_ex; k++)
             ARIMA_ALIAS("_b[%s:%s]", "_se[%s:%s]", e->depvar, c->f->vars[exi[k]].name);
         #define ARIMA_LAG(k) do{ if((k) == 0) snprintf(lag, sizeof lag, "L"); else snprintf(lag, sizeof lag, "L%d", (k)+1); }while(0)
-        for(int k = 0; k < p;  k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA:%s.ar]", "_se[ARMA:%s.ar]", lag); }
+        for(int k = 0; k < p;  k++){ ARIMA_LAG(g_gap_ar_top ? g_gap_ar[k] - 1 : k); ARIMA_ALIAS("_b[ARMA:%s.ar]", "_se[ARMA:%s.ar]", lag); }
         for(int k = 0; k < P;  k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA%d:%s.ar]", "_se[ARMA%d:%s.ar]", s2, lag); }
-        for(int k = 0; k < q;  k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA:%s.ma]", "_se[ARMA:%s.ma]", lag); }
+        for(int k = 0; k < q;  k++){ ARIMA_LAG(g_gap_ma_top ? g_gap_ma[k] - 1 : k); ARIMA_ALIAS("_b[ARMA:%s.ma]", "_se[ARMA:%s.ma]", lag); }
         for(int k = 0; k < Q2; k++){ ARIMA_LAG(k); ARIMA_ALIAS("_b[ARMA%d:%s.ma]", "_se[ARMA%d:%s.ma]", s2, lag); }
         #undef ARIMA_LAG
         #undef ARIMA_ALIAS

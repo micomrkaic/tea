@@ -49,8 +49,6 @@ N is the number of observations used; BIC = -2 ll + df ln(N).
  -638.6729 -0.3984
 1
 === 5. what is refused, and how ===
-sspace: state equation lev: tea has no constant in a state equation; add noconstant
-198
 sspace: covstate(diagonal): a model written with e. terms has covstate(identity)
 198
 sspace: state equation lev: its error is e.lev (got e.flow)

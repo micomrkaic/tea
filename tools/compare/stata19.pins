@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-one runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -223,6 +223,22 @@
 #       name now and the pin is not here until it is run again.
 #     y1.arima.gaplist.rc: Stata fits ar(1 3); tea does not have a list
 #       of lags with a gap (198).  Not here.
+#   Run 31, against tea 1.6.107: 1999 agreed, 35 differed: the 20 that
+#     stand, arima's gapped list of lags, the 4 of block y2 that are
+#     here with a tolerance, and 10 of block y3.  Confirmed: sspace with
+#     roots on the unit circle and inside it together, 24 of the 34 pins
+#     of block y3 -- every log likelihood, also that of the model whose
+#     stable part does not lie along the axes of the states; and
+#     w2g.startabove (198 in both).  Of the 10:
+#     8 are estimates, or states and standard errors computed from
+#       them, that differ in the seventh digit, where Stata stops a
+#       little before the maximum: here at Stata's value, with a
+#       tolerance.
+#     2 were tea's to change, with two more of the 8: in the periods
+#       in which a state is still diffuse (the first, for a local
+#       level) Stata's predict leaves the state and its rmse missing
+#       under smethod(onestep) and under smethod(filter).  tea gave the
+#       filter's values there; from 1.6.108 it leaves them missing.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2237,3 +2253,39 @@ PIN y2.llevel.rmse 100      4892.96233895586      2.53651729210838 tol=1e-5
 PIN y2.llevel.rmse1 63.49938842 tol=1e-5
 PIN y2.ar1.b4 -4.051650293 tol=1e-5
 PIN w2g.noobs 0 0 . . . 0.00000000
+PIN w2g.startabove 198 .              .              .                .                .
+PIN y3.ari.rc 0
+PIN y3.ari.ll -639.659087483289
+PIN y3.ari.N 100
+PIN y3.ari.b.Lu -.397533606625693
+PIN y3.ari.b.eu 153.256563696782
+PIN y3.levar.rc 0
+PIN y3.levar.ll -631.546321485877
+PIN y3.levar.b.Lu .254376181797246
+PIN y3.levar.b.eu 130.911299504922
+PIN y3.levar.predict.rc 0
+PIN y3.levar.y3a 100      91908.0577623338      92.4034150483173
+PIN y3.levar.y3ra 100      4690.03667645343      3.24832958415618
+PIN y3.levar.y3ru 100      4690.03667645343      3.24832958415618
+PIN y3.fed.rc 0
+PIN y3.fed.ll -629.516211228351
+PIN y3.onestep.rc 0
+PIN y3.filter.rc 0
+PIN y3.smooth.rc 0
+PIN y3.rest.y3p1 98      90890.9698960766      117.875212702925
+PIN y3.rest.y3p2 98      90548.4092584601      116.551438318745
+PIN y3.first.y3p3 1111.66868066055       1110.8579929646      798.367276941524
+PIN y3.rest.y3p3 98      89712.4733263748      103.559793416998
+PIN y3.predict.if.rc 0
+PIN y3.predict.if.n 70
+PIN y3.levar.b.elev 23.73420078 tol=1e-5
+PIN y3.levar.y3u 100      26.9422441866425      127.627446873413 tol=1e-5
+PIN y3.first.y3p1 .                  1120      819.634203971005 tol=1e-5
+PIN y3.first.y3r1 .      128.715557107563      74.1710770534597 tol=1e-5
+PIN y3.rest.y3r1 98      7314.30974567075       2.5983006396565 tol=1e-5
+PIN y3.first.y3p2 .      1140.92791414294        798.3672937125 tol=1e-5
+PIN y3.first.y3r2 .      88.8792009775797      63.4993884160657 tol=1e-5
+PIN y3.rest.y3r2 98      6249.31192221128      1.46619197024575 tol=1e-5
+PIN y3.first.y3r3 63.4993884160657      56.9466754896998      63.4993884160657 tol=1e-5
+PIN y3.rest.y3r3 98      4772.51627505009      1.91360064830379 tol=1e-5
+PIN y1.arima.gaplist.rc 0

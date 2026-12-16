@@ -190,7 +190,8 @@ static void sp_theta_to_psi(const SpSpec *sp, const double *th, double *psi)
  * the errors themselves are independent with variance 1
  * (covstate(identity), covobs(identity)), so the coefficient is a
  * standard deviation, and its sign is not identified.  An equation
- * without an e. term has no error.  The observation equations take
+ * without an e. term has no error.  An equation has a constant unless
+ * noconstant, a state equation too.  The observation equations take
  * variables beside the states: regressors, with time-series operators,
  * so also lags of the dependent variable.
  *
@@ -211,6 +212,8 @@ typedef struct {
     char snames[SP_MAXS][33];
     int ntr[SP_MAXS], tr[SP_MAXS][SP_MAXS], i_tr[SP_MAXS][SP_MAXS];
     int serr[SP_MAXS], i_se[SP_MAXS];
+    int scons[SP_MAXS], i_sc[SP_MAXS];      /* a constant in a state equation (v1.6.108) */
+    int nscons;
     int yi[SP_MAXY];
     int nld[SP_MAXY], ld[SP_MAXY][SP_MAXS], i_ld[SP_MAXY][SP_MAXS];
     int nx[SP_MAXY], i_x[SP_MAXY][EM_X];
@@ -305,11 +308,17 @@ static int em_nullbasis(const double *M, int m, int dim, double *basis)
         for(int i = 0; i < m; i++) basis[(size_t)j*m + i] = VT[(size_t)i*m + (m - dim + j)];
     return 0;
 }
-static int em_start(const EmSpec *sp, const double *T, const double *R, int r, double *Pst, double *Pinf)
+static int em_start(const EmSpec *sp, const double *T, const double *R, int r, double *Pst, double *Pinf,
+                    const double *cvec, double *d1)
 {
     int m = sp->ns;
     memset(Pinf, 0, (size_t)m*m*sizeof(double));
     memset(Pst, 0, (size_t)m*m*sizeof(double));
+    /* d1: where the part of the states that the constants of the state
+     * equations make starts (see em_detpath).  Along the diffuse
+     * directions any start will do, and 0 is taken; the stable part
+     * starts at its mean. */
+    if(d1) memset(d1, 0, (size_t)m*sizeof(double));
     if(sp->force_diffuse){
         for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
         return m;
@@ -360,6 +369,12 @@ static int em_start(const EmSpec *sp, const double *T, const double *R, int r, d
     if(k == 0){
         if(ss_lyapunov(T, RQR, m, Pst)) return -1;
         for(int i = 0; i < m*m; i++) if(!isfinite(Pst[i]) || fabs(Pst[i]) > 1e12) return -1;
+        if(d1 && cvec){                             /* the mean: (I - T) d1 = c */
+            double A[SP_MAXS*SP_MAXS]; int ip[SP_MAXS];
+            for(int q = 0; q < m*m; q++) A[q] = -T[q];
+            for(int i = 0; i < m; i++){ A[(size_t)i*m + i] += 1.0; d1[i] = cvec[i]; }
+            if(LAPACKE_dgesv(LAPACK_COL_MAJOR, m, 1, A, m, ip, d1, m) != 0) return -1;
+        }
         return 0;
     }
     /* roots of both kinds */
@@ -390,6 +405,22 @@ static int em_start(const EmSpec *sp, const double *T, const double *R, int r, d
     }
     if(ss_lyapunov(A22, S22, ms, V22)) return -1;
     for(int i = 0; i < ms*ms; i++) if(!isfinite(V22[i]) || fabs(V22[i]) > 1e12) return -1;
+    if(d1 && cvec){
+        /* the mean of b: (I - A22) mu = (W^-1 c)_2;  d1 = S mu */
+        double B[SP_MAXS*SP_MAXS], mu[SP_MAXS]; int ip[SP_MAXS];
+        for(int a = 0; a < ms; a++){
+            double v = 0;
+            for(int j = 0; j < m; j++) v += Wi[(size_t)j*m + (k + a)]*cvec[j];
+            mu[a] = v;
+            for(int b = 0; b < ms; b++) B[(size_t)b*ms + a] = (a == b) - A22[(size_t)b*ms + a];
+        }
+        if(LAPACKE_dgesv(LAPACK_COL_MAJOR, ms, 1, B, ms, ip, mu, ms) != 0) return -1;
+        for(int i = 0; i < m; i++){
+            double v = 0;
+            for(int a = 0; a < ms; a++) v += W[(size_t)(k + a)*m + i]*mu[a];
+            d1[i] = v;
+        }
+    }
     /* Pstar = S V S',  Pinf = N N' */
     {
         const double *Sb = W + (size_t)k*m;
@@ -429,6 +460,41 @@ static void em_adjust(const EmSpec *sp, const double *th, double *w)
         }
     }
 }
+/* The constants of the state equations.  With them
+ *
+ *     state(t) = c + T state(t-1) + errors,
+ *
+ * and the states are a path d(t) that has no error in it, d(t) = c +
+ * T d(t-1) from d(1), and a remainder that follows the same equations
+ * without constants.  The filter is run on the remainder: each
+ * observation less Z d(t).  dpath, when given, receives d(t), Tn x m,
+ * to be added to the states that predict reports. */
+static void em_cvec(const EmSpec *sp, const double *th, double *cvec)
+{
+    for(int s = 0; s < sp->ns; s++) cvec[s] = sp->scons[s] ? th[sp->i_sc[s]] : 0.0;
+}
+static void em_detpath(const EmSpec *sp, const double *Z, const double *T, const double *cvec, const double *d1,
+                       double *w, double *dpath)
+{
+    int m = sp->ns, ny = sp->ny; long Tn = sp->Tn;
+    double d[SP_MAXS], dn[SP_MAXS];
+    memcpy(d, d1, (size_t)m*sizeof(double));
+    for(long t = 0; t < Tn; t++){
+        if(dpath) memcpy(dpath + (size_t)t*m, d, (size_t)m*sizeof(double));
+        for(int e = 0; e < ny; e++){
+            if(isnan(w[(size_t)e*Tn + t])) continue;
+            double v = 0;
+            for(int j = 0; j < m; j++) v += Z[(size_t)j*ny + e]*d[j];
+            w[(size_t)e*Tn + t] -= v;
+        }
+        for(int i = 0; i < m; i++){
+            double v = cvec[i];
+            for(int j = 0; j < m; j++) v += T[(size_t)j*m + i]*d[j];
+            dn[i] = v;
+        }
+        memcpy(d, dn, (size_t)m*sizeof(double));
+    }
+}
 static double em_negll_u(const EmSpec *sp, const double *u)
 {
     double th[SP_MAXPAR];
@@ -436,10 +502,13 @@ static double em_negll_u(const EmSpec *sp, const double *u)
     double Z[SP_MAXY*SP_MAXS], T[SP_MAXS*SP_MAXS], R[SP_MAXS*SP_MAXS], Q[SP_MAXS*SP_MAXS], Hd[SP_MAXY];
     double a1[SP_MAXS] = {0}, Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
     int r = em_system(sp, th, Z, T, R, Q, Hd);
-    if(em_start(sp, T, R, r, Pst, Pinf) < 0) return 1e30;
+    double cvec[SP_MAXS], d1[SP_MAXS];
+    em_cvec(sp, th, cvec);
+    if(em_start(sp, T, R, r, Pst, Pinf, sp->nscons ? cvec : NULL, d1) < 0) return 1e30;
     SSModel M = { sp->ns, sp->ny, r, Z, Hd, T, R, Q, a1, Pst, Pinf };
     double *w = malloc((size_t)sp->ny*sp->Tn*sizeof(double));
     em_adjust(sp, th, w);
+    if(sp->nscons) em_detpath(sp, Z, T, cvec, d1, w, NULL);
     long nsteps = 0, nval = 0;
     for(long q = 0; q < (long)sp->ny*sp->Tn; q++) if(!isnan(w[q])) nval++;
     double ll = ss_loglik(&M, w, sp->Tn, NULL, &nsteps);
@@ -550,6 +619,7 @@ static struct {
     char snames[SP_MAXS][33];
     long Tn; size_t first; size_t nobs;
     double *w;
+    double *dpath;      /* Tn x m: what the constants of the state equations add to the states; NULL if there are none */
 } g_em;
 
 static int em_has_error_terms(char (*eqs)[256], int neq)
@@ -599,10 +669,10 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             if(!tok){ tea_err("sspace: empty state equation\n"); EM_FAIL(198); }
             if(var_find(f, tok) >= 0){ tea_err("sspace: state %s: a variable of that name is in the data\n", tok); EM_FAIL(110); }
             snprintf(sp.snames[sp.ns], 33, "%.32s", tok);
-            if(!em_opt_word(comma+1, "noconstant") && !em_opt_word(comma+1, "nocons")){
-                tea_err("sspace: state equation %s: tea has no constant in a state equation; add noconstant\n", tok);
-                EM_FAIL(198);
-            }
+            /* a state equation has a constant unless noconstant, as in Stata
+             * (v1.6.106 and v1.6.107 asked for noconstant) */
+            sp.scons[sp.ns] = !(em_opt_word(comma+1, "noconstant") || em_opt_word(comma+1, "nocons"));
+            if(sp.scons[sp.ns]) sp.nscons++;
             sp.ns++;
         }
     }
@@ -681,6 +751,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
     int Km = 0;
     for(int s = 0; s < sp.ns; s++){
         for(int j = 0; j < sp.ntr[s]; j++) sp.i_tr[s][j] = Km++;
+        sp.i_sc[s] = sp.scons[s] ? Km++ : -1;
         sp.i_se[s] = sp.serr[s] ? Km++ : -1;
     }
     for(int e = 0; e < sp.ny; e++){
@@ -699,6 +770,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             snprintf(mnames[i], 33, "%.32s", nb); } while(0)
         for(int s = 0; s < sp.ns; s++){
             for(int j = 0; j < sp.ntr[s]; j++) EM_NAME(sp.i_tr[s][j], "[%s]L.%s", sp.snames[s], sp.snames[sp.tr[s][j]]);
+            if(sp.scons[s]) EM_NAME(sp.i_sc[s], "[%s]_cons", sp.snames[s]);
             if(sp.serr[s]) EM_NAME(sp.i_se[s], "[%s]e.%s", sp.snames[s], sp.snames[s]);
         }
         for(int e = 0; e < sp.ny; e++){
@@ -832,6 +904,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
     for(int s = 0; s < sp.ns; s++){
         for(int j = 0; j < sp.ntr[s]; j++){ sc[sp.i_tr[s][j]] = 1.0; th0[sp.i_tr[s][j]] = sp.tr[s][j] == s ? 0.5 : 0.1; }
         if(sp.serr[s]){ sc[sp.i_se[s]] = dsd[0]; th0[sp.i_se[s]] = 0.5*dsd[0]; }
+        if(sp.scons[s]){ sc[sp.i_sc[s]] = dsd[0]; th0[sp.i_sc[s]] = 0.0; }
     }
     {
         int k0 = 0;
@@ -845,7 +918,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
                 double xs = xsd > 0 ? xsd : (xm > 0 ? xm : 1.0);
                 sc[sp.i_x[e][j]] = ysd[e]/xs; th0[sp.i_x[e][j]] = 0.0;
             }
-            if(sp.ycons[e]){ sc[sp.i_c[e]] = fmax(fabs(ymean[e]), ysd[e]); th0[sp.i_c[e]] = sp.nld[e] ? 0.0 : ymean[e]; }
+            if(sp.ycons[e]){ sc[sp.i_c[e]] = fmax(fabs(ymean[e]), ysd[e]); th0[sp.i_c[e]] = ymean[e]; }   /* (0 where the equation had states, until v1.6.107: a stationary state was then pushed to a unit root to carry the mean) */
             if(sp.yerr[e]){ sc[sp.i_ye[e]] = dsd[e]; th0[sp.i_ye[e]] = 0.5*dsd[e]; }
             k0 += sp.nx[e];
         }
@@ -898,7 +971,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
         double Z[SP_MAXY*SP_MAXS], T[SP_MAXS*SP_MAXS], R[SP_MAXS*SP_MAXS], Q[SP_MAXS*SP_MAXS], Hd[SP_MAXY];
         double Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
         int r = em_system(&sp, th, Z, T, R, Q, Hd);
-        if(em_start(&sp, T, R, r, Pst, Pinf) < 0){
+        if(em_start(&sp, T, R, r, Pst, Pinf, NULL, NULL) < 0){
             tea_err("sspace: the distribution the states start from could not be computed at the starting values\n"
                     "        (the roots of the transition matrix, or the stationary variance of its stable part)\n");
             EM_FAIL(430);
@@ -1003,14 +1076,20 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
     }
     /* ---- for predict ---- */
     {
-        free(g_em.w); memset(&g_em, 0, sizeof g_em);
+        free(g_em.w); free(g_em.dpath); memset(&g_em, 0, sizeof g_em);
         g_em.m = sp.ns; g_em.ny = sp.ny;
         g_em.r = em_system(&sp, th, g_em.Z, g_em.T, g_em.R, g_em.Q, g_em.Hd);
-        em_start(&sp, g_em.T, g_em.R, g_em.r, g_em.Pst, g_em.Pinf);
+        double cvec[SP_MAXS], d1[SP_MAXS];
+        em_cvec(&sp, th, cvec);
+        em_start(&sp, g_em.T, g_em.R, g_em.r, g_em.Pst, g_em.Pinf, sp.nscons ? cvec : NULL, d1);
         for(int s = 0; s < sp.ns; s++) snprintf(g_em.snames[s], 33, "%s", sp.snames[s]);
         g_em.Tn = Tn; g_em.first = (size_t)first; g_em.nobs = nobs;
         g_em.w = malloc((size_t)sp.ny*Tn*sizeof(double));
         em_adjust(&sp, th, g_em.w);
+        if(sp.nscons){
+            g_em.dpath = malloc((size_t)Tn*sp.ns*sizeof(double));
+            em_detpath(&sp, g_em.Z, g_em.T, cvec, d1, g_em.w, g_em.dpath);
+        }
     }
     /* ---- the estimates ---- */
     {
@@ -1167,35 +1246,42 @@ int sspace_predict(Cmd *c, Estimates *e)
     long Tn = g_em.Tn;
     double *ahat = malloc((size_t)Tn*m*sizeof(double));
     double *Vt = malloc((size_t)Tn*m*m*sizeof(double));
-    double *Vinf = calloc((size_t)Tn*m*m, sizeof(double));   /* the diffuse part of the variance: none for smooth */
+    /* Under onestep and filter the periods in which a state is still
+     * diffuse when the period begins have no value, state or rmse, as in
+     * Stata (run 31: the first period of a local level is missing under
+     * both).  v1.6.107 gave the filter's numbers there. */
+    double *Vinf = calloc((size_t)Tn*m*m, sizeof(double));   /* the diffuse part of the variance as each period begins */
+    char *dif = calloc((size_t)(Tn > 0 ? Tn : 1), 1);
     if(method == 2) ss_smooth(&M, g_em.w, Tn, ahat, Vt, NULL, NULL);
     else {
         SSFilterOut fo = {0};
-        if(method == 0){ fo.ap = ahat; fo.Pp = Vt; fo.Pip = Vinf; }
-        else           { fo.af = ahat; fo.Pf = Vt; fo.Pif = Vinf; }
+        fo.Pip = Vinf;
+        if(method == 0){ fo.ap = ahat; fo.Pp = Vt; }
+        else           { fo.af = ahat; fo.Pf = Vt; }
         ss_filter(&M, g_em.w, Tn, &fo);
+        for(long t = 0; t < Tn; t++)
+            for(int q = 0; q < m*m; q++) if(fabs(Vinf[(size_t)t*m*m + q]) > 1e-9){ dif[t] = 1; break; }
     }
+    if(g_em.dpath) for(long q = 0; q < Tn*m; q++) ahat[q] += g_em.dpath[q];
     size_t miss = 0;
     for(int j = 0; j < nw; j++){
         Variable *nv = var_add(f, names[j], VT_NUM);
-        if(!nv){ free(ahat); free(Vt); free(Vinf); PRED_FAIL(111); }
+        if(!nv){ free(ahat); free(Vt); free(Vinf); free(dif); PRED_FAIL(111); }
         for(size_t r = 0; r < f->nobs; r++) nv->num[r] = SV_MISS;
-        for(long t = 0; t < Tn; t++) if(keep[g_em.first + t]) nv->num[g_em.first + t] = ahat[(size_t)t*m + which[j]];
+        for(long t = 0; t < Tn; t++) if(keep[g_em.first + t] && !dif[t]) nv->num[g_em.first + t] = ahat[(size_t)t*m + which[j]];
         if(j == 0) for(size_t r = 0; r < f->nobs; r++) if(sv_is_miss(nv->num[r])) miss++;
     }
     for(int j = 0; j < nr; j++){
         Variable *nv = var_add(f, rnames[j], VT_NUM);
-        if(!nv){ free(ahat); free(Vt); free(Vinf); PRED_FAIL(111); }
+        if(!nv){ free(ahat); free(Vt); free(Vinf); free(dif); PRED_FAIL(111); }
         for(size_t r = 0; r < f->nobs; r++) nv->num[r] = SV_MISS;
         for(long t = 0; t < Tn; t++){
-            if(!keep[g_em.first + t]) continue;
-            /* while a state is still diffuse its variance has no finite value: missing */
-            if(Vinf[(size_t)t*m*m + (size_t)which[j]*m + which[j]] > 1e-9) continue;
+            if(!keep[g_em.first + t] || dif[t]) continue;
             double v = Vt[(size_t)t*m*m + (size_t)which[j]*m + which[j]];
             nv->num[g_em.first + t] = v > 0 ? sqrt(v) : 0.0;
         }
     }
-    free(ahat); free(Vt); free(Vinf); free(keep);
+    free(ahat); free(Vt); free(Vinf); free(keep); free(dif);
     #undef PRED_FAIL
     if(!c->quiet && miss) printf("(%zu missing value%s generated)\n", miss, miss == 1 ? "" : "s");
     return 0;

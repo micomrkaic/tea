@@ -8899,7 +8899,8 @@ Disp TABLE[]={
         "poisson y x1 x2 ... [if] [in] [, vce(robust|cluster v)]   poisson regression (no weights yet)\n"
         "      e.g.  poisson accidents speed_limit population, vce(cluster state)"},
     {"arima",do_arima,1,
-        "arima y [exog], arima(p d q) | ar(1/p) ma(1/q) [sarima(P D Q s) noconstant vce(opg|oim)]\n"
+        "arima y [exog], arima(p d q) | ar(numlist) ma(numlist) [sarima(P D Q s) noconstant vce(opg|oim)]\n"
+        "      ar(1/2) is arima(2 0 0); a list may have a gap: ar(1 4) has the lags 1 and 4\n"
         "      exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms\n"
         "      then: predict v [, xb | y | residuals | yresiduals]; after tsappend the rows beyond the data hold forecasts\n"
         "      e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)\n"
@@ -9031,7 +9032,7 @@ Disp TABLE[]={
         "sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
         "      linear state-space models; diffuse = nonstationary initialization\n"
-        "      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
+        "      the error form:  sspace (s L.s.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
         "            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;\n"
         "            regressors and lags of the dependent variable in the observation equations\n"
         "            states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it\n"

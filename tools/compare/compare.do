@@ -4039,8 +4039,6 @@ display "PIN y2.ar1.b4 " %21.15g zzpin
 constraint drop _all
 constraint 1 [lev]L.lev = 1
 constraint 2 [flow]lev = 1
-capture quietly sspace (lev L.lev e.lev, state) (flow lev e.flow, noconstant), constraints(1 2)
-display "PROBE y2.stateconstant.rc " _rc " " e(ll)
 capture quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
 constraint 3 [flow]e.flow = [lev]e.lev*[lev]L.lev
 capture quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2 3)
@@ -4128,6 +4126,101 @@ capture predict double y3q1 if year > 1900, states smethod(smooth)
 display "PIN y3.predict.if.rc " _rc
 capture quietly count if y3q1 < .
 display "PIN y3.predict.if.n " r(N)
+constraint drop _all
+
+* Y4. A constant in a state equation of sspace (tea from v1.6.108), what
+* predict leaves in the periods in which a state is still diffuse, and
+* arima with a gap in the list of lags (tea from v1.6.108).
+use nile, clear
+quietly tsset year
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev e.lev, state) (flow lev e.flow, noconstant), constraints(1 2)
+display "PIN y4.drift.rc " _rc
+display "PIN y4.drift.ll " %21.15g e(ll)
+capture matrix y4b = e(b)
+scalar zzpin = .
+capture scalar zzpin = colsof(y4b)
+display "PIN y4.drift.k " zzpin
+scalar zzpin = .
+capture scalar zzpin = y4b[1,1]
+display "PIN y4.drift.b1 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = y4b[1,2]
+display "PIN y4.drift.b2 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = abs(y4b[1,3])
+display "PIN y4.drift.b3 " %21.15g zzpin
+capture predict double y4s, states smethod(smooth)
+capture quietly summarize y4s
+display "PIN y4.drift.smooth " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+capture predict double y4p, states
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y4p[1]
+capture scalar zzpin2 = y4p[2]
+display "PIN y4.drift.onestep " %21.15g zzpin " " %21.15g zzpin2
+* a constant in a stationary state
+generate double y4d = D.flow
+constraint 3 [y4d]u = 1
+capture noisily quietly sspace (u L.u e.u, state) (y4d u, noconstant), constraints(3)
+display "PIN y4.statcons.rc " _rc
+display "PIN y4.statcons.ll " %21.15g e(ll)
+capture matrix y4b = e(b)
+scalar zzpin = .
+capture scalar zzpin = y4b[1,1]
+display "PIN y4.statcons.b1 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = y4b[1,2]
+display "PIN y4.statcons.b2 " %21.15g zzpin
+* a level and a stationary state: which states are missing in the first
+* period under onestep and under filter?
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+constraint 3 [flow]u = 1
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (u L.u e.u, state noconstant) (flow lev u, noconstant), constraints(1/3)
+capture predict double y4a1 y4u1, states rmse(y4ra1 y4ru1)
+display "PIN y4.mixed.onestep.rc " _rc
+capture predict double y4a2 y4u2, states smethod(filter)
+foreach v in y4a1 y4u1 y4ra1 y4ru1 y4a2 y4u2 {
+    capture quietly count if `v' < .
+    display "PIN y4.mixed.n.`v' " r(N)
+}
+* arima with a gap in the list of lags
+capture noisily quietly arima flow, ar(1 3)
+display "PIN y4.argap.rc " _rc
+display "PIN y4.argap.ll " %21.15g e(ll)
+scalar zzpin = .
+capture scalar zzpin = _b[ARMA:L.ar]
+display "PIN y4.argap.b.ar1 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[ARMA:L3.ar]
+display "PIN y4.argap.b.ar3 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _se[ARMA:L3.ar]
+display "PIN y4.argap.se.ar3 " %21.15g zzpin
+capture matrix y4b = e(b)
+scalar zzpin = .
+capture scalar zzpin = colsof(y4b)
+display "PIN y4.argap.k " zzpin
+capture predict double y4f, xb
+scalar zzpin = .
+capture scalar zzpin = y4f[50] - (_b[_cons] + _b[ARMA:L.ar]*(flow[49] - _b[_cons]) + _b[ARMA:L3.ar]*(flow[47] - _b[_cons]))
+display "PIN y4.argap.xb.identity " %9.6f zzpin
+capture noisily quietly arima flow, ma(1 3)
+display "PIN y4.magap.rc " _rc
+display "PIN y4.magap.ll " %21.15g e(ll)
+scalar zzpin = .
+capture scalar zzpin = _b[ARMA:L.ma]
+display "PIN y4.magap.b.ma1 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[ARMA:L3.ma]
+display "PIN y4.magap.b.ma3 " %21.15g zzpin
+capture noisily quietly arima flow, ar(2) ma(1 4)
+display "PIN y4.armagap.rc " _rc
+display "PIN y4.armagap.ll " %21.15g e(ll)
 constraint drop _all
 
 display "PIN z.done 1"
