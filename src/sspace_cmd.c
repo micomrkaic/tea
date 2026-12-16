@@ -918,7 +918,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
                 double xs = xsd > 0 ? xsd : (xm > 0 ? xm : 1.0);
                 sc[sp.i_x[e][j]] = ysd[e]/xs; th0[sp.i_x[e][j]] = 0.0;
             }
-            if(sp.ycons[e]){ sc[sp.i_c[e]] = fmax(fabs(ymean[e]), ysd[e]); th0[sp.i_c[e]] = sp.nld[e] ? 0.0 : ymean[e]; }
+            if(sp.ycons[e]){ sc[sp.i_c[e]] = fmax(fabs(ymean[e]), ysd[e]); th0[sp.i_c[e]] = ymean[e]; }   /* (0 where the equation had states, until v1.6.107: a stationary state was then pushed to a unit root to carry the mean) */
             if(sp.yerr[e]){ sc[sp.i_ye[e]] = dsd[e]; th0[sp.i_ye[e]] = 0.5*dsd[e]; }
             k0 += sp.nx[e];
         }

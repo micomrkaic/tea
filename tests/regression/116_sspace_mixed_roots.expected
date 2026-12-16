@@ -10,12 +10,15 @@
   -631.5463 3
   23.734  0.2544  130.911
 the two states add up to the series: 1
-1 1  135.364  135.364
+(1 missing value generated)
+1 1 1 1 1 1
   -626.5023
 === 3. predict: onestep, filter, smooth ===
+(1 missing value generated)
+(1 missing value generated)
      +          +          +           +           +           +           +           +           +
      | year     | flow     | p1        | r1        | p2        | r2        | p3        | r3        |
-   1.| 1871     | 1120     |      0.00 | .         |   1120.00 |    122.88 |   1111.67 |     63.50 |
+   1.| 1871     | 1120     | .         | .         | .         | .         |   1111.67 |     63.50 |
    2.| 1872     | 1160     |   1120.00 |    128.72 |   1140.93 |     88.88 |   1110.86 |     56.95 |
    3.| 1873     | 963      |   1140.93 |     96.79 |   1072.80 |     76.04 |   1105.27 |     53.09 |
      +          +          +           +           +           +           +           +           +
@@ -26,8 +29,8 @@ the two states add up to the series: 1
 1
 (30 missing values generated)
   70
-(90 missing values generated)
-  10
+(91 missing values generated)
+  9
 predict: smethod(x): onestep, filter or smooth
 198
 predict: if: type mismatch: a number > a string
@@ -41,9 +44,9 @@ predict: if: type mismatch: a number > a string
      +              +              +
      | invest       | capital      |
    1.|      317.600 |        2.800 |
-line 76: format: no format given (it begins with %):  format x y %9.2f
+line 77: format: no format given (it begins with %):  format x y %9.2f
 198
-line 78: format: two formats given (%9.2f and %9.1f)
+line 79: format: two formats given (%9.2f and %9.1f)
 198
-line 80: format: variable not found
+line 81: format: variable not found
 111

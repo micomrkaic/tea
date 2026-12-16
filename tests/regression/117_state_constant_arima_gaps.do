@@ -43,3 +43,35 @@ constraint 3 [flow]u = 1
 constraint 4 [u]_cons = 0
 quietly sspace (lev L.lev e.lev, state) (u L.u e.u, state) (flow lev u, noconstant), constraints(1/4)
 display %12.4f e(ll) " " e(rank)
+display "=== 4. arima with a gap in the list of lags ==="
+* ar(1 3): an AR(3) whose second coefficient is 0.  The same model written
+* as a state space has the same likelihood and the same coefficients.
+sysuse nile, clear
+tsset year
+quietly arima flow, ar(1 3)
+scalar ll1 = e(ll)
+display %12.5f ll1 " " e(rank) " " %8.5f _b[ar1] " " %8.5f _b[ar3] " " %9.3f _b[_cons]
+display _b[ARMA:L3.ar] == _b[ar3]
+capture noisily display _b[ar2]
+predict f, xb
+display abs(f[50] - (_b[_cons] + _b[ar1]*(flow[49] - _b[_cons]) + _b[ar3]*(flow[47] - _b[_cons]))) < 1e-8
+constraint drop _all
+constraint 1 [u2]L.u1 = 1
+constraint 2 [u3]L.u2 = 1
+constraint 3 [flow]u1 = 1
+quietly sspace (u1 L.u1 L.u3 e.u1, state noconstant) (u2 L.u1, state noconstant) (u3 L.u2, state noconstant) (flow u1), constraints(1/3)
+matrix b = e(b)
+display %12.5f e(ll) " " %8.5f b[1,1] " " %8.5f b[1,2] " " %9.3f b[1,7]
+display abs(ll1 - e(ll)) < 1e-6
+* ma(1 3); the likelihood at these estimates is that of the covariance
+* matrix of the series, computed apart (numpy): -643.62271
+quietly arima flow, ma(1 3)
+display %12.5f e(ll) " " e(rank) " " %8.5f _b[ma1] " " %8.5f _b[ma3]
+quietly arima flow, ar(2) ma(1 4)
+display e(rank) " " %8.4f _b[ar2] " " %8.4f _b[ma1] " " %8.4f _b[ma4]
+quietly arima flow, ar(1/3)
+display e(rank) " " (e(ll) >= ll1)
+capture noisily arima flow, ar(1 3) sarima(1 0 0 4)
+display _rc
+capture noisily arima flow, ar(0 2)
+display _rc
