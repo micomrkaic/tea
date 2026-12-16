@@ -40,8 +40,9 @@ line 50: twoway: `rarea' takes two y variables and x:  (rarea lower upper x)
 102
 line 52: twoway: `rcap' takes two y variables and x:  (rcap lower upper x)
 103
-line 54: twoway: weights are not supported by `rarea'
-101
+line 54: note: twoway: a weight has no effect on `rarea'; it is drawn as without the weight
+(graph written to tea_graph.svg, n=20)
+0
 polygons 1
 its points 40
      +                                                                                         +

@@ -416,6 +416,7 @@ static const FnSig g_fnsig[] = {
     {"lower",'s',"s",1},{"tolower",'s',"s",1},{"strlower",'s',"s",1},
     {"proper",'s',"s",1},{"strproper",'s',"s",1},
     {"trim",'s',"s",1},{"strtrim",'s',"s",1},{"ltrim",'s',"s",1},{"rtrim",'s',"s",1},
+    {"fileread",'s',"s",1},{"fileexists",'n',"s",1},
     {"itrim",'s',"s",1},{"strtoname",'s',"sn",1},{"strreverse",'s',"s",1},
     {"strpos",'n',"ss",2},{"strrpos",'n',"ss",2},{"substr",'s',"snn",3},
     {"subinstr",'s',"sssn",3},{"subinword",'s',"sssn",3},{"word",'s',"sn",2},

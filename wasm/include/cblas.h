@@ -17,4 +17,5 @@ void   cblas_dcopy(int n, const double *x, int incx, double *y, int incy);
 double cblas_ddot(int n, const double *x, int incx, const double *y, int incy);
 double cblas_dnrm2(int n, const double *x, int incx);
 void   cblas_dscal(int n, double a, double *x, int incx);
+void   cblas_drot(int n, double *x, int incx, double *y, int incy, double c, double s);
 #endif

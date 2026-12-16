@@ -1,0 +1,74 @@
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+=== 1. e() after a do-file: what its estimation command left ===
+ -639.952 100  0.5063
+
+Information criteria (arima)
+-----------------------------------------------------------------------------
+           N   ll(null)  ll(model)      df         AIC         BIC
+-----------------------------------------------------------------------------
+         100          . -639.952159       3  1285.90432  1293.71983
+-----------------------------------------------------------------------------
+N is the number of observations used; BIC = -2 ll + df ln(N).
+=== 2. a statement over several lines under #delimit ; ===
+
+    Variable |          N        Mean    Std. dev.         Min         Max
+-------------+--------------------------------------------------------------
+
+flow
+-------------------------------------------------------------
+        Quantiles        Lowest
+ 1%           456          456
+ 5%           692          649
+10%         701.5          676       N          70
+25%           759          692       Sum weights 70
+
+50%           845                       Mean             851.2
+                          Highest    Std. dev.      126.229
+75%           919         1050
+90%          1030         1100       Variance       15933.8
+95%          1050         1120       Skewness     0.0753046
+99%          1170         1170       Kurtosis       3.49946
+70 845
+=== 3. fileread(), fileexists() ===
+34 19 [first line]
+1 0
+fileread() error 601
+=== 4. constraints: scalars, products, signs, what is refused ===
+1 1  3.000 1
+ 3.000
+ 3.000
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+=== 5. graphs: what Stata takes, tea takes ===
+(observations now 20)
+    time: year
+    step: 1 unit
+line 51: note: twoway: a weight has no effect on a bar; it is drawn as without the weight
+(graph written to tea_graph.svg, n=40)
+0
+line 53: note: tsline: a weight has no effect on a line; it is drawn as without the weight
+(graph written to tea_graph.svg, n=20)
+0
+line 56: warning: twoway: not drawn by tea: points with a negative weight
+(graph written to tea_graph.svg, n=2)
+0
+line 58: kdensity: time-series operators not allowed (generate the variable first: generate d = D.invest)
+101
+line 60: twoway: D.invest: time-series operators not allowed in `kdensity' (generate the variable first: generate d = D.invest)
+101
+line 62: twoway: D.invest: time-series operators not allowed in `histogram' (generate the variable first: generate d = D.invest)
+101
+line 66: note: twoway: a weight has no effect on `rcap'; it is drawn as without the weight
+(graph written to tea_graph.svg, n=20)
+0
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+     +          +           +
+     | h        | x         |
+   1.| 159      | 93.790625 |
+   2.| 12       | 279.51188 |
+   3.| 18       | 465.23312 |
+   4.| 7        | 650.95437 |
+   5.| 2        | 836.67562 |
+   6.| 2        | 1393.8394 |
+   7.| .        | .         |

@@ -3373,3 +3373,133 @@ of this release); 8 that stand.
 `tools/compare/probe_graphbar.do` is for Stata alone.  It asks what
 `graph bar (percent), over(a) over(b)` takes its percentages of: all
 rows, the outer group or the inner one.  tea takes them of all rows.
+
+## Run 29; sspace in the error form (v1.6.106)
+
+Run 29 was of 1.6.105: 1876 pins agreed, 62 differed, the 20 that stand
+and 42 new.  The project of 1.6.105 was run in Stata 19.5 as well, by
+`usa_pins.do`.  Rulings of 2026-12-15 (second set): the legend stays
+under the plot; a do-file keeps locals of its own; `graph save` as it
+is; next, `sspace` in the error form.
+
+### Confirmed by run 29
+
+Block x1 (`kdensity`) whole, and 73 of the 81 pins of block y1:
+do-file arguments and locals, `#delimit` in a block, `describe,
+short`, `tsappend`, `joinby`, `pctile`, `_pctile`, the range plots,
+`yaxis(2)`, the short names of graph options, `graph save` -- and
+`xtabond` with robust standard errors in one and two steps.
+Windmeijer's correction agrees with Stata's to seven digits.
+
+### Changed to what Stata does
+
+- A weight on `bar`, `area`, `tsline` and the range plots is taken (0)
+  and changes nothing; tea says so in a note.  It refused them (101).
+- A negative weight in `lfit` or `qfit`: the rows are left out, with a
+  warning (0 in Stata).  It was 402.
+- `kdensity D.x`, and the `histogram` and `kdensity` plots of `twoway`
+  with an operator, are refused (101), as `histogram D.x` already was.
+  tea drew them.
+- `twoway__histogram_gen, gen()` writes no row for an empty bin.
+
+### twoway__histogram_gen, again
+
+Stata's command left nothing in `r()` in any of the 28 calls, and
+returned 0 for a start above the minimum and for no observations,
+where tea stops (198, 2000).  The block now compares through `gen()`:
+the number of rows, the first and the last center, the first height
+and the sum of the heights of seventeen cases (pins `w2g.*`).  The
+first bin holds the minimum and the last the maximum, so widths and
+numbers of bins follow from those.  tea's `r()` results stay, more
+than Stata, like those of `histogram`.  Two lines marked `PROBE` ask
+whether `display` or `return` fills `r()` in Stata.
+
+Seven pins on `arima` and `predict` were on a series that Stata's
+`arima` could not fit (1400, a sine with a trend).  They are asked
+again on the Nile.
+
+### sspace in the error form
+
+    sspace (s1 L.s1 L.s2 e.s1, state noconstant) (s2 L.s1, state noconstant)
+           (y s1 L.y s2 x1 x2 e.y, noconstant) if t >= 1995, constraints(1/7)
+
+New: coefficients on the errors (`e.NAME`), regressors and lags of the
+dependent variable in the observation equations, `if` and `in`, exact
+diffuse start for a model whose states are all nonstationary.  With it:
+
+- `constraint`: a term may be a parameter times or divided by a number,
+  a scalar or an expression in parentheses, evaluated when the model is
+  fitted: `[y]e.y = [s1]e.s1*40*k*(1-rho)`, `[y]L.y = rho`.
+- `predict NAME, states smethod(smooth) [equation(STATE) rmse(NAME)]`.
+- `estat ic`, after any estimator that leaves `e(ll)` and `e(rank)`;
+  the matrix `r(S)` as in Stata.  `arima` and `sspace` now leave
+  `e(rank)`.
+
+Checked on the project: thirty models, each fitted nine times inside a
+bisection on a variance ratio.
+
+- On Stata's own data file: the thirty ratios the bisection ends on
+  are Stata's, digit for digit; the log likelihoods agree to 3e-9 (12
+  digits); the coefficients to 4e-6 at worst; the smoothed trends to
+  3e-7 and their standard errors to 2e-6.  Where they differ, tea's
+  likelihood is the higher or the same within 3e-9: Stata stops a
+  little before the maximum, as with `arima`.
+- On the data as tea prepares them (doubles, where Stata keeps
+  floats): the same thirty ratios; log likelihoods within 9e-4,
+  coefficients within 4e-4, trends within 5e-6.
+
+Not Stata's, and said: the sign of an error's coefficient is not
+identified.  Stata reports a negative one in 4 of the 30 models; tea
+reports the first free one positive.  The comparison takes absolute
+values.
+
+Not built, each refused in words: `covstate()` and `covobs()` other
+than `identity`; a variable or a constant in a state equation; a model
+with roots on the unit circle and roots inside it together (it needs a
+partly diffuse start); `predict` with `smethod(onestep)` or
+`smethod(filter)`, with `xb`, `y`, residuals, or with `if` and `in`.
+
+### Three faults found on the way
+
+- **The smoothed variance in the diffuse periods.**  The exact diffuse
+  smoother kept one of the three matrices it needs for the variance of
+  a smoothed state, so in the first periods (two, for a trend with two
+  unit roots) the variance was too small: the first was 0.  The states
+  themselves were right.  Nothing printed it until `rmse()`; `ucm` and
+  `dfactor` do not report it.  Now the standard error of a Hodrick-
+  Prescott trend is the same at its two ends, and sums to Stata's.
+- **e() after a do-file.**  When a do-file that held an estimation
+  command returned, the results that command had left beside the
+  estimates -- `e(ll)`, `e(N)`, `e(rank)` of `arima` and `sspace` --
+  were dropped.
+- **A statement over several lines under `#delimit ;`** kept its tabs
+  and line ends, and an option that began a line after a tab was not
+  seen: `sspace ..., <newline><tab>constraints(1/7)` was fitted without
+  its constraints and then refused for an option it did not know.
+
+`fileread()` and `fileexists()` are new, for the probe below and for
+anyone else.
+
+### The probe for graph bar
+
+The first probe read Stata's SVG with `import delimited` and found no
+rectangle in it.  The new one reads the file whole with `fileread()`
+and prints the pieces that draw a rectangle, a path or a text.  The
+question stands: what `graph bar (percent), over(a) over(b)` takes its
+percentages of.
+
+### pins.py
+
+A pin with several values is compared value by value, with the
+tolerance (it was compared as text).  `--plain` is for two logs that
+are not logs of `compare.do`.
+
+### The comparison
+
+Block y2, 63 pins: the error form on the Nile (a local level, the
+Hodrick-Prescott filter at two ratios, a regressor, a lag, a stationary
+state with a constant), `predict` with `rmse()`, `estat ic`.
+
+1999 pins; 1889 confirmed in twenty-nine runs; 102 not yet run in
+Stata; 8 that stand.
+

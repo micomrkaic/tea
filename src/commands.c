@@ -8997,7 +8997,9 @@ Disp TABLE[]={
         "tempname NAME...  \u2014 set local macros to fresh scratch names"},
 #ifndef TEA_DECAF
     {"constraint",do_constraint,0,
-        "constraint [define] # expr = expr | list | drop #|_all      linear constraints"},
+        "constraint [define] # expr = expr | list | drop #|_all      linear constraints\n"
+        "      a term: a parameter ([eq]name), a number, or a parameter times a number, a scalar or (an expression of them),\n"
+        "      read when the model is fitted:  constraint 7 [y]e.y = [s1]e.s1*40*k*(1-rho)"},
     {"dfactor",do_dfactor,1,
         "dfactor (y1 y2 ... [= exog][, noconstant ar(1)]) (f1 [f2..] = , ar(#))\n      dynamic factors; obs-eq ar(1) = idiosyncratic AR errors; smfactor(stub)"},
     {"areg",do_areg,1,
@@ -9010,7 +9012,11 @@ Disp TABLE[]={
     {"sspace",do_sspace,1,
         "sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
-        "      linear state-space models; diffuse = nonstationary initialization"},
+        "      linear state-space models; diffuse = nonstationary initialization\n"
+        "      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
+        "            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;\n"
+        "            regressors and lags of the dependent variable in the observation equations\n"
+        "      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic"},
     {"ucm",do_ucm,1,
         "ucm Y, model(llevel|lltrend|rwalk|rwdrift|ntrend) [seasonal(#) cycle smstate(NEW)]\n"
         "      unobserved components; cycle = damped stochastic cycle (damping+frequency)"},
@@ -9077,7 +9083,8 @@ Disp TABLE[]={
         "regress y x1 x2 ... [if] [in] [weight] [, noconstant robust cluster(var)]   OLS\n"
         "      e.g.  regress gdp_growth investment trade if year>=2000, cluster(country)"},
     {"reg",do_regress,1,NULL},
-    {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit"},
+    {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit\n"
+        "      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]"},
     {"test",do_test,1,"test v1 v2 ...                                                           Wald F-test (joint zero)"},
     {"testparm",do_testparm,1,"testparm varlist                                                         Wald test that the listed coefficients (i.x: all levels) are zero"},
     {"lincom",do_lincom,1,"lincom <linear combo of coefs>                                          point estimate + SE of L'b"},

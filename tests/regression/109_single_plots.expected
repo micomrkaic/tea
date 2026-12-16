@@ -65,8 +65,9 @@ rc = 198
 line 125: note: line: a weight has no effect on a line; it is drawn as without the weight
 (graph written to tea_graph.svg, n=20)
 rc = 0
-line 127: tsline: weights are not supported by `tsline'
-rc = 101
+line 127: note: tsline: a weight has no effect on a line; it is drawn as without the weight
+(graph written to tea_graph.svg, n=20)
+rc = 0
 line 129: scatter: weights are not supported by `lowess'
 rc = 101
 line 131: scatter: iweight is not supported by this command
@@ -75,8 +76,9 @@ rows with a weight that is not negative: 15
 line 135: warning: scatter: not drawn by tea: points with a negative weight
 (graph written to tea_graph.svg, n=15)
 rc = 0
-line 137: negative weights encountered
-rc = 402
+line 137: warning: twoway: not drawn by tea: points with a negative weight
+(graph written to tea_graph.svg, n=2)
+rc = 0
 (graph written to tea_graph.svg, n=40)
 line 141: scatter: a plot needs `scatter yvar xvar'
 rc = 102
@@ -135,7 +137,7 @@ rc = 101
    1.| 159      | 93.790625 |
    2.| 12       | 279.51188 |
    3.| 18       | 465.23312 |
-rows with a bin: 8
+rows with a bin: 6
 (bin=45, start=257.7, width=27.311111)
 (graph written to tea_graph.svg, n=20)
 rc = 0

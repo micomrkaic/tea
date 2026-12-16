@@ -651,6 +651,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   constraint [define] # expr = expr | list | drop #|_all      linear constraints
+      a term: a parameter ([eq]name), a number, or a parameter times a number, a scalar or (an expression of them),
+      read when the model is fitted:  constraint 7 [y]e.y = [s1]e.s1*40*k*(1-rho)
 ```
 
 ## `dfactor`
@@ -678,12 +680,22 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
 ```
 
+## `estat`
+
+```
+  estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))
+```
+
 ## `sspace`
 
 ```
   sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..
       , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]
       linear state-space models; diffuse = nonstationary initialization
+      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
+            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;
+            regressors and lags of the dependent variable in the observation equations
+      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic
 ```
 
 ## `ucm`
@@ -856,6 +868,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit
+      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]
 ```
 
 ## `test`

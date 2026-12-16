@@ -63,8 +63,9 @@ line 112: twoway: `histogram' takes one variable
 rc = 103
 line 114: twoway: kdensity takes fweight and aweight
 rc = 101
-line 116: twoway: weights are not supported by `bar'
-rc = 101
+line 116: note: twoway: a weight has no effect on a bar; it is drawn as without the weight
+(graph written to tea_graph.svg, n=200)
+rc = 0
 === 5. by() ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
 (graph written to /tmp/t110.svg, n=80)

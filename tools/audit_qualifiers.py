@@ -80,6 +80,8 @@ REPORT = [
     (SERIES, "ucm lp, model(llevel)"),
     (SERIES, "tsfilter hp c = lp"),
     (SERIES, "regress lp t"),
+    (SERIES + "constraint 1 [lev]L.lev = 1\nconstraint 2 [lp]lev = 1\n",
+     "sspace (lev L.lev e.lev, state noconstant) (lp lev e.lp, noconstant), constraints(1 2)"),
 ]
 
 # Commands that change the data (all on PANEL); judged by what is left.

@@ -21,6 +21,9 @@
 #include <stdarg.h>
 #include <gsl/gsl_multimin.h>
 #include <gsl/gsl_cdf.h>
+#include <gsl/gsl_eigen.h>
+#include <gsl/gsl_complex_math.h>
+#include <gsl/gsl_errno.h>
 #include "cmd.h"
 #include "dataset.h"
 #include "value.h"
@@ -249,11 +252,23 @@ static int em_start(const EmSpec *sp, const double *T, const double *R, int r, d
     int m = sp->ns;
     int nons = 0;
     {
-        double A[SP_MAXS*SP_MAXS], wr[SP_MAXS], wi[SP_MAXS];
-        memcpy(A, T, (size_t)m*m*sizeof(double));
-        /* T is stored with leading dimension m */
-        if(LAPACKE_dgeev(LAPACK_COL_MAJOR, 'N', 'N', m, A, m, wr, wi, NULL, 1, NULL, 1) != 0) return -1;
-        for(int i = 0; i < m; i++) if(hypot(wr[i], wi[i]) >= 1.0 - 1e-9) nons++;
+        /* the moduli of the roots of T.  A root within 1e-6 of the unit
+         * circle counts as on it: two unit roots in one block (a trend
+         * with a slope) are computed only to the square root of the
+         * rounding error. */
+        gsl_matrix *A = gsl_matrix_alloc((size_t)m, (size_t)m);
+        for(int i = 0; i < m; i++) for(int j = 0; j < m; j++) gsl_matrix_set(A, (size_t)i, (size_t)j, T[(size_t)j*m + i]);
+        gsl_vector_complex *ev = gsl_vector_complex_alloc((size_t)m);
+        gsl_eigen_nonsymm_workspace *wk = gsl_eigen_nonsymm_alloc((size_t)m);
+        gsl_error_handler_t *oldh = gsl_set_error_handler_off();
+        int st = gsl_eigen_nonsymm(A, ev, wk);
+        gsl_set_error_handler(oldh);
+        if(!st) for(int i = 0; i < m; i++){
+            gsl_complex z = gsl_vector_complex_get(ev, (size_t)i);
+            if(hypot(GSL_REAL(z), GSL_IMAG(z)) >= 1.0 - 1e-6) nons++;
+        }
+        gsl_eigen_nonsymm_free(wk); gsl_vector_complex_free(ev); gsl_matrix_free(A);
+        if(st) return -1;
     }
     memset(Pinf, 0, (size_t)m*m*sizeof(double));
     memset(Pst, 0, (size_t)m*m*sizeof(double));
@@ -306,9 +321,14 @@ static double em_negll_u(const EmSpec *sp, const double *u)
     SSModel M = { sp->ns, sp->ny, r, Z, Hd, T, R, Q, a1, Pst, Pinf };
     double *w = malloc((size_t)sp->ny*sp->Tn*sizeof(double));
     em_adjust(sp, th, w);
-    double ll = ss_loglik(&M, w, sp->Tn, NULL, NULL);
+    long nsteps = 0, nval = 0;
+    for(long q = 0; q < (long)sp->ny*sp->Tn; q++) if(!isnan(w[q])) nval++;
+    double ll = ss_loglik(&M, w, sp->Tn, NULL, &nsteps);
     free(w);
     if(!isfinite(ll)) return 1e30;
+    /* an observation with no variance at all (every error at 0) is left
+     * out by the filter; such a point is not a likelihood to compare */
+    if(nsteps < nval) return 1e30;
     return -ll;
 }
 static double em_negll(const gsl_vector *x, void *params)
@@ -1495,6 +1515,9 @@ int do_sspace(Cmd *c)
         char bb[32];
         snprintf(bb, sizeof bb, "%.17g", ll);
         mac_set(&c->ip->rret, "e(ll)", bb);
+        /* the number of parameters estimated, for estat ic (v1.6.106) */
+        snprintf(bb, sizeof bb, "%d", Kp);
+        mac_set(&c->ip->rret, "e(rank)", bb);
         {   /* e(N): the periods used (v1.6.87) */
             long nu = 0;
             for(size_t r = 0; r < ee->nobs_at_fit; r++) if(ee->used[r]) nu++;
