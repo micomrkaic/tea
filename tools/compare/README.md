@@ -83,6 +83,7 @@ From an empty working folder (the commands write a few files there):
 | y1 | do-file arguments and locals, `#delimit` in a block, `tsappend`, `predict` after `arima`, `joinby`, `pctile`, `_pctile`, `xtabond` with robust standard errors (Windmeijer), the return codes of range plots, `yaxis(2)`, short option names, `graph save` |
 | y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
 | y3 | `sspace` with roots on the unit circle and inside it together; `predict, states` with `smethod(onestep)`, `filter`, `smooth`, and `if` |
+| y4 | a constant in a state equation of `sspace`; the diffuse periods of `predict`; `arima` with a gap in the list of lags |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
@@ -110,11 +111,10 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1989 of the
-2033 that `compare.do` prints, from thirty runs in StataNow 19.5
-between 2026-12-09 and 2026-12-15.  Not there: block y3 (34 pins, added
-in 1.6.107) and one pin of w2g, not yet run in Stata; `arima` with a
-gapped list of lags, which tea does not have (1); six differences that
+`stata19.pins` holds the results confirmed in Stata so far: 2025 of the
+2065 that `compare.do` prints, from thirty-one runs in StataNow 19.5
+between 2026-12-09 and 2026-12-15.  Not there: block y4 (32 pins, added
+in 1.6.108), not yet run in Stata; six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local

@@ -329,7 +329,8 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
 ## `arima`
 
 ```
-  arima y [exog], arima(p d q) | ar(1/p) ma(1/q) [sarima(P D Q s) noconstant vce(opg|oim)]
+  arima y [exog], arima(p d q) | ar(numlist) ma(numlist) [sarima(P D Q s) noconstant vce(opg|oim)]
+      ar(1/2) is arima(2 0 0); a list may have a gap: ar(1 4) has the lags 1 and 4
       exact-ML ARIMA/ARMAX; sarima() = multiplicative seasonal terms
       then: predict v [, xb | y | residuals | yresiduals]; after tsappend the rows beyond the data hold forecasts
       e.g.  arima gdp, arima(1 1 1)   arima lp, arima(0 1 1) sarima(0 1 1 12)
@@ -692,7 +693,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..
       , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]
       linear state-space models; diffuse = nonstationary initialization
-      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
+      the error form:  sspace (s L.s.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
             e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;
             regressors and lags of the dependent variable in the observation equations
             states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it

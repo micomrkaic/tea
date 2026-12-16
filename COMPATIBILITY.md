@@ -3598,3 +3598,70 @@ Block y3, 34 pins.  2033 pins; 1989 confirmed in thirty runs; 35 not
 yet run in Stata (block y3 and `w2g.startabove`); 9 that differ and
 stay: the 8 that stand, and `arima` with a gapped list of lags, which
 is not built.
+
+## Run 31; a constant in a state equation; arima with a gap (v1.6.108)
+
+Run 31 was of 1.6.107: 1999 pins agreed, 35 differed.  Rulings of
+2026-12-15 (fourth set): build the constant in a state equation; build
+`arima` with a gapped list of lags; a constraint that multiplies two
+parameters stays refused.
+
+### Confirmed by run 31
+
+`sspace` with roots on the unit circle and inside it together: every
+log likelihood of block y3, also that of the model whose stable part
+does not lie along the axes of the states, so the convention for the
+diffuse part is Stata's.  `predict` with `onestep`, `filter` and `if`.
+Eight pins are estimates, or states computed from them, in the seventh
+digit; they are in `stata19.pins` at Stata's value with a tolerance.
+
+### Changed to what Stata does: the diffuse periods of predict
+
+In the periods in which a state is still diffuse as the period begins
+(the first, for a local level), Stata leaves the state and its `rmse()`
+missing under `smethod(onestep)` and under `smethod(filter)`.  tea
+1.6.107 gave the filter's numbers there (0 and 1120 for the Nile).  It
+leaves them missing now, for every state of the model; whether Stata
+does that for a stationary state beside a diffuse one is asked in block
+y4.
+
+### A constant in a state equation
+
+A state equation has a constant unless `noconstant`, as in Stata;
+1.6.106 and 1.6.107 asked for the option.  A level with a drift on the
+Nile has log likelihood -633.073571; Stata's, from run 30, is
+-633.07357.  In a stationary state the constant gives the mean, and
+the model is the one with the constant in the observation equation
+(same likelihood).  `predict` adds what the constants contribute to
+the states.
+
+### arima with a gap in the list of lags
+
+`arima y, ar(1 3)`, `ma(1 3)`, `ar(2) ma(1 4)`.  Checks: the AR case
+against the same model written as a state space (likelihood and
+coefficients to seven digits); the MA case against the likelihood
+computed from the covariance matrix of the series, apart, with a zero
+gradient at tea's estimates.  Not with `sarima()`.
+
+### Two faults found on the way
+
+- **The start of the search in `sspace`.**  The constant of an
+  observation equation that also had states started at 0.  With a
+  stationary state and a series far from 0 the search could end at a
+  unit root with a huge constant, a worse likelihood, and say that the
+  information matrix was not positive definite.  It starts at the mean
+  of the series now.
+- Known, and not changed here: in the covariance form of `sspace` a
+  state equation never has a constant, with or without `noconstant`.
+  Stata's has one unless `noconstant`.  The comparison and the manual
+  write `noconstant` there, so nothing confirmed is affected, but a
+  do-file that leaves the option out fits another model in tea than in
+  Stata, without a word.  See the decision asked for in the pull
+  request.
+
+### The comparison
+
+Block y4, 32 pins.  2065 pins; 2025 confirmed in thirty-one runs; 32
+not yet run in Stata; 8 that stand.  The pin on `ar(1 3)` that differed
+is now Stata's 0.
+
