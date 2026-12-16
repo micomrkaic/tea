@@ -25,6 +25,8 @@
 #include <math.h>
 #include "cmd.h"
 #include "dataset.h"
+#include "expr.h"
+#include "value.h"
 #include <lapacke.h>
 
 static void tea_err(const char *fmt, ...){
@@ -111,54 +113,120 @@ static int cns_name_idx(const char (*names)[33], int K, const char *tok){
     return hit;
 }
 
-/* Parse one side of a constraint into a row of coefficients + const.
- * Grammar: [+|-] term { (+|-) term } ; term = number [* nameref]
- *          | nameref ; nameref = [eqname]name | name                */
-static int cns_side(const char *s, const char (*names)[33], int K,
-                    double *row, double *cst, int sign0, int cnum){
-    const char *p = s;
-    int sign = sign0;
-    int first = 1;
-    while(1){
-        while(isspace((unsigned char)*p)) p++;
+/* One side of a constraint, as a row of coefficients and a constant.
+ *
+ *   side   = [+|-] term { (+|-) term }
+ *   term   = factor { (*|/) factor }
+ *   factor = a parameter of the model ([eq]name, or name alone when only
+ *            one equation has it), or anything that is a number once
+ *            evaluated: 2, a scalar, -rho, (1-rho), 40*k.
+ *
+ * A term holds one parameter at most, and never under a division: the
+ * constraints are linear.  What multiplies the parameter is evaluated
+ * when the model is fitted, so a scalar may change between two fits
+ * that use the same constraint.  (Until v1.6.105 a term was a number,
+ * a parameter, or a number times a parameter; `[y]e.y = [s]e.s*40*k'
+ * and `[y]L.y = rho' were not read.) */
+static int cns_eval_scalar(const char *expr, Frame *f, double *out){
+    const char *perr = NULL;
+    Node *n = expr_parse(expr, f, &perr);
+    if(!n) return 1;
+    EvalCtx ec = {0}; ec.f = f; ec.i = 0; ec.n = 1; ec.N = f ? (long)f->nobs : 0;
+    EVal v = expr_eval(n, &ec);
+    int bad = v.is_str || sv_is_miss(v.num);
+    *out = v.num;
+    eval_free(&v);
+    node_free(n);
+    tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    return bad;
+}
+static void cns_trim(char *t){
+    size_t L = strlen(t);
+    while(L && isspace((unsigned char)t[L-1])) t[--L] = 0;
+    size_t k = 0; while(t[k] && isspace((unsigned char)t[k])) k++;
+    if(k) memmove(t, t+k, L-k+1);
+}
+static int cns_term(const char *term, const char (*names)[33], int K,
+                    double *row, double *cst, int sign, int cnum, Frame *f){
+    /* the factors, and the operator before each */
+    char expr[600] = ""; size_t el = 0;
+    int pidx = -1;
+    const char *p = term;
+    char op = '*';
+    for(;;){
+        char fac[300]; size_t w = 0; int d = 0;
+        while(*p){
+            if(*p == '(' || *p == '[') d++;
+            else if(*p == ')' || *p == ']') d--;
+            else if(d == 0 && (*p == '*' || *p == '/')) break;
+            if(w < sizeof fac - 1) fac[w++] = *p;
+            p++;
+        }
+        fac[w] = 0; cns_trim(fac);
+        if(!fac[0]){ tea_err("constraint %d: cannot parse `%s'\n", cnum, term); return 1; }
+        /* `2 [y]f1': a number and a parameter side by side */
+        double lead = 1.0; const char *ref = fac;
+        { char *e; double v = strtod(fac, &e);
+          if(e != fac && isspace((unsigned char)*e)){
+              const char *q = e; while(isspace((unsigned char)*q)) q++;
+              if(cns_name_idx(names, K, q) >= 0){ lead = v; ref = q; } } }
+        int idx = cns_name_idx(names, K, ref);
+        if(idx == -2){ tea_err("constraint %d: `%s' is ambiguous\n", cnum, ref); return 1; }
+        const char *piece = fac; char leadbuf[40];
+        if(idx >= 0){
+            if(pidx >= 0){ tea_err("constraint %d: two parameters are multiplied in `%s'; a constraint is linear\n", cnum, term); return 1; }
+            if(op == '/'){ tea_err("constraint %d: a parameter is under a division in `%s'; a constraint is linear\n", cnum, term); return 1; }
+            pidx = idx;
+            snprintf(leadbuf, sizeof leadbuf, "(%.17g)", lead);
+            piece = leadbuf;
+        } else if(fac[0] == '['){
+            tea_err("constraint %d: `%s' is not a parameter of this model\n", cnum, fac);
+            return 1;
+        }
+        int nw = snprintf(expr + el, sizeof expr - el, "%s%s", el ? (op == '/' ? "/" : "*") : "", piece);
+        if(nw < 0 || (size_t)nw >= sizeof expr - el){ tea_err("constraint %d: too long\n", cnum); return 1; }
+        el += (size_t)nw;
         if(!*p) break;
-        if(*p=='+'){ sign = sign0; p++; continue; }
-        if(*p=='-'){ sign = -sign0; p++; continue; }
-        double coef = 1.0;
-        int have_num = 0;
-        if(isdigit((unsigned char)*p) || *p=='.'){
-            char *e; coef = strtod(p,&e); p = e; have_num = 1;
-            while(isspace((unsigned char)*p)) p++;
-            if(*p=='*'){ p++; while(isspace((unsigned char)*p)) p++; }
-            else if(*p!='[' && !isalpha((unsigned char)*p) && *p!='_'){
-                *cst += sign*coef;      /* bare number term */
-                sign = sign0; first = 0; continue;
-            }
-        }
-        /* nameref */
-        char tok[80]; int ti = 0;
-        if(*p=='['){
-            while(*p && *p!=']' && ti < 78) tok[ti++] = *p++;
-            if(*p==']') tok[ti++] = *p++;
-        }
-        while((isalnum((unsigned char)*p)||*p=='_'||*p=='.') && ti < 78)
-            tok[ti++] = *p++;
-        tok[ti] = 0;
-        if(!ti){
-            tea_err("constraint %d: cannot parse near `%s'\n", cnum, p);
-            return 1;
-        }
-        int idx = cns_name_idx(names, K, tok);
-        if(idx == -2){ tea_err("constraint %d: `%s' is ambiguous\n", cnum, tok); return 1; }
-        if(idx < 0){
-            tea_err("constraint %d: `%s' is not a parameter of this model\n", cnum, tok);
-            return 1;
-        }
-        row[idx] += sign*coef;
-        (void)have_num;
-        sign = sign0; first = 0;
+        op = *p++;
     }
-    (void)first;
+    double val;
+    if(cns_eval_scalar(expr, f, &val)){
+        /* a name that is neither a parameter nor a scalar */
+        tea_err("constraint %d: `%s' is not a parameter of this model, and not a number or a scalar\n", cnum, term);
+        return 1;
+    }
+    if(pidx >= 0) row[pidx] += sign*val; else *cst += sign*val;
+    return 0;
+}
+static int cns_side(const char *s, const char (*names)[33], int K,
+                    double *row, double *cst, int sign0, int cnum, Frame *f){
+    const char *p = s;
+    while(isspace((unsigned char)*p)) p++;
+    if(!*p){ tea_err("constraint %d: one side is empty\n", cnum); return 1; }
+    int sign = sign0;
+    while(*p){
+        while(isspace((unsigned char)*p)) p++;
+        if(*p == '+'){ p++; continue; }
+        if(*p == '-'){ sign = -sign; p++; continue; }
+        char term[400]; size_t w = 0; int d = 0;
+        while(*p){
+            if(*p == '(' || *p == '[') d++;
+            else if(*p == ')' || *p == ']') d--;
+            else if(d == 0 && (*p == '+' || *p == '-')){
+                /* a sign after an operator, or in the exponent of a number, is not the end of the term */
+                size_t k = w; while(k && isspace((unsigned char)term[k-1])) k--;
+                char prev = k ? term[k-1] : 0;
+                int expo = (prev == 'e' || prev == 'E') && k >= 2 && (isdigit((unsigned char)term[k-2]) || term[k-2] == '.')
+                           && isdigit((unsigned char)p[1]);
+                if(!(prev == '*' || prev == '/' || prev == 0 || expo)) break;
+            }
+            if(w < sizeof term - 1) term[w++] = *p;
+            p++;
+        }
+        term[w] = 0; cns_trim(term);
+        if(term[0] && cns_term(term, names, K, row, cst, sign, cnum, f)) return 1;
+        sign = sign0;
+    }
     return 0;
 }
 
@@ -198,8 +266,8 @@ int cns_build(Workspace *ws, const char *numlist, const char (*names)[33],
         snprintf(rhs, sizeof rhs, "%s", eq+1);
         double *row = calloc((size_t)K, sizeof(double));
         double cst = 0;
-        if(cns_side(lhs, names, K, row, &cst, +1, nums[i]) ||
-           cns_side(rhs, names, K, row, &cst, -1, nums[i])){
+        if(cns_side(lhs, names, K, row, &cst, +1, nums[i], ws->cur) ||
+           cns_side(rhs, names, K, row, &cst, -1, nums[i], ws->cur)){
             free(row); free(R); free(r); return 1;
         }
         /* row·theta + cst = 0  ->  row·theta = -cst */

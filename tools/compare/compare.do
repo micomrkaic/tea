@@ -3349,6 +3349,8 @@ capture twoway (area invest year if firm == 1 [aweight=capital]), nodraw
 display "PIN w1.weight.area.rc " _rc
 capture twoway (lfit invest value [aweight=w1neg]), nodraw
 display "PIN w1.weight.negative.lfit.rc " _rc
+capture twoway (qfit invest value [aweight=w1neg]), nodraw
+display "PIN w1.weight.negative.qfit.rc " _rc
 capture twoway (scatter invest value [aweight=capital]) (lfit invest value [aweight=capital]), nodraw
 display "PIN w1.weight.inplots.rc " _rc
 capture histogram invest [fweight=firm], nodraw
@@ -3414,46 +3416,79 @@ display "PIN w1.hist.tsop.rc " _rc
 * twoway__histogram_gen is Stata's command for them: r() and, with gen(),
 * the heights and the centers of the bins.
 use grunfeld, clear
+* Run 29: Stata's twoway__histogram_gen leaves nothing in r() either (as
+* called here), and gen() writes a row for each bin that holds anything,
+* none for an empty one.  So each case is compared through gen(): the
+* return code, the number of rows, the first and the last center, the
+* first height, and the sum of the heights.  The first bin holds the
+* minimum and the last the maximum, so the width and the number of bins
+* follow from the two centers.
 capture twoway__histogram_gen invest
 display "PIN w2.default.rc " _rc
-display "PIN w2.default.N " r(N)
-display "PIN w2.default.bin " r(bin)
-display "PIN w2.default.width " %12.6f r(width)
-display "PIN w2.default.start " %12.6f r(start)
-display "PIN w2.default.min " %12.6f r(min)
-display "PIN w2.default.max " %12.6f r(max)
-display "PIN w2.default.area " %12.6f r(area)
-* the number of bins when sqrt(N) is no whole number: 45, 74, 150 rows
-capture twoway__histogram_gen invest in 1/45
-display "PIN w2.bins45 " _rc " " r(bin)
-capture twoway__histogram_gen invest in 1/74
-display "PIN w2.bins74 " _rc " " r(bin)
-capture twoway__histogram_gen invest in 1/150
-display "PIN w2.bins150 " _rc " " r(bin)
-capture twoway__histogram_gen invest if firm == 1
-display "PIN w2.bins20 " _rc " " r(bin) " " %12.6f r(width)
-capture twoway__histogram_gen invest, bin(8) frequency
-display "PIN w2.bin8 " _rc " " r(bin) " " %12.6f r(width) " " %14.6f r(area)
-capture twoway__histogram_gen invest, width(100) start(0) percent
-display "PIN w2.widthopt " _rc " " r(bin) " " r(width) " " r(start) " " %12.4f r(area)
-capture twoway__histogram_gen invest, width(100)
-display "PIN w2.width.nostart " _rc " " r(bin) " " %10.4f r(start)
-capture twoway__histogram_gen invest, bin(10) start(-100) fraction
-display "PIN w2.startopt " _rc " " r(bin) " " %12.6f r(width) " " %12.6f r(area)
-capture twoway__histogram_gen year, discrete
-display "PIN w2.discrete " _rc " " r(width) " " r(start) " " r(area)
-display "PIN w2.discrete.bin " r(bin)
 generate w2half = year/2
-capture twoway__histogram_gen w2half, discrete fraction
-display "PIN w2.discrete.half " _rc " " r(width) " " r(start) " " r(area)
-capture twoway__histogram_gen year, discrete width(2) frequency
-display "PIN w2.discrete.width " _rc " " r(width) " " r(area)
-capture twoway__histogram_gen invest if firm == 2 & year > 1950, bin(3)
-display "PIN w2.few " _rc " " r(N) " " r(bin)
-capture twoway__histogram_gen invest [fweight=firm]
-display "PIN w2.fweight " _rc " " r(N) " " r(bin) " " %12.6f r(width) " " %8.4f r(area)
-capture twoway__histogram_gen invest [fweight=firm], frequency bin(6)
-display "PIN w2.fweight.freq " _rc " " %14.4f r(area)
+local w2k1 "default"
+local w2c1 "invest,"
+local w2k2 "n45"
+local w2c2 "invest in 1/45,"
+local w2k3 "n74"
+local w2c3 "invest in 1/74,"
+local w2k4 "n150"
+local w2c4 "invest in 1/150,"
+local w2k5 "n20"
+local w2c5 "invest if firm == 1,"
+local w2k6 "bin8"
+local w2c6 "invest, bin(8) frequency"
+local w2k7 "widthstart"
+local w2c7 "invest, width(100) start(0) percent"
+local w2k8 "width"
+local w2c8 "invest, width(100)"
+local w2k9 "binstart"
+local w2c9 "invest, bin(10) start(-100) fraction"
+local w2k10 "discrete"
+local w2c10 "year, discrete"
+local w2k11 "discretehalf"
+local w2c11 "w2half, discrete fraction"
+local w2k12 "discretewidth"
+local w2c12 "year, discrete width(2) frequency"
+local w2k13 "few"
+local w2c13 "invest if firm == 2 & year > 1950, bin(3)"
+local w2k14 "fweight"
+local w2c14 "invest [fweight=firm],"
+local w2k15 "fweightfreq"
+local w2c15 "invest [fweight=firm], frequency bin(6)"
+local w2k16 "startabove"
+local w2c16 "invest, start(100) frequency"
+local w2k17 "noobs"
+local w2c17 "invest if firm > 99,"
+forvalues i = 1/17 {
+    capture drop w2h w2x
+    capture twoway__histogram_gen `w2c`i'' gen(w2h w2x)
+    local w2rc = _rc
+    scalar zzpin = .
+    scalar zzpin2 = .
+    scalar zzpin3 = .
+    scalar zzpin4 = .
+    scalar zzpin5 = .
+    capture confirm variable w2h
+    if _rc == 0 {
+        quietly count if w2h < .
+        scalar zzpin = r(N)
+        capture scalar zzpin2 = w2x[1]
+        capture scalar zzpin3 = w2x[zzpin]
+        capture scalar zzpin4 = w2h[1]
+        quietly summarize w2h
+        scalar zzpin5 = r(sum)
+    }
+    display "PIN w2g.`w2k`i'' `w2rc' " zzpin " " %14.8f zzpin2 " " %14.8f zzpin3 " " %16.10f zzpin4 " " %16.8f zzpin5
+}
+capture drop w2h w2x
+* is anything left in r() with display, or with an option to ask for it?
+* (PROBE lines are not pins: tea leaves its r() in any case)
+capture twoway__histogram_gen invest, display
+display "PIN w2.probe.display.rc " _rc
+display "PROBE w2.display.rbin " r(bin) " " r(N)
+capture twoway__histogram_gen invest, return
+display "PROBE w2.return.rc " _rc " " r(bin)
 * the heights and the centers
 foreach w2s in density fraction frequency percent {
     capture drop w2h w2x
@@ -3466,8 +3501,11 @@ foreach w2s in density fraction frequency percent {
     capture scalar zzpin = w2h[1]
     capture scalar zzpin2 = w2h[3]
     capture scalar zzpin3 = w2x[1]
-    capture scalar zzpin4 = w2x[8]
-    display "PIN w2.gen.`w2s' `w2rc' " %14.10f zzpin " " %14.10f zzpin2 " " %12.6f zzpin3 " " %12.6f zzpin4
+    * six of the eight bins hold something: the last row is the sixth
+    capture scalar zzpin4 = w2x[6]
+    scalar zzpin5 = .
+    capture scalar zzpin5 = w2x[7]
+    display "PIN w2.gen6.`w2s' `w2rc' " %14.10f zzpin " " %14.10f zzpin2 " " %12.6f zzpin3 " " %12.6f zzpin4 " " zzpin5
 }
 capture drop w2h w2x
 scalar zzpin = .
@@ -3488,14 +3526,10 @@ display "PIN w2.gen.replace.rc " _rc
 * what is refused
 capture twoway__histogram_gen invest, bin(8) width(100)
 display "PIN w2.binwidth.rc " _rc
-capture twoway__histogram_gen invest, start(100)
-display "PIN w2.startabove.rc " _rc
 capture twoway__histogram_gen invest, frequency percent
 display "PIN w2.twoscales.rc " _rc
 capture twoway__histogram_gen invest, discrete bin(4)
 display "PIN w2.discretebin.rc " _rc
-capture twoway__histogram_gen invest if firm > 99
-display "PIN w2.noobs.rc " _rc
 
 * ---- x1. kdensity ---------------------------------------------------------
 * The density at given points is a number two programs can be compared
@@ -3663,19 +3697,18 @@ display "PIN y1.describe.short " _rc " " r(N) " " r(k)
 capture noisily quietly export excel firm year invest using y1_tmp.xls if year == 1935, firstrow(variables) replace
 display "PIN y1.export.xls.rc " _rc
 capture erase y1_tmp.xls
-* tsappend, and predict after arima
-clear
-set obs 40
-generate t = _n
-quietly tsset t
-generate double z = sin(t/3) + t/20
+* tsappend, and predict after arima.  (Run 29: on the series of
+* v1.6.105, a sine and a trend, Stata's arima stopped with 1400; the
+* Nile is a series both programs fit.)
+use nile, clear
+quietly tsset year
 capture tsappend, add(4)
 display "PIN y1.tsappend.rc " _rc
 quietly count
 display "PIN y1.tsappend.N " r(N)
-quietly count if z < .
+quietly count if flow < .
 display "PIN y1.tsappend.nonmissing " r(N)
-capture quietly arima z, ar(1/2)
+capture quietly arima flow, ar(1/2)
 display "PIN y1.arima.numlist.rc " _rc
 capture predict double y1f, xb
 display "PIN y1.arima.xb.rc " _rc
@@ -3686,16 +3719,20 @@ display "PIN y1.arima.resid.rc " _rc
 capture quietly count if y1r < .
 display "PIN y1.arima.resid.n " r(N)
 scalar zzpin = .
-capture scalar zzpin = y1r[10] - (z[10] - y1f[10])
+capture scalar zzpin = y1r[10] - (flow[10] - y1f[10])
 display "PIN y1.arima.resid.identity " %9.6f zzpin
-capture quietly arima z, arima(1,1,0)
+* the forecast two periods past the data, from the estimates themselves
+scalar zzpin = .
+capture scalar zzpin = y1f[102] - (_b[_cons] + _b[ARMA:L.ar]*(y1f[101] - _b[_cons]) + _b[ARMA:L2.ar]*(flow[100] - _b[_cons]))
+display "PROBE y1.arima.forecast.identity " %9.6f zzpin
+capture quietly arima flow, arima(1,1,0)
 capture predict double y1fy, y
 display "PIN y1.arima.y.rc " _rc
 capture predict double y1fd, xb
 scalar zzpin = .
-capture scalar zzpin = y1fy[20] - (z[19] + y1fd[20])
+capture scalar zzpin = y1fy[20] - (flow[19] + y1fd[20])
 display "PIN y1.arima.y.identity " %9.6f zzpin
-capture quietly arima z, ar(1 3)
+capture quietly arima flow, ar(1 3)
 display "PIN y1.arima.gaplist.rc " _rc
 * joinby
 clear
@@ -3845,6 +3882,10 @@ capture twoway (rcap y1lo y1hi invest year), nodraw
 display "PIN y1.graph.rcap.fourvars.rc " _rc
 capture twoway (rarea y1lo y1hi year [aweight=invest]), nodraw
 display "PIN y1.graph.rarea.weight.rc " _rc
+foreach k in rline rcap rspike rbar {
+    capture twoway (`k' y1lo y1hi year [aweight=invest]), nodraw
+    display "PIN y1.graph.`k'.weight.rc " _rc
+}
 capture twoway (line invest year) (scatter capital year, yaxis(2)), ytitle("b", axis(2)) ylabel(0(1000)3000, axis(2)) nodraw
 display "PIN y1.graph.yaxis2.rc " _rc
 capture twoway (line invest year, lw(thick) lc(red) lp(longdash_dot)) (line capital year), leg(pos(8) ring(0) col(1)) ysc(r(0 3000)) xli(1945) yti("a") nodraw
@@ -3865,5 +3906,151 @@ capture erase y1_a.gph
 capture erase y1_b.gph
 capture erase y1_a.svg
 capture erase y1_b.svg
+
+* Y2. sspace for a model written with e. terms (tea has it from
+* v1.6.106), predict states smethod(smooth) with rmse(), estat ic,
+* constraints that hold scalars and products.  The coefficient of an
+* error has no sign of its own: its absolute value is compared.  Where
+* Stata stops a little before the maximum, as with arima, the estimates
+* differ in the sixth digit and the log likelihood agrees.
+use nile, clear
+quietly tsset year
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
+display "PIN y2.llevel.rc " _rc
+display "PIN y2.llevel.ll " %21.15g e(ll)
+display "PIN y2.llevel.N " e(N)
+capture matrix y2b = e(b)
+scalar zzpin = .
+capture scalar zzpin = colsof(y2b)
+display "PIN y2.llevel.k " zzpin
+forvalues j = 1/4 {
+    scalar zzpin = .
+    capture scalar zzpin = abs(y2b[1,`j'])
+    display "PIN y2.llevel.b`j' " %21.15g zzpin
+}
+capture estat ic
+display "PIN y2.llevel.estat.rc " _rc
+capture matrix y2s = r(S)
+forvalues j = 1/6 {
+    scalar zzpin = .
+    capture scalar zzpin = y2s[1,`j']
+    display "PIN y2.llevel.ic`j' " %21.15g zzpin
+}
+capture predict double y2lv, states smethod(smooth) rmse(y2se)
+display "PIN y2.llevel.predict.rc " _rc
+capture quietly summarize y2lv
+display "PIN y2.llevel.state " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+capture quietly summarize y2se
+display "PIN y2.llevel.rmse " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+scalar zzpin = .
+capture scalar zzpin = y2se[1]
+display "PIN y2.llevel.rmse1 " %21.15g zzpin
+* the Hodrick-Prescott filter as a state-space model: the ratio of the
+* two standard deviations is a scalar, read when the model is fitted
+scalar y2ratio = 40
+constraint 1 [s1]L.s1 = 2
+constraint 2 [s1]L.s2 = -1
+constraint 3 [s2]L.s1 = 1
+constraint 4 [flow]s1 = 1
+constraint 5 [flow]e.flow = [s1]e.s1*y2ratio
+forvalues r = 1/2 {
+    if `r' == 2 scalar y2ratio = 10*(1 + .5)
+    capture noisily quietly sspace (s1 L.s1 L.s2 e.s1, state noconstant) (s2 L.s1, state noconstant) (flow s1 e.flow, noconstant), constraints(1/5)
+    display "PIN y2.hp`r'.rc " _rc
+    display "PIN y2.hp`r'.ll " %21.15g e(ll)
+    capture matrix y2b = e(b)
+    scalar zzpin = .
+    capture scalar zzpin = colsof(y2b)
+    display "PIN y2.hp`r'.k " zzpin
+    forvalues j = 1/6 {
+        scalar zzpin = .
+        capture scalar zzpin = abs(y2b[1,`j'])
+        display "PIN y2.hp`r'.b`j' " %21.15g zzpin
+    }
+    capture drop y2tr y2sv
+    capture predict double y2tr, states smethod(smooth) equation(s1) rmse(y2sv)
+    display "PIN y2.hp`r'.predict.rc " _rc
+    capture quietly summarize y2tr
+    display "PIN y2.hp`r'.trend " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+    capture quietly summarize y2sv
+    display "PIN y2.hp`r'.rmse " r(N) " " %21.15g r(sum) " " %21.15g r(sd)
+    scalar zzpin = .
+    scalar zzpin2 = .
+    capture scalar zzpin = y2sv[1]
+    capture scalar zzpin2 = y2sv[100]
+    display "PIN y2.hp`r'.rmse.ends " %21.15g zzpin " " %21.15g zzpin2
+}
+* a regressor, a lag of the dependent variable, if; the order of e(b)
+generate byte y2dam = year >= 1899
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev y2dam e.flow, noconstant) if year >= 1880, constraints(1 2)
+display "PIN y2.reg.rc " _rc
+display "PIN y2.reg.ll " %21.15g e(ll)
+display "PIN y2.reg.N " e(N)
+capture matrix y2b = e(b)
+scalar zzpin = .
+capture scalar zzpin = colsof(y2b)
+display "PIN y2.reg.k " zzpin
+scalar zzpin = .
+capture scalar zzpin = y2b[1,4]
+display "PIN y2.reg.b.dam " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = abs(y2b[1,5])
+display "PIN y2.reg.b.eflow " %21.15g zzpin
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev L.flow e.flow, noconstant) in 11/90, constraints(1 2)
+display "PIN y2.lag.rc " _rc
+display "PIN y2.lag.ll " %21.15g e(ll)
+display "PIN y2.lag.N " e(N)
+capture matrix y2b = e(b)
+scalar zzpin = .
+capture scalar zzpin = y2b[1,4]
+display "PIN y2.lag.b.Lflow " %21.15g zzpin
+* a stationary state, and a constant in the observation equation
+generate double y2d = D.flow
+constraint 3 [y2d]u = 1
+capture noisily quietly sspace (u L.u e.u, state noconstant) (y2d u), constraints(3)
+display "PIN y2.ar1.rc " _rc
+display "PIN y2.ar1.ll " %21.15g e(ll)
+display "PIN y2.ar1.N " e(N)
+capture matrix y2b = e(b)
+scalar zzpin = .
+capture scalar zzpin = colsof(y2b)
+display "PIN y2.ar1.k " zzpin
+scalar zzpin = .
+capture scalar zzpin = y2b[1,1]
+display "PIN y2.ar1.b.Lu " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = abs(y2b[1,2])
+display "PIN y2.ar1.b.eu " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = y2b[1,3]
+display "PIN y2.ar1.b3 " %21.15g zzpin
+scalar zzpin = .
+capture scalar zzpin = y2b[1,4]
+display "PIN y2.ar1.b4 " %21.15g zzpin
+* what tea refuses: does Stata?  (PROBE lines, not pins)
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+capture quietly sspace (lev L.lev e.lev, state) (flow lev e.flow, noconstant), constraints(1 2)
+display "PROBE y2.stateconstant.rc " _rc " " e(ll)
+capture quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
+capture predict double y2p1, states
+display "PROBE y2.predict.onestep.rc " _rc
+capture predict double y2p2, states smethod(filter)
+display "PROBE y2.predict.filter.rc " _rc
+capture predict double y2p3 if year > 1900, states smethod(smooth)
+display "PROBE y2.predict.if.rc " _rc
+capture quietly count if y2p3 < .
+display "PROBE y2.predict.if.n " r(N)
+constraint 3 [flow]e.flow = [lev]e.lev*[lev]L.lev
+capture quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2 3)
+display "PROBE y2.constraint.product.rc " _rc
+constraint drop _all
 
 display "PIN z.done 1"

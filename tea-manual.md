@@ -343,7 +343,10 @@ quotes, and `` `0' `` is all of them as typed.
 
 `args` gives the arguments names.  A name without an argument is an
 empty macro.  `#delimit ;` works in a block (`foreach`, `while`, `if`)
-as it does outside one.
+as it does outside one, and a statement written over several lines
+under it is read as one line.  The results an estimation command
+leaves in `e()` are there for the do-file that ran the do-file it was
+in.
 
 ## Control flow
 
@@ -1782,6 +1785,64 @@ diffuse option).  Higher lags are written with auxiliary identity
 states.  The AR(1) written as `sspace` reproduces `arima` to every
 reported digit, standard error included.
 
+### The error form
+
+    scalar lambda = 40
+    constraint 1 [s1]L.s1 = 2
+    constraint 2 [s1]L.s2 = -1
+    constraint 3 [s2]L.s1 = 1
+    constraint 4 [y]s1 = 1
+    constraint 5 [y]e.y = [s1]e.s1*lambda
+    sspace (s1 L.s1 L.s2 e.s1, state noconstant)  ///
+           (s2 L.s1, state noconstant)            ///
+           (y s1 x1 L.y e.y, noconstant)          ///
+           if year >= 1995, constraints(1/5)
+
+A model may be written with its errors in the equations, as in Stata:
+`e.NAME` is the error of the equation of `NAME`, and it has a
+coefficient.  The errors are independent with variance 1, so the
+coefficient is a standard deviation; its sign is not identified, and
+tea reports the first free one as positive.  An equation without an
+`e.` term has no error.  An observation equation takes variables beside
+the states: regressors, with time-series operators, so also lags of
+the dependent variable.  A state equation takes lagged states and its
+error, and needs `noconstant`.
+
+Every coefficient is a parameter that a constraint can fix or tie to
+another, those of the errors too; the example above ties two standard
+deviations by a ratio, which makes it the Hodrick-Prescott filter with
+smoothing 1600.  `if` and `in` choose the sample, which must be one
+stretch of periods; a missing value inside it is a missing observation.
+
+The states start at their stationary distribution when all roots of
+the transition matrix are inside the unit circle, and diffuse (the
+exact method of Koopman and Durbin) when none is; `diffuse` asks for
+the second.  A model with roots of both kinds is refused for now.  The
+log likelihood is the one Stata reports: on thirty models of a
+multivariate filter of GDP the two programs agree to twelve digits,
+and the estimates to five or six (Stata stops a little before the
+maximum).  Standard errors are from the observed information.
+
+After such a model,
+
+    predict trend, states smethod(smooth) equation(s1) rmse(se)
+    predict st*, states smethod(smooth)            // every state: st1, st2
+    estat ic
+
+`predict` gives the smoothed states, those given all the data, in the
+rows of the estimation sample, and with `rmse()` their standard
+errors.  `smethod(onestep)`, Stata's default, and `smethod(filter)` are
+not there yet, nor are `if` and `in` on this `predict`; each is refused.
+`e(b)` holds the coefficients in the order of the equations as written:
+for a state equation the lagged states and the error, for an
+observation equation the states, the regressors, the constant and the
+error.  `e(ll)`, `e(N)`, `e(rank)` (the parameters estimated) are left
+as well.
+
+`covstate()` and `covobs()` other than `identity`, a variable or a
+constant in a state equation, and `smstates()` are not for the error
+form.  The covariance form above takes no `if` or `in`.
+
 ## `dfactor`: dynamic factor models
 
     dfactor (y1 y2 y3 = [exog] [, noconstant ar(1)]) (f1 [f2] = , ar(p))
@@ -1806,7 +1867,22 @@ referenced by `constraints(numlist)` in estimation commands, applied
 by reparameterizing onto the null space (so the optimizer never sees
 the constrained directions), and constrained coefficients print
 `(constrained)` in tables.  Variance parameters cannot be
-constrained in this release.
+constrained in this release; the standard deviations of a model written
+in the error form of `sspace` can.
+
+A side of a constraint is a sum of terms.  A term is a parameter, a
+number, or a parameter times or divided by anything that evaluates to a
+number: `2`, a scalar, `(1-rho)`, `40*k`.
+
+    constraint 5 [y]L.y = rho
+    constraint 6 [y]s2 = -rho
+    constraint 7 [y]e.y = [s1]e.s1*40*k*(1-rho)
+
+The scalars are read when the model is fitted, not when the constraint
+is defined, so a loop can change `k` between two fits that use the same
+constraint.  Two parameters multiplied, or a parameter under a
+division, are refused: the constraints are linear.  (Until v1.6.105 a
+term was a number, a parameter, or a number times a parameter.)
 
 # Post-estimation
 
@@ -1831,6 +1907,26 @@ prediction or a residual:
     predict u, u                           // estimated u_i
     predict e, e                           // idiosyncratic residual
     predict ue, ue                         // u_i + e_it
+
+After `arima`: `xb`, `y`, `residuals`, `yresiduals` (see ARIMA).  After
+`sspace` in the error form: `states smethod(smooth)` with `equation()`
+and `rmse()` (see `sspace`).
+
+## `estat ic`: information criteria
+
+    regress y x1 x2
+    estat ic
+
+Akaike's and Schwarz's criteria of the last estimates, from their log
+likelihood `e(ll)`, the number of parameters estimated `e(rank)` and
+the number of observations: AIC $= -2\,ll + 2k$, BIC $= -2\,ll + k\ln N$.
+It works after `regress`, `arima`, `sspace` and any other estimator
+that leaves the two; after one that does not, it says which is
+missing.  As in Stata the results are in the matrix `r(S)`, one row of
+six: $N$, the log likelihood of the model without regressors (missing
+where there is none), the log likelihood, $k$, AIC, BIC.  tea leaves
+the scalars `r(aic)`, `r(bic)`, `r(ll)`, `r(df)` and `r(N)` beside it.
+The other subcommands of `estat` are not there.
 
 ## Hypothesis tests
 
@@ -2030,12 +2126,16 @@ tea has too:
                             [density | fraction | frequency | percent]
                             [gen(heightvar xvar[, replace])] [display]
 
-It draws nothing.  It leaves the same seven results in `r()`, and with
-`gen()` the height of each bin and its center in two new variables (in
-the first rows, one for each bin); `display` prints the line above.
+It draws nothing.  With `gen()` it writes the height of each bin and
+its center into two new variables, in the first rows: one row for each
+bin that holds an observation, none for an empty bin, as in Stata (tea
+wrote a row of height 0 until v1.6.105).  `display` prints the line
+above.  tea also leaves the seven results in `r()`; Stata's command, as
+called in the comparison, leaves nothing there.
 
 `histogram` takes no time-series operator, as in Stata (code 101):
-`generate d = D.x` first.  One variable is wanted: none is code 100,
+`generate d = D.x` first.  The same holds for `kdensity` and for the
+`histogram` and `kdensity` plots of `twoway` (from v1.6.106).  One variable is wanted: none is code 100,
 two are 103, a string variable 109.
 
 `kdensity` draws the kernel density of the sample over the bars, on
@@ -2173,7 +2273,11 @@ Stata (198).  The
 size of a weighted marker is tea's own: its area is in proportion to
 the weight, and the largest weight of the graph has a radius of 14
 points.  Stata scales its markers otherwise, so the pictures differ in
-the sizes, not in which marker is larger.
+the sizes, not in which marker is larger.  A weight on a plot that has
+nothing to size or to fit -- `line`, `bar`, `area`, `tsline`, the range
+plots -- is taken, as in Stata, and changes nothing; tea says so in a
+note.  A row with a negative weight is left out of a scatter and of a
+fit, with a warning.
 
 ### by(): a panel for each group
 
@@ -2697,6 +2801,8 @@ the "Random numbers and Monte Carlo" chapter.
 | `wordcount(s)`           | number of whitespace-separated words         |
 | `abbrev(s, n)`           | abbreviate `s` to width `n`                  |
 | `char(n)`                | single-character string for ASCII code `n`   |
+| `fileread(f)`            | the file `f` as one string                   |
+| `fileexists(f)`          | 1 if the file `f` can be read, else 0        |
 
 </div>
 
@@ -3608,6 +3714,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   constraint [define] # expr = expr | list | drop #|_all      linear constraints
+      a term: a parameter ([eq]name), a number, or a parameter times a number, a scalar or (an expression of them),
+      read when the model is fitted:  constraint 7 [y]e.y = [s1]e.s1*40*k*(1-rho)
 ```
 
 ## `dfactor`
@@ -3635,12 +3743,22 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
 ```
 
+## `estat`
+
+```
+  estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))
+```
+
 ## `sspace`
 
 ```
   sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..
       , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]
       linear state-space models; diffuse = nonstationary initialization
+      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
+            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;
+            regressors and lags of the dependent variable in the observation equations
+      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic
 ```
 
 ## `ucm`
@@ -3813,6 +3931,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit
+      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]
 ```
 
 ## `test`

@@ -8096,7 +8096,7 @@ static int do_help(Cmd *c){
         {"statespace", "State-space models",
          "ucm sspace dfactor constraint"},
         {"postest",    "Post-estimation",
-         "predict margins test testparm lincom estimates est estout eststo estpost estadd esttab outreg2"},
+         "predict margins test testparm lincom estat estimates est estout eststo estpost estadd esttab outreg2"},
 #else
         {"declare",    "Panel & time declarations",
          "xtset xtdescribe xtsum tsset"},
@@ -8543,6 +8543,65 @@ static int do_dofile(Cmd *c){
     return rc;
 }
 
+#ifndef TEA_DECAF
+#include "estimates.h"
+#include "matrix.h"
+/* estat ic: Akaike's and Schwarz's criteria of the last estimates, from
+ * their log likelihood, the number of parameters estimated, e(rank),
+ * and the number of observations:
+ *     AIC = -2 ll + 2 k        BIC = -2 ll + k ln N
+ * Left in r(): the matrix r(S), 1 by 6 (N, ll0, ll, df, AIC, BIC), as
+ * in Stata, and beside it the scalars r(N), r(ll), r(df), r(aic),
+ * r(bic), and r(ll0) when the estimates have a log likelihood of the
+ * model without regressors.  The other subcommands of estat are not
+ * there. */
+static int do_estat(Cmd *c){
+    char sub[32] = ""; sscanf(c->args, "%31s", sub);
+    { char *cm = strchr(sub, ','); if(cm) *cm = 0; }
+    if(strcmp(sub, "ic")){
+        tea_err("estat %s: not available; tea has  estat ic\n", sub[0] ? sub : "(nothing)");
+        return 198;
+    }
+    Estimates *e = c->ws->last_est;
+    if(!e){ tea_err("estat ic: no estimates available\n"); return 301; }
+    const char *sll = mac_get(c->ip->rret, "e(ll)");
+    const char *srk = mac_get(c->ip->rret, "e(rank)");
+    const char *sn  = mac_get(c->ip->rret, "e(N)");
+    const char *sl0 = mac_get(c->ip->rret, "e(ll_0)");
+    if(!sll || !sll[0] || !strcmp(sll, ".")){
+        tea_err("estat ic: the last estimates (%s) leave no log likelihood in e(ll)\n", e->cmd); return 321; }
+    if(!srk || !srk[0] || !strcmp(srk, ".")){
+        tea_err("estat ic: the last estimates (%s) do not say how many parameters were estimated, e(rank)\n", e->cmd); return 321; }
+    double ll = atof(sll), k = atof(srk), n = sn && sn[0] ? atof(sn) : (double)e->N;
+    double aic = -2.0*ll + 2.0*k, bic = -2.0*ll + k*log(n);
+    int has0 = sl0 && sl0[0] && strcmp(sl0, ".");
+    if(!c->quiet){
+        printf("\nInformation criteria (%s)\n", e->cmd);
+        printf("-----------------------------------------------------------------------------\n");
+        printf("           N   ll(null)  ll(model)      df         AIC         BIC\n");
+        printf("-----------------------------------------------------------------------------\n");
+        char l0[24]; if(has0) snprintf(l0, sizeof l0, "%10.9g", atof(sl0)); else snprintf(l0, sizeof l0, "%10s", ".");
+        printf("  %10.0f %s %10.9g %7.0f  %10.9g  %10.9g\n", n, l0, ll, k, aic, bic);
+        printf("-----------------------------------------------------------------------------\n");
+        printf("N is the number of observations used; BIC = -2 ll + df ln(N).\n");
+    }
+    char bb[40];
+    snprintf(bb, sizeof bb, "%.17g", n);   mac_set(&c->ip->rret, "r(N)", bb);
+    snprintf(bb, sizeof bb, "%.17g", ll);  mac_set(&c->ip->rret, "r(ll)", bb);
+    snprintf(bb, sizeof bb, "%.17g", k);   mac_set(&c->ip->rret, "r(df)", bb);
+    snprintf(bb, sizeof bb, "%.17g", aic); mac_set(&c->ip->rret, "r(aic)", bb);
+    snprintf(bb, sizeof bb, "%.17g", bic); mac_set(&c->ip->rret, "r(bic)", bb);
+    if(has0) mac_set(&c->ip->rret, "r(ll0)", sl0);
+    {   /* r(S), as Stata leaves it: N, ll0, ll, df, AIC, BIC */
+        double sv[6] = { n, has0 ? atof(sl0) : SV_MISS, ll, k, aic, bic };
+        char rn[1][33] = { "." };
+        char cn[6][33] = { "N", "ll0", "ll", "df", "AIC", "BIC" };
+        tea_mat_set("r(S)", 1, 6, sv, (const char (*)[33])rn, (const char (*)[33])cn);
+    }
+    return 0;
+}
+#endif
+
 static int do_log(Cmd *c){
     char sub[16]="",fn[1024]=""; sscanf(c->args,"%15s %1023[^,\n ]",sub,fn);
     if(!strcmp(sub,"close")){
@@ -8938,7 +8997,9 @@ Disp TABLE[]={
         "tempname NAME...  \u2014 set local macros to fresh scratch names"},
 #ifndef TEA_DECAF
     {"constraint",do_constraint,0,
-        "constraint [define] # expr = expr | list | drop #|_all      linear constraints"},
+        "constraint [define] # expr = expr | list | drop #|_all      linear constraints\n"
+        "      a term: a parameter ([eq]name), a number, or a parameter times a number, a scalar or (an expression of them),\n"
+        "      read when the model is fitted:  constraint 7 [y]e.y = [s1]e.s1*40*k*(1-rho)"},
     {"dfactor",do_dfactor,1,
         "dfactor (y1 y2 ... [= exog][, noconstant ar(1)]) (f1 [f2..] = , ar(#))\n      dynamic factors; obs-eq ar(1) = idiosyncratic AR errors; smfactor(stub)"},
     {"areg",do_areg,1,
@@ -8947,10 +9008,15 @@ Disp TABLE[]={
         "xtabond y [x..], lags(1) noconstant [twostep robust|vce(robust) maxldep(#)] Arellano-Bond GMM; twostep robust: Windmeijer-corrected standard errors"},
     {"xtivreg",do_xtivreg,1,
         "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
+    {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))",1},
     {"sspace",do_sspace,1,
         "sspace (s L.s.., state [noerror]).. (y s.. [, noerror nocons])..\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
-        "      linear state-space models; diffuse = nonstationary initialization"},
+        "      linear state-space models; diffuse = nonstationary initialization\n"
+        "      the error form:  sspace (s L.s.. e.s, state noconstant).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
+        "            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;\n"
+        "            regressors and lags of the dependent variable in the observation equations\n"
+        "      then: predict v, states smethod(smooth) [equation(state) rmse(se)]   and   estat ic"},
     {"ucm",do_ucm,1,
         "ucm Y, model(llevel|lltrend|rwalk|rwdrift|ntrend) [seasonal(#) cycle smstate(NEW)]\n"
         "      unobserved components; cycle = damped stochastic cycle (damping+frequency)"},
@@ -9017,7 +9083,8 @@ Disp TABLE[]={
         "regress y x1 x2 ... [if] [in] [weight] [, noconstant robust cluster(var)]   OLS\n"
         "      e.g.  regress gdp_growth investment trade if year>=2000, cluster(country)"},
     {"reg",do_regress,1,NULL},
-    {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit"},
+    {"predict",do_predict,1,"predict [type] newvar [if] [in] [, xb residuals]                        predict from last fit\n"
+        "      after arima: xb y residuals yresiduals;  after sspace in the error form: states smethod(smooth) [equation() rmse()]"},
     {"test",do_test,1,"test v1 v2 ...                                                           Wald F-test (joint zero)"},
     {"testparm",do_testparm,1,"testparm varlist                                                         Wald test that the listed coefficients (i.x: all levels) are zero"},
     {"lincom",do_lincom,1,"lincom <linear combo of coefs>                                          point estimate + SE of L'b"},
@@ -9112,7 +9179,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"eststo",0},{"estpost",Q_ROWS},{"estadd",0},{"esttab",0},
     {"arima",0},{"newey",0},{"dfuller",0},{"pperron",0},{"var",0},
     {"vargranger",0},{"irf",0},{"lpirf",0},{"vecrank",0},{"tsfilter",0},
-    {"ucm",0},{"sspace",0},{"dfactor",0},
+    {"ucm",0},{"sspace",Q_ROWS},{"dfactor",0},
 #endif
     {NULL,0}
 };
@@ -9358,7 +9425,12 @@ int run_command(Cmd *c){
           if(tea_e_cleared_now() && c->ws->last_est && c->ws->last_est->serial <= est_serial_before){
               est_free(c->ws->last_est); c->ws->last_est = NULL; } }
 #endif
-        if(rc == 0 && c->ws->last_est && (const void *)c->ws->last_est != est_before)
+        /* (not after do: the estimation command in the do-file has posted
+         * its own, and posting again here began a new set of e() results,
+         * which dropped what that command had left beside the names --
+         * e(ll), e(N), e(rank) of sspace or arima were gone once the
+         * do-file returned.  Until v1.6.105.) */
+        if(rc == 0 && c->ws->last_est && (const void *)c->ws->last_est != est_before && d->fn != do_dofile)
             post_est_names(c);
         if(rc == 0 && !d->rawopts && c->options[0]){
             const char *bad = cmd_opt_unknown(c);

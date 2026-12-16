@@ -1077,6 +1077,8 @@ int do_arima(Cmd *c)
     char bb[32];
     snprintf(bb,sizeof bb,"%ld",n_d); mac_set(&c->ip->rret,"e(N)",bb);
     snprintf(bb,sizeof bb,"%.17g",loglik); mac_set(&c->ip->rret,"e(ll)",bb);
+    /* the number of parameters estimated, sigma with them: for estat ic (v1.6.106) */
+    snprintf(bb,sizeof bb,"%d",Kp); mac_set(&c->ip->rret,"e(rank)",bb);
     snprintf(bb,sizeof bb,"%.17g",sigma2); mac_set(&c->ip->rret,"e(sigma2)",bb);
     snprintf(bb,sizeof bb,"%d",iter); mac_set(&c->ip->rret,"e(iter)",bb);
     snprintf(bb,sizeof bb,"%.17g",rmse); mac_set(&c->ip->rret,"e(sigma)",bb);

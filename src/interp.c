@@ -2260,6 +2260,20 @@ static int line_has_cont(const char *raw){
     return 0;
 }
 
+/* A statement written over several lines under #delimit ; is one line
+ * to the command that reads it: the tabs and line ends within it, when
+ * not in a string, become spaces.  (Until v1.6.105 they stayed, and an
+ * option that began a continuation line after a tab was not seen:
+ * sspace ..., <newline><tab>constraints(1/7) ran without its constraints
+ * and was then refused for an option it did not know.) */
+static void delimit_one_line(char *z){
+    int q = 0;
+    for(; *z; z++){
+        if(*z == '"') q = !q;
+        else if(!q && (*z == '\t' || *z == '\n' || *z == '\r')) *z = ' ';
+    }
+}
+
 int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
     /* a line that begins outside any block is outside any loop of this
      * do-file: start the count again, in case an abort left it raised */
@@ -2435,6 +2449,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
                 for(char *z=s->bdel; *z; z++){ if(*z=='"') q2=!q2; else if(*z==';' && !q2){ semi=z; break; } }
                 if(!semi) break;
                 *semi=0;
+                delimit_one_line(s->bdel);
                 const char *st=s->bdel; while(*st==' '||*st=='\t')st++;
                 if(*st){ s->inblk += brace_delta(st); add_line(&s->L,st); }
                 memmove(s->bdel, semi+1, strlen(semi+1)+1);
@@ -2515,6 +2530,7 @@ int tea_session_feed(TeaSession *s, const char *raw, bool *need_more){
             char *semi = strchr(p,';');
             if(!semi) break;
             *semi = 0;
+            delimit_one_line(p);
             char *seg = p; while(*seg==' '||*seg=='\t')seg++;
             if(*seg){ tea_log_command(seg); add_line(&s->L,seg);
                 if(s->interactive) interp_hist_add(s->ip, s->L.v[s->L.n-1]);

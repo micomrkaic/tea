@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Twenty-eight runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-13, on the datasets written
+# Twenty-nine runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -187,6 +187,24 @@
 #     its default width and its points; by(), bars and bar charts as far
 #     as return codes go; in with a negative number; the labels after
 #     import delimited, clear.
+#   Run 29, against tea 1.6.105: 1876 agreed, 62 differed: the 20 that
+#     stand and 42 new ones.  Confirmed whole: block x1 (kdensity) and
+#     73 of the 81 pins of block y1: do-file arguments and locals,
+#     #delimit in a block, describe short, tsappend, joinby, pctile,
+#     _pctile, the range plots, yaxis(2), the short names of graph
+#     options, graph save -- and xtabond with robust standard errors in
+#     one and two steps: Windmeijer's correction agrees to seven digits.
+#     Of the 42:
+#     28 were block w2: Stata's twoway__histogram_gen leaves nothing in
+#       r() as called there, writes no row for an empty bin, and takes
+#       a start above the minimum and a sample of no observations (0).
+#       The block now compares through gen() (pins w2g.*, not yet run).
+#     7 were tea's to change, and are recorded at Stata's value: a
+#       weight on a bar, an area, tsline and rarea (0); a negative
+#       weight in lfit (0); a time-series operator in a histogram plot
+#       and in kdensity (101).
+#     7 were pins on a series Stata's arima could not fit (1400): they
+#       are asked again on the Nile.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2012,3 +2030,92 @@ PIN x2.in.negative 0 5
 PIN x2.in.last 0 1
 PIN x2.in.pastlast.rc 198
 PIN x2.labels.import.rc 0
+PIN w1.weight.connected.rc 0
+PIN w1.weight.inplots.rc 0
+PIN w2.default.rc 0
+PIN w2.gen.discrete 0 10 1935 1954
+PIN w2.gen.rows 0 20
+PIN w2.gen.exists.rc 110
+PIN w2.gen.replace.rc 0
+PIN w2.binwidth.rc 198
+PIN w2.twoscales.rc 198
+PIN w2.discretebin.rc 198
+PIN x1.toomany.n 200
+PIN x1.toomany.rows 0 200
+PIN x1.at.r 0 5   212.87012890
+PIN x1.at.n 5
+PIN y1.do.args.rc 0
+PIN y1.do.args.first alpha
+PIN y1.do.args.second two words
+PIN y1.do.args.third []
+PIN y1.do.locals.seen []
+PIN y1.do.locals.left [] []
+PIN y1.do.noext.rc 0
+PIN y1.delimit.block.1 10
+PIN y1.delimit.block.2 20
+PIN y1.describe.short 0 200 5
+PIN y1.export.xls.rc 0
+PIN y1.joinby.rc 0
+PIN y1.joinby.N 7
+PIN y1.joinby.y 7 806
+PIN y1.joinby.x 7 83
+PIN y1.joinby.both.rc 0
+PIN y1.joinby.both.N 9
+PIN y1.joinby.both.merge1 1
+PIN y1.joinby.both.merge2 1
+PIN y1.joinby.both.merge3 7
+PIN y1.joinby.master.rc 0
+PIN y1.joinby.master.N 8
+PIN y1.joinby.master.only 1
+PIN y1.joinby.using.N 8
+PIN y1.joinby.nokey.rc 111
+PIN y1.pctile.rc 0
+PIN y1.pctile.dec1 9.73
+PIN y1.pctile.dec5 57.485
+PIN y1.pctile.dec9 460.25
+PIN y1.pctile.genp3 30
+PIN y1.pctile.n 9
+PIN y1.pctile.default 57.485
+PIN y1.pctile.aw.rc 0
+PIN y1.pctile.aw1 55.74
+PIN y1.pctile.aw2 91.9
+PIN y1.pctile.aw3 472.8
+PIN y1.pctile.exists.rc 110
+PIN y1._pctile.p.rc 0
+PIN y1._pctile.p 9.73                57.485                460.25
+PIN y1._pctile.nq 33.405                57.485                140.36
+PIN y1._pctile.default 0                57.485
+PIN y1._pctile.fw 0                  98.3                 258.7                 461.2
+PIN y1._pctile.zero.rc 198
+PIN y1._pctile.hundred.rc 198
+PIN y1.abr.rc 0
+PIN y1.abr.b.Ly .431463137992695
+PIN y1.abr.se.Ly .0828319310827029
+PIN y1.abr.b.x .906589268752825
+PIN y1.abr.se.x .0609173579938425
+PIN y1.abr.robust.rc 0
+PIN y1.abr.robust.se.Ly .0828319310827029
+PIN y1.ab1r.rc 0
+PIN y1.ab1r.se.Ly .0735829243568952
+PIN y1.ab1r.se.x .0542535999460623
+PIN y1.graph.rarea.rc 0
+PIN y1.graph.rline.rc 0
+PIN y1.graph.rcap.rc 0
+PIN y1.graph.rspike.rc 0
+PIN y1.graph.rbar.rc 0
+PIN y1.graph.rarea.twovars.rc 102
+PIN y1.graph.rcap.fourvars.rc 103
+PIN y1.graph.yaxis2.rc 0
+PIN y1.graph.short.rc 0
+PIN y1.graph.badpattern.rc 0
+PIN y1.graph.save.rc 0
+PIN y1.graph.save.gph.rc 0
+PIN y1.graph.save.exists.rc 602
+PIN y1.graph.combine.gph.rc 0
+PIN w1.weight.bar.rc 0
+PIN w1.weight.area.rc 0
+PIN w1.weight.negative.lfit.rc 0
+PIN w1.weight.tsline.rc 0
+PIN w1.twoway.hist.tsop.rc 101
+PIN w1.kdensity.tsop.rc 101
+PIN y1.graph.rarea.weight.rc 0

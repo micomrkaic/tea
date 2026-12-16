@@ -2,7 +2,7 @@
 """pins.py - compare the PIN lines of two logs of tools/compare/compare.do.
 
     python3 tools/compare/pins.py tea.log compare.log [--tol 1e-7] [--all]
-                                                      [--subset]
+                                                      [--subset] [--plain]
 
 A PIN line is `PIN <name> <value>`.  The first log is taken to be tea's,
 the second the reference (Stata's).  Two values agree when both are
@@ -21,6 +21,15 @@ With --subset the reference may hold fewer pins than tea prints: pins
 only in tea's log are counted but are not a failure.  `make compare-test`
 uses this against tools/compare/stata19.pins, the results confirmed in
 Stata so far.
+
+A pin may carry several values (`PIN name 76 722.02 .1298`).  They are
+compared one by one, each with the tolerance; until v1.6.105 such a pin
+was compared as text, so two logs that printed the same numbers to
+sixteen digits agreed and two that differed in the tenth did not.
+
+With --plain the two logs need not be logs of compare.do: the warnings
+about its last pin and about the version of tea are left out.  Any
+do-file that prints PIN lines can be compared this way.
 
 The default tolerance is 1e-7.  Until v1.6.80 tea kept its stored
 results to ten significant digits, and the values in stata19.pins were
@@ -70,6 +79,12 @@ def number(text):
 def agree(a, b, tol):
     if a is None or b is None:
         return a is None and b is None
+    if isinstance(a, str) and isinstance(b, str):
+        # several values on one pin: each against its counterpart
+        ta, tb = a.split(), b.split()
+        if len(ta) > 1 and len(ta) == len(tb):
+            return all(agree(number(x), number(y), tol) for x, y in zip(ta, tb))
+        return a == b
     if isinstance(a, str) or isinstance(b, str):
         return a == b
     if math.isnan(a) or math.isnan(b):
@@ -129,6 +144,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     tol, want_all = 1e-7, "--all" in sys.argv
     subset = "--subset" in sys.argv
+    plain = "--plain" in sys.argv
     if "--tol" in sys.argv:
         tol = float(sys.argv[sys.argv.index("--tol") + 1])
         args = [a for a in args if a != sys.argv[sys.argv.index("--tol") + 1]]
@@ -140,16 +156,16 @@ def main():
     # compare.do ends with `PIN z.done 1'.  A log without it stopped early:
     # every pin after the stop is missing, which the lists below show only
     # as "only in" the other log.
-    if "z.done" not in tea:
+    if "z.done" not in tea and not plain:
         print("WARNING: %s did not reach the end of compare.do (no `PIN z.done'): "
               "tea stopped part way.  Look at the end of that log." % args[0])
         print()
-    if "z.done" not in ref and not subset:
+    if "z.done" not in ref and not subset and not plain:
         print("WARNING: %s did not reach the end of compare.do (no `PIN z.done'): "
               "the reference run stopped part way, at an error.  Look at the end of that log; "
               "the pins after that point are missing from it." % args[1])
         print()
-    warn = stale(args[0])
+    warn = None if plain else stale(args[0])
     if warn:
         print(warn)
     if not tea:

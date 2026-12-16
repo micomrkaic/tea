@@ -1,0 +1,117 @@
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+=== 1. a local level: the same model as ucm, model(llevel) ===
+ -633.4646 100 2 4
+  1469.2  15098.5   (the two variances)
+ -633.4646   (ucm)
+1
+=== 2. the Hodrick-Prescott filter as a state-space model ===
+   3.3520   134.079    0.2394 6
+ -634.7782
+(hp filter: lambda = 1600, 100 obs)
+largest difference from the HP trend: 1
+     +          +          +          +
+     | year     | tr       | se       |
+   1.| 1871     | 1124.582 | 60.04549 |
+   2.| 1872     | 1121.346 | 53.77123 |
+   3.| 1873     | 1118.107 | 48.39046 |
+     +          +          +          +
+     | year     | tr       | se       |
+  98.| 1968     | 845.3965 | 48.39046 |
+  99.| 1969     | 836.9194 | 53.77123 |
+ 100.| 1970     | 828.3872 | 60.04549 |
+1
+
+Information criteria (sspace)
+-----------------------------------------------------------------------------
+           N   ll(null)  ll(model)      df         AIC         BIC
+-----------------------------------------------------------------------------
+         100          . -634.778248       1   1271.5565  1274.16167
+-----------------------------------------------------------------------------
+N is the number of observations used; BIC = -2 ll + df ln(N).
+  1271.556   1274.162   1 100
+  1271.556   1271.556
+=== 3. the scalar is read when the model is fitted ===
+ 10.0000
+(hp filter: lambda = 100, 100 obs)
+1
+=== 4. a regressor, a lag of the dependent variable, if ===
+91 3
+  -231.7 5
+(9 missing values generated)
+  91
+80 3
+  0.287
+(1 missing value generated)
+-0.3984  153.15  -4.052
+ -638.6729 99 3
+ -638.6729 -0.3984
+1
+=== 5. what is refused, and how ===
+sspace: state equation lev: tea has no constant in a state equation; add noconstant
+198
+sspace: covstate(diagonal): a model written with e. terms has covstate(identity)
+198
+sspace: state equation lev: its error is e.lev (got e.flow)
+198
+sspace: state equation lev: dam: a state equation takes lagged states, L.NAME, and its error, e.lev;
+        a variable in a state equation is not available
+198
+sspace: nosuch: variable not found
+111
+sspace: if and in leave out periods inside the sample; tea fits one stretch of periods
+198
+sspace: the transition matrix has roots on the unit circle and roots inside it;
+        tea starts the states all stationary or all diffuse (option diffuse asks for the second)
+198
+constraint 3: two parameters are multiplied in `[lev]e.lev*[lev]L.lev'; a constraint is linear
+198
+constraint 3: a parameter is under a division in `3/[lev]e.lev'; a constraint is linear
+198
+constraint 3: `nosuchscalar' is not a parameter of this model, and not a number or a scalar
+198
+sspace: the constraints contradict one another
+198
+predict: after sspace tea has smethod(smooth), the states given all the data; the default, smethod(onestep),
+         is not available
+198
+predict: after sspace tea has smethod(smooth), the states given all the data; smethod(filter)
+         is not available
+198
+predict: after sspace tea has  predict NAME, states smethod(smooth) [equation(STATE) rmse(NAME)]
+198
+predict: equation(nosuch): no such state
+303
+predict: 2 names for 1 state
+103
+predict: if and in are not available after sspace; the states are for the estimation sample
+198
+
+Dataset in memory
+  observations: 100
+  variables:    2 (filtered)
+-------------------------------------------------------------
+variable         type     format     label
+p1               double   %9.0g      
+q1               double   %9.0g      
+-------------------------------------------------------------
+sspace: if and in are available for a model written in the error form (with e. terms);
+        this one, in the covariance form, is fitted on all the data
+198
+ -633.4646
+  1270.929 2
+predict: after sspace, predict is for a model written in the error form (with e. terms),
+         and that fit must be the last one; for the others, sspace's smstates(stub) saves the smoothed states
+301
+line 149: estat vif: not available; tea has  estat ic
+198
+
+Information criteria (sspace)
+-----------------------------------------------------------------------------
+           N   ll(null)  ll(model)      df         AIC         BIC
+-----------------------------------------------------------------------------
+         100          . -633.464564       2  1270.92913  1276.13947
+-----------------------------------------------------------------------------
+N is the number of observations used; BIC = -2 ll + df ln(N).
+0

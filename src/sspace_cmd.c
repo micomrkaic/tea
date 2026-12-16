@@ -21,12 +21,17 @@
 #include <stdarg.h>
 #include <gsl/gsl_multimin.h>
 #include <gsl/gsl_cdf.h>
+#include <gsl/gsl_eigen.h>
+#include <gsl/gsl_complex_math.h>
+#include <gsl/gsl_errno.h>
 #include "cmd.h"
 #include "dataset.h"
 #include "value.h"
 #include "kalman.h"
 #include "estimates.h"
 #include "interp.h"
+#include "expr.h"
+#include "tsop.h"
 #include <lapacke.h>
 
 extern void store_coef_macros(Estimates *e, MacroKV **tbl);
@@ -172,6 +177,873 @@ static void sp_theta_to_psi(const SpSpec *sp, const double *th, double *psi)
     }
 }
 
+
+/* ======================================================================
+ * The error form (v1.6.106).
+ *
+ *   sspace (s1 L.s1 L.s2 e.s1, state noconstant)
+ *          (s2 L.s1, state noconstant)
+ *          (y s1 s2 L.y x1 x2 e.y, noconstant)
+ *          [if] [in] [, constraints(numlist) covstate(identity) diffuse]
+ *
+ * An equation's error is written in it, e.NAME, and has a coefficient:
+ * the errors themselves are independent with variance 1
+ * (covstate(identity), covobs(identity)), so the coefficient is a
+ * standard deviation, and its sign is not identified.  An equation
+ * without an e. term has no error.  The observation equations take
+ * variables beside the states: regressors, with time-series operators,
+ * so also lags of the dependent variable.
+ *
+ * Every coefficient, those of the errors too, is a parameter that a
+ * constraint can fix or tie to another.
+ *
+ * The states start at their stationary distribution when the transition
+ * matrix has all its roots inside the unit circle, and diffuse (exact,
+ * Koopman and Durbin) when it has none there; `diffuse' asks for the
+ * second.  A model with roots of both kinds is refused: tea has no
+ * partly diffuse start yet.
+ *
+ * The log likelihood is the one Stata reports (checked on thirty models
+ * of a multivariate filter: twelve digits).
+ * ====================================================================== */
+#define EM_X 24
+typedef struct {
+    int ns, ny;
+    char snames[SP_MAXS][33];
+    int ntr[SP_MAXS], tr[SP_MAXS][SP_MAXS], i_tr[SP_MAXS][SP_MAXS];
+    int serr[SP_MAXS], i_se[SP_MAXS];
+    int yi[SP_MAXY];
+    int nld[SP_MAXY], ld[SP_MAXY][SP_MAXS], i_ld[SP_MAXY][SP_MAXS];
+    int nx[SP_MAXY], i_x[SP_MAXY][EM_X];
+    char xtok[SP_MAXY][EM_X][40];
+    double *xdat[SP_MAXY][EM_X];            /* Tn values each */
+    int ycons[SP_MAXY], i_c[SP_MAXY];
+    int yerr[SP_MAXY], i_ye[SP_MAXY];
+    int Km;
+    double *tp, *Nb; int nfree, ncns;
+    double us[SP_MAXPAR];                   /* the scale of each free direction */
+    int force_diffuse;
+    long Tn; double *y;                     /* ny*Tn, NAN where there is no observation */
+} EmSpec;
+
+/* the system matrices at the parameters th; returns r, the number of errors of the states */
+static int em_system(const EmSpec *sp, const double *th, double *Z, double *T, double *R, double *Q, double *Hd)
+{
+    int m = sp->ns, ny = sp->ny;
+    memset(Z, 0, (size_t)SP_MAXY*SP_MAXS*sizeof(double));
+    memset(T, 0, (size_t)SP_MAXS*SP_MAXS*sizeof(double));
+    memset(R, 0, (size_t)SP_MAXS*SP_MAXS*sizeof(double));
+    memset(Q, 0, (size_t)SP_MAXS*SP_MAXS*sizeof(double));
+    for(int e = 0; e < ny; e++){
+        for(int j = 0; j < sp->nld[e]; j++) Z[(size_t)sp->ld[e][j]*ny + e] = th[sp->i_ld[e][j]];
+        Hd[e] = sp->yerr[e] ? th[sp->i_ye[e]]*th[sp->i_ye[e]] : 0.0;
+    }
+    for(int s = 0; s < m; s++)
+        for(int j = 0; j < sp->ntr[s]; j++) T[(size_t)sp->tr[s][j]*m + s] = th[sp->i_tr[s][j]];
+    int r = 0;
+    for(int s = 0; s < m; s++) if(sp->serr[s]){ R[(size_t)r*m + s] = th[sp->i_se[s]]; r++; }
+    if(r == 0) r = 1;                       /* no error at all: one column of zeros */
+    for(int k = 0; k < r; k++) Q[(size_t)k*r + k] = 1.0;
+    return r;
+}
+/* how the states start: 0 stationary (Pst filled), 1 diffuse, -1 neither */
+static int em_start(const EmSpec *sp, const double *T, const double *R, int r, double *Pst, double *Pinf)
+{
+    int m = sp->ns;
+    int nons = 0;
+    {
+        /* the moduli of the roots of T.  A root within 1e-6 of the unit
+         * circle counts as on it: two unit roots in one block (a trend
+         * with a slope) are computed only to the square root of the
+         * rounding error. */
+        gsl_matrix *A = gsl_matrix_alloc((size_t)m, (size_t)m);
+        for(int i = 0; i < m; i++) for(int j = 0; j < m; j++) gsl_matrix_set(A, (size_t)i, (size_t)j, T[(size_t)j*m + i]);
+        gsl_vector_complex *ev = gsl_vector_complex_alloc((size_t)m);
+        gsl_eigen_nonsymm_workspace *wk = gsl_eigen_nonsymm_alloc((size_t)m);
+        gsl_error_handler_t *oldh = gsl_set_error_handler_off();
+        int st = gsl_eigen_nonsymm(A, ev, wk);
+        gsl_set_error_handler(oldh);
+        if(!st) for(int i = 0; i < m; i++){
+            gsl_complex z = gsl_vector_complex_get(ev, (size_t)i);
+            if(hypot(GSL_REAL(z), GSL_IMAG(z)) >= 1.0 - 1e-6) nons++;
+        }
+        gsl_eigen_nonsymm_free(wk); gsl_vector_complex_free(ev); gsl_matrix_free(A);
+        if(st) return -1;
+    }
+    memset(Pinf, 0, (size_t)m*m*sizeof(double));
+    memset(Pst, 0, (size_t)m*m*sizeof(double));
+    if(sp->force_diffuse || nons == m){
+        for(int i = 0; i < m; i++) Pinf[(size_t)i*m + i] = 1.0;
+        return 1;
+    }
+    if(nons > 0) return -1;
+    double RQR[SP_MAXS*SP_MAXS] = {0};
+    for(int a = 0; a < m; a++) for(int b = 0; b < m; b++){
+        double v = 0;
+        for(int k = 0; k < r; k++) v += R[(size_t)k*m + a]*R[(size_t)k*m + b];
+        RQR[(size_t)b*m + a] = v;
+    }
+    if(ss_lyapunov(T, RQR, m, Pst)) return -1;
+    for(int i = 0; i < m*m; i++) if(!isfinite(Pst[i]) || fabs(Pst[i]) > 1e12) return -1;
+    return 0;
+}
+static void em_theta(const EmSpec *sp, const double *u, double *th)
+{
+    for(int i = 0; i < sp->Km; i++) th[i] = sp->tp[i];
+    for(int j = 0; j < sp->nfree; j++){
+        double pj = u[j]*sp->us[j];
+        for(int i = 0; i < sp->Km; i++) th[i] += sp->Nb[(size_t)j*sp->Km + i]*pj;
+    }
+}
+/* the observations less constants and regressors */
+static void em_adjust(const EmSpec *sp, const double *th, double *w)
+{
+    long Tn = sp->Tn;
+    for(int e = 0; e < sp->ny; e++){
+        double mu = sp->ycons[e] ? th[sp->i_c[e]] : 0.0;
+        for(long t = 0; t < Tn; t++){
+            double v = sp->y[(size_t)e*Tn + t];
+            if(isnan(v)){ w[(size_t)e*Tn + t] = NAN; continue; }
+            v -= mu;
+            for(int j = 0; j < sp->nx[e]; j++) v -= th[sp->i_x[e][j]]*sp->xdat[e][j][t];
+            w[(size_t)e*Tn + t] = v;
+        }
+    }
+}
+static double em_negll_u(const EmSpec *sp, const double *u)
+{
+    double th[SP_MAXPAR];
+    em_theta(sp, u, th);
+    double Z[SP_MAXY*SP_MAXS], T[SP_MAXS*SP_MAXS], R[SP_MAXS*SP_MAXS], Q[SP_MAXS*SP_MAXS], Hd[SP_MAXY];
+    double a1[SP_MAXS] = {0}, Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
+    int r = em_system(sp, th, Z, T, R, Q, Hd);
+    if(em_start(sp, T, R, r, Pst, Pinf) < 0) return 1e30;
+    SSModel M = { sp->ns, sp->ny, r, Z, Hd, T, R, Q, a1, Pst, Pinf };
+    double *w = malloc((size_t)sp->ny*sp->Tn*sizeof(double));
+    em_adjust(sp, th, w);
+    long nsteps = 0, nval = 0;
+    for(long q = 0; q < (long)sp->ny*sp->Tn; q++) if(!isnan(w[q])) nval++;
+    double ll = ss_loglik(&M, w, sp->Tn, NULL, &nsteps);
+    free(w);
+    if(!isfinite(ll)) return 1e30;
+    /* an observation with no variance at all (every error at 0) is left
+     * out by the filter; such a point is not a likelihood to compare */
+    if(nsteps < nval) return 1e30;
+    return -ll;
+}
+static double em_negll(const gsl_vector *x, void *params)
+{
+    const EmSpec *sp = params;
+    double u[SP_MAXPAR];
+    for(int j = 0; j < sp->nfree; j++) u[j] = gsl_vector_get(x, j);
+    return em_negll_u(sp, u);
+}
+/* gradient and Hessian of the negative log likelihood, by central differences */
+static void em_grad(const EmSpec *sp, const double *u, double h, double *g)
+{
+    double x[SP_MAXPAR]; int n = sp->nfree;
+    memcpy(x, u, (size_t)n*sizeof(double));
+    for(int i = 0; i < n; i++){
+        double hi = h*(1.0 + fabs(u[i]));
+        x[i] = u[i] + hi; double fp = em_negll_u(sp, x);
+        x[i] = u[i] - hi; double fm = em_negll_u(sp, x);
+        x[i] = u[i];
+        g[i] = (fp - fm)/(2*hi);
+    }
+}
+static void em_hess(const EmSpec *sp, const double *u, double h, double *H)
+{
+    int n = sp->nfree;
+    double x[SP_MAXPAR], hh[SP_MAXPAR];
+    memcpy(x, u, (size_t)n*sizeof(double));
+    for(int i = 0; i < n; i++) hh[i] = h*(1.0 + fabs(u[i]));
+    double f0 = em_negll_u(sp, u);
+    for(int i = 0; i < n; i++){
+        x[i] = u[i] + hh[i]; double fp = em_negll_u(sp, x);
+        x[i] = u[i] - hh[i]; double fm = em_negll_u(sp, x);
+        x[i] = u[i];
+        H[(size_t)i*n + i] = (fp - 2*f0 + fm)/(hh[i]*hh[i]);
+        for(int j = 0; j < i; j++){
+            x[i] = u[i] + hh[i]; x[j] = u[j] + hh[j]; double fpp = em_negll_u(sp, x);
+            x[j] = u[j] - hh[j];                      double fpm = em_negll_u(sp, x);
+            x[i] = u[i] - hh[i];                      double fmm = em_negll_u(sp, x);
+            x[j] = u[j] + hh[j];                      double fmp = em_negll_u(sp, x);
+            x[i] = u[i]; x[j] = u[j];
+            H[(size_t)i*n + j] = H[(size_t)j*n + i] = (fpp - fpm - fmp + fmm)/(4*hh[i]*hh[j]);
+        }
+    }
+}
+/* maximize from u (in place): simplex, then Newton steps until the gradient is at rounding level */
+static double em_maximize(const EmSpec *sp, double *u, int *iters)
+{
+    int n = sp->nfree;
+    *iters = 0;
+    if(n == 0) return em_negll_u(sp, u);
+    gsl_multimin_function F = { em_negll, (size_t)n, (void*)sp };
+    gsl_vector *x = gsl_vector_alloc(n), *ss = gsl_vector_alloc(n);
+    for(int pass = 0; pass < 3; pass++){
+        for(int j = 0; j < n; j++){ gsl_vector_set(x, j, u[j]); gsl_vector_set(ss, j, pass == 0 ? 0.5 : 0.05); }
+        gsl_multimin_fminimizer *mz = gsl_multimin_fminimizer_alloc(gsl_multimin_fminimizer_nmsimplex2, n);
+        gsl_multimin_fminimizer_set(mz, &F, x, ss);
+        for(int it = 0; it < 4000; it++){
+            if(gsl_multimin_fminimizer_iterate(mz)) break;
+            (*iters)++;
+            if(gsl_multimin_test_size(gsl_multimin_fminimizer_size(mz), 1e-7) == GSL_SUCCESS) break;
+        }
+        if(mz->fval < 1e29) for(int j = 0; j < n; j++) u[j] = gsl_vector_get(mz->x, j);
+        gsl_multimin_fminimizer_free(mz);
+    }
+    gsl_vector_free(x); gsl_vector_free(ss);
+    double f = em_negll_u(sp, u);
+    double g[SP_MAXPAR], *H = malloc((size_t)n*n*sizeof(double)), step[SP_MAXPAR], un[SP_MAXPAR];
+    for(int it = 0; it < 40 && f < 1e29; it++){
+        em_grad(sp, u, 1e-5, g);
+        double gmax = 0; for(int j = 0; j < n; j++) if(fabs(g[j]) > gmax) gmax = fabs(g[j]);
+        if(gmax < 1e-8*(1.0 + fabs(f))) break;
+        em_hess(sp, u, 1e-4, H);
+        for(int j = 0; j < n; j++) step[j] = -g[j];
+        int *ip = malloc((size_t)n*sizeof(int));
+        double *Hc = malloc((size_t)n*n*sizeof(double));
+        memcpy(Hc, H, (size_t)n*n*sizeof(double));
+        int bad = LAPACKE_dposv(LAPACK_COL_MAJOR, 'U', n, 1, Hc, n, step, n) != 0;
+        free(ip); free(Hc);
+        if(bad){ for(int j = 0; j < n; j++) step[j] = -g[j]*1e-2; }
+        double lam = 1.0; int moved = 0;
+        for(int k = 0; k < 25; k++){
+            for(int j = 0; j < n; j++) un[j] = u[j] + lam*step[j];
+            double fn = em_negll_u(sp, un);
+            if(fn < f){ memcpy(u, un, (size_t)n*sizeof(double)); f = fn; moved = 1; break; }
+            lam *= 0.5;
+        }
+        (*iters)++;
+        if(!moved) break;
+    }
+    free(H);
+    return f;
+}
+
+/* The model of the last error-form sspace, kept for predict. */
+static struct {
+    int valid; long serial;
+    int m, ny, r;
+    double Z[SP_MAXY*SP_MAXS], T[SP_MAXS*SP_MAXS], R[SP_MAXS*SP_MAXS], Q[SP_MAXS*SP_MAXS], Hd[SP_MAXY];
+    double Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
+    char snames[SP_MAXS][33];
+    long Tn; size_t first; size_t nobs;
+    double *w;
+} g_em;
+
+static int em_has_error_terms(char (*eqs)[256], int neq)
+{
+    for(int e = 0; e < neq; e++){
+        const char *p = eqs[e];
+        const char *comma = strchr(p, ',');
+        for(const char *q = p; *q && (!comma || q < comma); q++)
+            if(q[0] == 'e' && q[1] == '.' && (q == p || q[-1] == ' ' || q[-1] == '\t')) return 1;
+    }
+    return 0;
+}
+static int em_opt_word(const char *opts, const char *word)
+{
+    if(!opts) return 0;
+    size_t L = strlen(word);
+    for(const char *p = opts; (p = strstr(p, word)); p += L){
+        int lead = (p == opts) || !(isalnum((unsigned char)p[-1]) || p[-1] == '_');
+        int tail = !(isalnum((unsigned char)p[L]) || p[L] == '_');
+        if(lead && tail) return 1;
+    }
+    return 0;
+}
+static void em_free(EmSpec *sp)
+{
+    for(int e = 0; e < sp->ny; e++) for(int j = 0; j < sp->nx[e]; j++) free(sp->xdat[e][j]);
+    free(sp->tp); free(sp->Nb); free(sp->y);
+}
+
+static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
+{
+    EmSpec *spp = calloc(1, sizeof *spp);
+    #define sp (*spp)
+    #define EM_FAIL(code) do { em_free(spp); free(spp); free(mnames); free(xall); return (code); } while(0)
+    char (*mnames)[33] = NULL;
+    double **xall = NULL;
+    Frame *f = c->f;
+    /* ---- the state equations, by name ---- */
+    int is_state[SP_MAXS + SP_MAXY] = {0};
+    for(int e = 0; e < neq; e++){
+        char *comma = strchr(eqs[e], ',');
+        if(comma && em_opt_word(comma+1, "state")){
+            is_state[e] = 1;
+            if(sp.ns >= SP_MAXS){ tea_err("sspace: too many state equations\n"); EM_FAIL(198); }
+            char head[256]; snprintf(head, sizeof head, "%.*s", (int)(comma - eqs[e]), eqs[e]);
+            char *tok = strtok(head, " \t");
+            if(!tok){ tea_err("sspace: empty state equation\n"); EM_FAIL(198); }
+            if(var_find(f, tok) >= 0){ tea_err("sspace: state %s: a variable of that name is in the data\n", tok); EM_FAIL(110); }
+            snprintf(sp.snames[sp.ns], 33, "%.32s", tok);
+            if(!em_opt_word(comma+1, "noconstant") && !em_opt_word(comma+1, "nocons")){
+                tea_err("sspace: state equation %s: tea has no constant in a state equation; add noconstant\n", tok);
+                EM_FAIL(198);
+            }
+            sp.ns++;
+        }
+    }
+    if(!sp.ns){ tea_err("sspace: no state equations (mark with `, state')\n"); EM_FAIL(198); }
+    /* ---- the terms ---- */
+    char xlist[SP_MAXY][600]; memset(xlist, 0, sizeof xlist);
+    int si = 0;
+    for(int e = 0; e < neq; e++){
+        char *comma = strchr(eqs[e], ',');
+        char head[256];
+        if(comma) snprintf(head, sizeof head, "%.*s", (int)(comma - eqs[e]), eqs[e]);
+        else snprintf(head, sizeof head, "%s", eqs[e]);
+        char *tok = strtok(head, " \t");
+        if(is_state[e]){
+            const char *own = sp.snames[si];
+            for(tok = strtok(NULL, " \t"); tok; tok = strtok(NULL, " \t")){
+                if(!strncmp(tok, "e.", 2)){
+                    if(strcmp(tok+2, own)){ tea_err("sspace: state equation %s: its error is e.%s (got %s)\n", own, own, tok); EM_FAIL(198); }
+                    if(sp.serr[si]){ tea_err("sspace: state equation %s: e.%s twice\n", own, own); EM_FAIL(198); }
+                    sp.serr[si] = 1;
+                } else if(!strncmp(tok, "L.", 2)){
+                    int idx = -1;
+                    for(int k = 0; k < sp.ns; k++) if(!strcmp(sp.snames[k], tok+2)) idx = k;
+                    if(idx < 0){ tea_err("sspace: state equation %s: %s: no such state\n", own, tok+2); EM_FAIL(198); }
+                    if(sp.ntr[si] >= SP_MAXS){ tea_err("sspace: too many terms\n"); EM_FAIL(198); }
+                    sp.tr[si][sp.ntr[si]++] = idx;
+                } else {
+                    tea_err("sspace: state equation %s: %s: a state equation takes lagged states, L.NAME, and its error, e.%s;\n"
+                            "        a variable in a state equation is not available\n", own, tok, own);
+                    EM_FAIL(198);
+                }
+            }
+            si++;
+        } else {
+            if(sp.ny >= SP_MAXY){ tea_err("sspace: too many observation equations\n"); EM_FAIL(198); }
+            int e2 = sp.ny;
+            if(!tok){ tea_err("sspace: empty equation\n"); EM_FAIL(198); }
+            int vi = var_find(f, tok);
+            if(vi < 0){ tea_err("sspace: variable %s not found\n", tok); EM_FAIL(111); }
+            if(f->vars[vi].type != VT_NUM){ tea_err("sspace: %s is a string variable\n", tok); EM_FAIL(109); }
+            sp.yi[e2] = vi;
+            sp.ycons[e2] = !(comma && (em_opt_word(comma+1, "noconstant") || em_opt_word(comma+1, "nocons")));
+            for(tok = strtok(NULL, " \t"); tok; tok = strtok(NULL, " \t")){
+                int idx = -1;
+                for(int k = 0; k < sp.ns; k++) if(!strcmp(sp.snames[k], tok)) idx = k;
+                if(idx >= 0){
+                    if(sp.nld[e2] >= SP_MAXS){ tea_err("sspace: too many terms\n"); EM_FAIL(198); }
+                    sp.ld[e2][sp.nld[e2]++] = idx;
+                } else if(!strncmp(tok, "e.", 2)){
+                    if(strcmp(tok+2, f->vars[vi].name)){
+                        tea_err("sspace: equation %s: its error is e.%s (got %s)\n", f->vars[vi].name, f->vars[vi].name, tok); EM_FAIL(198); }
+                    if(sp.yerr[e2]){ tea_err("sspace: equation %s: e.%s twice\n", f->vars[vi].name, f->vars[vi].name); EM_FAIL(198); }
+                    sp.yerr[e2] = 1;
+                } else {
+                    if(sp.nx[e2] >= EM_X){ tea_err("sspace: too many regressors in equation %s\n", f->vars[vi].name); EM_FAIL(198); }
+                    if(strlen(tok) > 39){ tea_err("sspace: %s: the term is too long\n", tok); EM_FAIL(198); }
+                    snprintf(sp.xtok[e2][sp.nx[e2]], 40, "%s", tok);
+                    sp.nx[e2]++;
+                }
+            }
+            sp.ny++;
+        }
+    }
+    if(!sp.ny){ tea_err("sspace: no observation equations\n"); EM_FAIL(198); }
+    /* ---- options ---- */
+    { char a[32] = "";
+      if(opt_value(c->options, "covstate", a, sizeof a) && strcmp(a, "identity")){
+          tea_err("sspace: covstate(%s): a model written with e. terms has covstate(identity)\n", a); EM_FAIL(198); }
+      a[0] = 0;
+      if(opt_value(c->options, "covobs", a, sizeof a) && strcmp(a, "identity")){
+          tea_err("sspace: covobs(%s): a model written with e. terms has covobs(identity)\n", a); EM_FAIL(198); }
+      if(opt_value(c->options, "smstates", a, sizeof a)){
+          tea_err("sspace: smstates() is not for a model written with e. terms; use  predict NAME, states smethod(smooth)\n"); EM_FAIL(198); } }
+    sp.force_diffuse = opt_present(c->options, "diffuse") ? 1 : 0;
+    /* ---- the parameters, in the order of the equations ---- */
+    int Km = 0;
+    for(int s = 0; s < sp.ns; s++){
+        for(int j = 0; j < sp.ntr[s]; j++) sp.i_tr[s][j] = Km++;
+        sp.i_se[s] = sp.serr[s] ? Km++ : -1;
+    }
+    for(int e = 0; e < sp.ny; e++){
+        for(int j = 0; j < sp.nld[e]; j++) sp.i_ld[e][j] = Km++;
+        for(int j = 0; j < sp.nx[e]; j++) sp.i_x[e][j] = Km++;
+        sp.i_c[e] = sp.ycons[e] ? Km++ : -1;
+        sp.i_ye[e] = sp.yerr[e] ? Km++ : -1;
+    }
+    sp.Km = Km;
+    if(Km > SP_MAXPAR){ tea_err("sspace: model too large\n"); EM_FAIL(198); }
+    mnames = calloc(Km > 0 ? Km : 1, 33);
+    {
+        int toolong = 0;
+        #define EM_NAME(i, ...) do { char nb[120]; snprintf(nb, sizeof nb, __VA_ARGS__); \
+            if(strlen(nb) > 32){ if(!toolong) tea_err("sspace: the name of the parameter %s is longer than 32 characters; rename the variable\n", nb); toolong = 1; } \
+            snprintf(mnames[i], 33, "%.32s", nb); } while(0)
+        for(int s = 0; s < sp.ns; s++){
+            for(int j = 0; j < sp.ntr[s]; j++) EM_NAME(sp.i_tr[s][j], "[%s]L.%s", sp.snames[s], sp.snames[sp.tr[s][j]]);
+            if(sp.serr[s]) EM_NAME(sp.i_se[s], "[%s]e.%s", sp.snames[s], sp.snames[s]);
+        }
+        for(int e = 0; e < sp.ny; e++){
+            const char *yn = f->vars[sp.yi[e]].name;
+            for(int j = 0; j < sp.nld[e]; j++) EM_NAME(sp.i_ld[e][j], "[%s]%s", yn, sp.snames[sp.ld[e][j]]);
+            for(int j = 0; j < sp.nx[e]; j++) EM_NAME(sp.i_x[e][j], "[%s]%s", yn, sp.xtok[e][j]);
+            if(sp.ycons[e]) EM_NAME(sp.i_c[e], "[%s]_cons", yn);
+            if(sp.yerr[e]) EM_NAME(sp.i_ye[e], "[%s]e.%s", yn, yn);
+        }
+        #undef EM_NAME
+        if(toolong) EM_FAIL(198);
+    }
+    /* ---- the sample ---- */
+    if(f->ts_time < 0){ tea_err("sspace: data not tsset\n"); EM_FAIL(111); }
+    if(f->ts_panel >= 0){ tea_err("sspace: panel data not supported\n"); EM_FAIL(111); }
+    size_t nobs = f->nobs;
+    /* the regressors, each as a column over all rows */
+    int nxall = 0; for(int e = 0; e < sp.ny; e++) nxall += sp.nx[e];
+    xall = calloc(nxall > 0 ? nxall : 1, sizeof *xall);
+    {
+        int k = 0, temps = 0, bad = 0;
+        for(int e = 0; e < sp.ny && !bad; e++) for(int j = 0; j < sp.nx[e] && !bad; j++){
+            int *idx = NULL, nt = 0; const char *err = NULL;
+            int n = tsop_expand_varlist(f, sp.xtok[e][j], &idx, &nt, &err);
+            if(n < 0){ tea_err("sspace: %s: %s\n", sp.xtok[e][j], err ? err : "not found"); bad = 111; break; }
+            temps += nt;
+            if(n != 1){ tea_err("sspace: %s: one variable to a term\n", sp.xtok[e][j]); free(idx); bad = 198; break; }
+            if(f->vars[idx[0]].type != VT_NUM){ tea_err("sspace: %s is a string variable\n", sp.xtok[e][j]); free(idx); bad = 109; break; }
+            xall[k] = malloc((nobs ? nobs : 1)*sizeof(double));
+            memcpy(xall[k], f->vars[idx[0]].num, nobs*sizeof(double));
+            k++;
+            free(idx);
+        }
+        tsop_drop_temps(f, temps);
+        if(bad){ for(int q = 0; q < nxall; q++) free(xall[q]); free(xall); xall = NULL; EM_FAIL(bad); }
+    }
+    /* rows that if and in leave */
+    char *sel = malloc(nobs ? nobs : 1);
+    {
+        Node *ifn = NULL;
+        if(c->ifexp[0]){
+            const char *perr = NULL;
+            ifn = expr_parse(c->ifexp, f, &perr);
+            if(!ifn){ tea_err("sspace: if: %s\n", perr ? perr : c->ifexp); free(sel);
+                      for(int q = 0; q < nxall; q++) free(xall[q]); free(xall); xall = NULL; EM_FAIL(198); }
+        }
+        EvalCtx ec = {0}; ec.f = f;
+        for(size_t r = 0; r < nobs; r++){
+            int keep = 1;
+            if(c->in_lo > 0 && (long)r+1 < c->in_lo) keep = 0;
+            if(c->in_hi > 0 && (long)r+1 > c->in_hi) keep = 0;
+            if(keep && ifn){
+                ec.i = r; ec.n = (long)r+1; ec.N = (long)nobs;
+                EVal v = expr_eval(ifn, &ec);
+                keep = !v.is_str && (sv_is_miss(v.num) || v.num != 0);
+                eval_free(&v);
+            }
+            if(keep && sv_is_miss(f->vars[f->ts_time].num[r])) keep = 0;
+            sel[r] = (char)keep;
+        }
+        if(ifn) node_free(ifn);
+        tsidx_free(ec.tsidx); accs_free(&ec.accs);
+    }
+    /* an equation has an observation in a row when its variable and its regressors are there */
+    long first = -1, last = -1;
+    {
+        int k0 = 0;
+        char *any = calloc(nobs ? nobs : 1, 1);
+        for(int e = 0; e < sp.ny; e++){
+            for(size_t r = 0; r < nobs; r++){
+                if(!sel[r]) continue;
+                int ok = !sv_is_miss(f->vars[sp.yi[e]].num[r]);
+                for(int j = 0; j < sp.nx[e] && ok; j++) if(sv_is_miss(xall[k0 + j][r])) ok = 0;
+                if(ok) any[r] = 1;
+            }
+            k0 += sp.nx[e];
+        }
+        for(size_t r = 0; r < nobs; r++) if(any[r]){ if(first < 0) first = (long)r; last = (long)r; }
+        free(any);
+    }
+    #define EM_FAIL2(code) do { free(sel); for(int q = 0; q < nxall; q++) free(xall[q]); free(xall); xall = NULL; EM_FAIL(code); } while(0)
+    if(first < 0){ tea_err("sspace: no observations\n"); EM_FAIL2(2000); }
+    {
+        const double *tv = f->vars[f->ts_time].num;
+        for(long r = first; r < last; r++){
+            if(sv_is_miss(tv[r+1]) || tv[r+1] != tv[r] + f->ts_delta){
+                tea_err("sspace: the sample has a gap in time (a period that is not in the data)\n"); EM_FAIL2(198); }
+            if(!sel[r+1]){
+                tea_err("sspace: if and in leave out periods inside the sample; tea fits one stretch of periods\n"); EM_FAIL2(198); }
+        }
+    }
+    long Tn = last - first + 1;
+    sp.Tn = Tn;
+    sp.y = malloc((size_t)sp.ny*Tn*sizeof(double));
+    double ysd[SP_MAXY] = {0}, ymean[SP_MAXY] = {0}, dsd[SP_MAXY] = {0};
+    long nper = 0;
+    {
+        int k0 = 0;
+        char *anyt = calloc((size_t)Tn, 1);
+        for(int e = 0; e < sp.ny; e++){
+            long cnt = 0; double s1 = 0, s2 = 0;
+            for(int j = 0; j < sp.nx[e]; j++){
+                sp.xdat[e][j] = malloc((size_t)Tn*sizeof(double));
+                for(long t = 0; t < Tn; t++){ double v = xall[k0 + j][first + t]; sp.xdat[e][j][t] = sv_is_miss(v) ? 0.0 : v; }
+            }
+            for(long t = 0; t < Tn; t++){
+                double v = f->vars[sp.yi[e]].num[first + t];
+                int ok = !sv_is_miss(v);
+                for(int j = 0; j < sp.nx[e] && ok; j++) if(sv_is_miss(xall[k0 + j][first + t])) ok = 0;
+                if(!ok){ sp.y[(size_t)e*Tn + t] = NAN; continue; }
+                sp.y[(size_t)e*Tn + t] = v; cnt++; s1 += v; s2 += v*v; anyt[t] = 1;
+            }
+            ymean[e] = cnt ? s1/cnt : 0;
+            ysd[e] = cnt > 1 ? sqrt(fmax(0.0, (s2 - s1*s1/cnt)/(cnt - 1))) : 1.0;
+            { long dc = 0; double d1 = 0, d2 = 0;
+              for(long t = 1; t < Tn; t++){
+                  double a = sp.y[(size_t)e*Tn + t], b = sp.y[(size_t)e*Tn + t - 1];
+                  if(isnan(a) || isnan(b)) continue;
+                  dc++; d1 += a - b; d2 += (a - b)*(a - b);
+              }
+              dsd[e] = dc > 1 ? sqrt(fmax(0.0, (d2 - d1*d1/dc)/(dc - 1))) : ysd[e]; }
+            if(!(ysd[e] > 0)) ysd[e] = 1.0;
+            if(!(dsd[e] > 0)) dsd[e] = ysd[e];
+            k0 += sp.nx[e];
+        }
+        for(long t = 0; t < Tn; t++) if(anyt[t]) nper++;
+        free(anyt);
+    }
+    /* the scale of each parameter, and where the search starts */
+    double sc[SP_MAXPAR], th0[SP_MAXPAR];
+    for(int s = 0; s < sp.ns; s++){
+        for(int j = 0; j < sp.ntr[s]; j++){ sc[sp.i_tr[s][j]] = 1.0; th0[sp.i_tr[s][j]] = sp.tr[s][j] == s ? 0.5 : 0.1; }
+        if(sp.serr[s]){ sc[sp.i_se[s]] = dsd[0]; th0[sp.i_se[s]] = 0.5*dsd[0]; }
+    }
+    {
+        int k0 = 0;
+        for(int e = 0; e < sp.ny; e++){
+            for(int j = 0; j < sp.nld[e]; j++){ sc[sp.i_ld[e][j]] = 1.0; th0[sp.i_ld[e][j]] = 1.0; }
+            for(int j = 0; j < sp.nx[e]; j++){
+                long cnt = 0; double s1 = 0, s2 = 0;
+                for(long t = 0; t < Tn; t++){ if(isnan(sp.y[(size_t)e*Tn + t])) continue; double v = sp.xdat[e][j][t]; cnt++; s1 += v; s2 += v*v; }
+                double xsd = cnt > 1 ? sqrt(fmax(0.0, (s2 - s1*s1/cnt)/(cnt - 1))) : 0;
+                double xm = cnt ? fabs(s1/cnt) : 0;
+                double xs = xsd > 0 ? xsd : (xm > 0 ? xm : 1.0);
+                sc[sp.i_x[e][j]] = ysd[e]/xs; th0[sp.i_x[e][j]] = 0.0;
+            }
+            if(sp.ycons[e]){ sc[sp.i_c[e]] = fmax(fabs(ymean[e]), ysd[e]); th0[sp.i_c[e]] = sp.nld[e] ? 0.0 : ymean[e]; }
+            if(sp.yerr[e]){ sc[sp.i_ye[e]] = dsd[e]; th0[sp.i_ye[e]] = 0.5*dsd[e]; }
+            k0 += sp.nx[e];
+        }
+        (void)k0;
+    }
+    free(sel); sel = NULL;
+    for(int q = 0; q < nxall; q++) free(xall[q]);
+    free(xall); xall = NULL;
+    #undef EM_FAIL2
+    /* ---- constraints ---- */
+    char cnl[256] = "";
+    sp.tp = calloc(Km > 0 ? Km : 1, sizeof(double));
+    if(opt_value(c->options, "constraints", cnl, sizeof cnl) && cnl[0]){
+        double *Rc = NULL, *rc2 = NULL; int nc = 0;
+        if(cns_build(c->ws, cnl, (const char (*)[33])mnames, Km, &Rc, &rc2, &nc)) EM_FAIL(198);
+        int rk = cns_nullspace(Rc, rc2, nc, Km, sp.tp, &sp.Nb, &sp.nfree);
+        /* the constraints must be consistent */
+        if(rk >= 0){
+            for(int i = 0; i < nc; i++){
+                double v = -rc2[i]; double big = fabs(rc2[i]);
+                for(int k = 0; k < Km; k++){ v += Rc[(size_t)k*nc + i]*sp.tp[k]; big += fabs(Rc[(size_t)k*nc + i]*sp.tp[k]); }
+                if(fabs(v) > 1e-8*(1.0 + big)){ tea_err("sspace: the constraints contradict one another\n"); rk = -2; break; }
+            }
+        }
+        free(Rc); free(rc2);
+        if(rk == -1) tea_err("sspace: constraint decomposition failed\n");
+        if(rk < 0) EM_FAIL(198);
+        sp.ncns = rk;
+    } else {
+        sp.Nb = calloc((size_t)(Km > 0 ? Km : 1)*(Km > 0 ? Km : 1), sizeof(double));
+        for(int i = 0; i < Km; i++) sp.Nb[(size_t)i*Km + i] = 1.0;
+        sp.nfree = Km;
+    }
+    int nf = sp.nfree;
+    /* each free direction on the scale of the parameters it moves */
+    double u0[SP_MAXPAR];
+    for(int j = 0; j < nf; j++){
+        double s = 0, proj = 0;
+        for(int i = 0; i < Km; i++){
+            double nb = sp.Nb[(size_t)j*Km + i];
+            s += nb*nb*sc[i]*sc[i];
+            proj += nb*(th0[i] - sp.tp[i]);
+        }
+        sp.us[j] = s > 0 ? sqrt(s) : 1.0;
+        u0[j] = proj/sp.us[j];
+    }
+    /* ---- is the start one tea has? ---- */
+    {
+        double th[SP_MAXPAR]; em_theta(&sp, u0, th);
+        double Z[SP_MAXY*SP_MAXS], T[SP_MAXS*SP_MAXS], R[SP_MAXS*SP_MAXS], Q[SP_MAXS*SP_MAXS], Hd[SP_MAXY];
+        double Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
+        int r = em_system(&sp, th, Z, T, R, Q, Hd);
+        if(em_start(&sp, T, R, r, Pst, Pinf) < 0){
+            tea_err("sspace: the transition matrix has roots on the unit circle and roots inside it;\n"
+                    "        tea starts the states all stationary or all diffuse (option diffuse asks for the second)\n");
+            EM_FAIL(198);
+        }
+    }
+    /* ---- maximize, from three starts ---- */
+    double ubest[SP_MAXPAR], fbest = 1e300; int iters = 0;
+    for(int st = 0; st < 3; st++){
+        double u[SP_MAXPAR];
+        double scal = st == 0 ? 1.0 : (st == 1 ? 0.2 : 4.0);
+        for(int j = 0; j < nf; j++) u[j] = u0[j]*scal;
+        int it = 0;
+        double fv = em_maximize(&sp, u, &it);
+        iters += it;
+        if(fv < fbest - 1e-9*(1.0 + fabs(fv))){ fbest = fv; memcpy(ubest, u, (size_t)(nf > 0 ? nf : 1)*sizeof(double)); }
+        if(nf == 0) break;
+    }
+    if(!(fbest < 1e29)){
+        tea_err("sspace: the likelihood could not be evaluated at any of the starting values\n");
+        EM_FAIL(430);
+    }
+    double ll = -fbest;
+    double th[SP_MAXPAR];
+    em_theta(&sp, ubest, th);
+    /* the sign of an error's coefficient is not identified: the first free one is made positive */
+    for(int i = 0; i < Km; i++){
+        const char *br = strchr(mnames[i], ']');
+        if(br && !strncmp(br+1, "e.", 2)){
+            int fixed = 1;
+            for(int j = 0; j < nf; j++) if(fabs(sp.Nb[(size_t)j*Km + i]) > 1e-12) fixed = 0;
+            if(fixed) continue;
+            if(th[i] < 0){
+                /* turn every error coefficient that moves with this one */
+                double un[SP_MAXPAR]; memcpy(un, ubest, (size_t)nf*sizeof(double));
+                for(int j = 0; j < nf; j++){
+                    int only_err = 1;
+                    for(int k = 0; k < Km; k++){
+                        const char *b2 = strchr(mnames[k], ']');
+                        if(fabs(sp.Nb[(size_t)j*Km + k]) > 1e-12 && !(b2 && !strncmp(b2+1, "e.", 2))) only_err = 0;
+                    }
+                    if(only_err && fabs(sp.Nb[(size_t)j*Km + i]) > 1e-12) un[j] = -un[j];
+                }
+                double fn = em_negll_u(&sp, un);
+                if(fabs(fn - fbest) <= 1e-9*(1.0 + fabs(fbest))){ memcpy(ubest, un, (size_t)nf*sizeof(double)); em_theta(&sp, ubest, th); }
+            }
+            break;
+        }
+    }
+    /* ---- the observed information ---- */
+    double *V = calloc((size_t)(Km > 0 ? Km : 1)*(Km > 0 ? Km : 1), sizeof(double));
+    int have_V = 0;
+    if(nf > 0){
+        double *H = malloc((size_t)nf*nf*sizeof(double));
+        em_hess(&sp, ubest, 1e-4, H);
+        int okH = (LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'U', nf, H, nf) == 0)
+               && (LAPACKE_dpotri(LAPACK_COL_MAJOR, 'U', nf, H, nf) == 0);
+        if(!okH) tea_err("sspace: information matrix not positive definite: standard errors unavailable"
+                         " (is the model identified?  see constraints())\n");
+        else {
+            for(int i = 0; i < nf; i++) for(int j = i+1; j < nf; j++) H[(size_t)i*nf + j] = H[(size_t)j*nf + i];
+            double *J = calloc((size_t)Km*nf, sizeof(double)), *JH = malloc((size_t)Km*nf*sizeof(double));
+            for(int i = 0; i < Km; i++) for(int j = 0; j < nf; j++) J[(size_t)j*Km + i] = sp.Nb[(size_t)j*Km + i]*sp.us[j];
+            cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, Km, nf, nf, 1.0, J, Km, H, nf, 0.0, JH, Km);
+            cblas_dgemm(CblasColMajor, CblasNoTrans, CblasTrans, Km, Km, nf, 1.0, JH, Km, J, Km, 0.0, V, Km);
+            free(J); free(JH);
+            have_V = 1;
+        }
+        free(H);
+    }
+    /* ---- the table ---- */
+    if(!c->quiet){
+        printf("State-space model                               Number of obs  = %8ld\n", nper);
+        printf("Log likelihood = %.6f\n", ll);
+        if(sp.ncns) printf("Constraints imposed: %d\n", sp.ncns);
+        printf("------------------------------------------------------------------------------\n");
+        printf("             |   Estimate  Std. error      z p-value     lower 95%%   upper 95%%\n");
+        double zc = gsl_cdf_ugaussian_Pinv(0.975);
+        char cureq[34] = "";
+        for(int i = 0; i < Km; i++){
+            char eqn[34], par[34];
+            const char *br = strchr(mnames[i], ']');
+            snprintf(eqn, sizeof eqn, "%.*s", (int)(br - mnames[i] - 1), mnames[i]+1);
+            snprintf(par, sizeof par, "%s", br+1);
+            if(strcmp(cureq, eqn)){
+                printf("-------------+----------------------------------------------------------------\n");
+                printf("%-12.12s |\n", eqn);
+                snprintf(cureq, sizeof cureq, "%s", eqn);
+            }
+            int fixed = 1;
+            for(int j = 0; j < nf; j++) if(fabs(sp.Nb[(size_t)j*Km + i]) > 1e-12) fixed = 0;
+            double se = have_V && V[(size_t)i*Km + i] > 0 ? sqrt(V[(size_t)i*Km + i]) : 0;
+            if(fixed) printf("%12.12s | %10.6g  (constrained)\n", par, th[i]);
+            else if(!(se > 0)) printf("%12.12s | %10.6g           .\n", par, th[i]);
+            else {
+                double z = th[i]/se;
+                printf("%12.12s | %10.6g  %10.6g %7.2f %6.3f    %10.6g  %10.6g\n", par, th[i], se, z,
+                       2.0*(1.0 - gsl_cdf_ugaussian_P(fabs(z))), th[i] - zc*se, th[i] + zc*se);
+            }
+        }
+        printf("------------------------------------------------------------------------------\n");
+        printf("Note: the errors have variance 1; the coefficient of an error is its standard deviation.\n");
+    }
+    /* ---- for predict ---- */
+    {
+        free(g_em.w); memset(&g_em, 0, sizeof g_em);
+        g_em.m = sp.ns; g_em.ny = sp.ny;
+        g_em.r = em_system(&sp, th, g_em.Z, g_em.T, g_em.R, g_em.Q, g_em.Hd);
+        em_start(&sp, g_em.T, g_em.R, g_em.r, g_em.Pst, g_em.Pinf);
+        for(int s = 0; s < sp.ns; s++) snprintf(g_em.snames[s], 33, "%s", sp.snames[s]);
+        g_em.Tn = Tn; g_em.first = (size_t)first; g_em.nobs = nobs;
+        g_em.w = malloc((size_t)sp.ny*Tn*sizeof(double));
+        em_adjust(&sp, th, g_em.w);
+    }
+    /* ---- the estimates ---- */
+    {
+        Estimates *ee = est_new();
+        snprintf(ee->cmd, 16, "sspace");
+        snprintf(ee->depvar, 33, "%s", f->vars[sp.yi[0]].name);
+        ee->K = Km;
+        ee->xnames = calloc(Km > 0 ? Km : 1, 33);
+        for(int i = 0; i < Km; i++){
+            char nm[40]; int o = 0;
+            for(const char *p = mnames[i]; *p && o < 32; p++){
+                if(*p == '[') continue;
+                if(*p == ']'){ nm[o++] = '_'; continue; }
+                if(*p == '.') continue;
+                nm[o++] = *p;
+            }
+            nm[o] = 0;
+            snprintf(ee->xnames[i], 33, "%s", nm);
+        }
+        ee->omitted = calloc(Km > 0 ? Km : 1, sizeof(int));
+        ee->b = malloc((size_t)(Km > 0 ? Km : 1)*sizeof(double));
+        memcpy(ee->b, th, (size_t)Km*sizeof(double));
+        ee->V = malloc((size_t)(Km > 0 ? Km : 1)*(Km > 0 ? Km : 1)*sizeof(double));
+        memcpy(ee->V, V, (size_t)Km*Km*sizeof(double));
+        ee->N = nper;
+        ee->use_z = 1;
+        ee->df_r = (int)(nper - nf);
+        ee->df_m = nf;
+        ee->has_cons = 0;
+        ee->se_kind = SE_CLASSICAL;
+        ee->nobs_at_fit = nobs;
+        ee->used = calloc(nobs ? nobs : 1, 1);
+        for(long t = 0; t < Tn; t++){
+            int any = 0;
+            for(int e = 0; e < sp.ny; e++) if(!isnan(sp.y[(size_t)e*Tn + t])) any = 1;
+            if(any) ee->used[first + t] = 1;
+        }
+        snprintf(ee->fitted_frame, 33, "%s", f->name);
+        est_free(c->ws->last_est);
+        c->ws->last_est = ee;
+        store_coef_macros(ee, &c->ip->rret);
+        g_em.valid = 1; g_em.serial = ee->serial;
+        char bb[40];
+        snprintf(bb, sizeof bb, "%.17g", ll);   mac_set(&c->ip->rret, "e(ll)", bb);
+        snprintf(bb, sizeof bb, "%ld", nper);   mac_set(&c->ip->rret, "e(N)", bb);
+        snprintf(bb, sizeof bb, "%d", nf);      mac_set(&c->ip->rret, "e(rank)", bb);
+        snprintf(bb, sizeof bb, "%d", Km);      mac_set(&c->ip->rret, "e(k)", bb);
+        snprintf(bb, sizeof bb, "%d", iters);   mac_set(&c->ip->rret, "e(ic)", bb);
+    }
+    free(V);
+    em_free(spp); free(spp); free(mnames);
+    #undef sp
+    #undef EM_FAIL
+    return 0;
+}
+
+/* predict NAME [NAME2 ...] | stub*, states smethod(smooth) [equation(states)] [rmse(names | stub*)]
+ * after a model written in the error form: the smoothed states, and
+ * with rmse() the square roots of their variances, in the rows of the
+ * estimation sample. */
+int sspace_predict(Cmd *c, Estimates *e);
+int sspace_predict(Cmd *c, Estimates *e)
+{
+    if(!g_em.valid || g_em.serial != e->serial){
+        tea_err("predict: after sspace, predict is for a model written in the error form (with e. terms),\n"
+                "         and that fit must be the last one; for the others, sspace's smstates(stub) saves the smoothed states\n");
+        return 301;
+    }
+    Frame *f = c->f;
+    if(f->nobs != g_em.nobs){ tea_err("predict: the data have changed since sspace was run (run it again)\n"); return 459; }
+    if(c->ifexp[0] || c->in_lo > 0 || c->in_hi > 0){
+        tea_err("predict: if and in are not available after sspace; the states are for the estimation sample\n"); return 198; }
+    if(!opt_present(c->options, "states")){
+        tea_err("predict: after sspace tea has  predict NAME, states smethod(smooth) [equation(STATE) rmse(NAME)]\n"); return 198; }
+    char sm[32] = "";
+    if(!opt_value(c->options, "smethod", sm, sizeof sm) || strcmp(sm, "smooth")){
+        tea_err("predict: after sspace tea has smethod(smooth), the states given all the data; %s%s%s\n",
+                sm[0] ? "smethod(" : "the default, smethod(onestep),", sm[0] ? sm : "", sm[0] ? ")" : "");
+        tea_err("         is not available\n");
+        return 198;
+    }
+    int m = g_em.m;
+    /* the states asked for */
+    int which[SP_MAXS], nw = 0;
+    char eqa[300] = "";
+    if(opt_value(c->options, "equation", eqa, sizeof eqa) && eqa[0]){
+        for(char *t = strtok(eqa, " ,\t"); t; t = strtok(NULL, " ,\t")){
+            int idx = -1;
+            for(int k = 0; k < m; k++) if(!strcmp(g_em.snames[k], t)) idx = k;
+            if(idx < 0){ tea_err("predict: equation(%s): no such state\n", t); return 303; }
+            if(nw >= SP_MAXS){ tea_err("predict: too many states\n"); return 198; }
+            which[nw++] = idx;
+        }
+    }
+    /* the names */
+    char names[SP_MAXS][33], rnames[SP_MAXS][33]; int nn = 0, nr = 0;
+    {
+        char vl[512]; snprintf(vl, sizeof vl, "%s", c->varlist);
+        for(char *t = strtok(vl, " \t"); t; t = strtok(NULL, " \t")){
+            if(!strcmp(t, "double") || !strcmp(t, "float") || !strcmp(t, "long") || !strcmp(t, "int") || !strcmp(t, "byte")) continue;
+            size_t L = strlen(t);
+            if(L > 1 && t[L-1] == '*'){
+                int k = nw ? nw : m;
+                for(int j = 0; j < k && nn < SP_MAXS; j++) snprintf(names[nn++], 33, "%.*s%d", (int)(L-1 > 28 ? 28 : L-1), t, j+1);
+            } else if(nn < SP_MAXS) snprintf(names[nn++], 33, "%.32s", t);
+            else { tea_err("predict: too many names\n"); return 103; }
+        }
+    }
+    if(!nn){ tea_err("predict: new variable name required\n"); return 198; }
+    if(!nw){ for(int j = 0; j < nn && j < m; j++) which[nw++] = j; }
+    if(nn != nw){ tea_err("predict: %d name%s for %d state%s\n", nn, nn == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); return nn < nw ? 102 : 103; }
+    char ra[300] = "";
+    if(opt_value(c->options, "rmse", ra, sizeof ra) && ra[0]){
+        for(char *t = strtok(ra, " ,\t"); t; t = strtok(NULL, " ,\t")){
+            size_t L = strlen(t);
+            if(L > 1 && t[L-1] == '*'){
+                for(int j = 0; j < nw && nr < SP_MAXS; j++) snprintf(rnames[nr++], 33, "%.*s%d", (int)(L-1 > 28 ? 28 : L-1), t, j+1);
+            } else if(nr < SP_MAXS) snprintf(rnames[nr++], 33, "%.32s", t);
+        }
+        if(nr != nw){ tea_err("predict: rmse(): %d name%s for %d state%s\n", nr, nr == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); return nr < nw ? 102 : 103; }
+    }
+    for(int j = 0; j < nn; j++) if(var_find(f, names[j]) >= 0){ tea_err("predict: %s already exists\n", names[j]); return 110; }
+    for(int j = 0; j < nr; j++) if(var_find(f, rnames[j]) >= 0){ tea_err("predict: %s already exists\n", rnames[j]); return 110; }
+    for(int j = 0; j < nn; j++) for(int k = 0; k < nr; k++) if(!strcmp(names[j], rnames[k])){ tea_err("predict: %s twice\n", names[j]); return 110; }
+    double a1[SP_MAXS] = {0};
+    SSModel M = { m, g_em.ny, g_em.r, g_em.Z, g_em.Hd, g_em.T, g_em.R, g_em.Q, a1, g_em.Pst, g_em.Pinf };
+    long Tn = g_em.Tn;
+    double *ahat = malloc((size_t)Tn*m*sizeof(double));
+    double *Vt = malloc((size_t)Tn*m*m*sizeof(double));
+    ss_smooth(&M, g_em.w, Tn, ahat, Vt, NULL, NULL);
+    size_t miss = 0;
+    for(int j = 0; j < nw; j++){
+        Variable *nv = var_add(f, names[j], VT_NUM);
+        if(!nv){ free(ahat); free(Vt); return 111; }
+        for(size_t r = 0; r < f->nobs; r++) nv->num[r] = SV_MISS;
+        for(long t = 0; t < Tn; t++) nv->num[g_em.first + t] = ahat[(size_t)t*m + which[j]];
+        if(j == 0) miss = f->nobs - (size_t)Tn;
+    }
+    for(int j = 0; j < nr; j++){
+        Variable *nv = var_add(f, rnames[j], VT_NUM);
+        if(!nv){ free(ahat); free(Vt); return 111; }
+        for(size_t r = 0; r < f->nobs; r++) nv->num[r] = SV_MISS;
+        for(long t = 0; t < Tn; t++){
+            double v = Vt[(size_t)t*m*m + (size_t)which[j]*m + which[j]];
+            nv->num[g_em.first + t] = v > 0 ? sqrt(v) : 0.0;
+        }
+    }
+    free(ahat); free(Vt);
+    if(!c->quiet && miss) printf("(%zu missing value%s generated)\n", miss, miss == 1 ? "" : "s");
+    return 0;
+}
+
 int do_sspace(Cmd *c);
 int do_sspace(Cmd *c)
 {
@@ -193,6 +1065,14 @@ int do_sspace(Cmd *c)
             return 198;
         }
     }
+    /* a model written with e. terms: the error form */
+    if(em_has_error_terms(eqs, neq)) return sspace_errform(c, eqs, neq);
+    if(c->ifexp[0] || c->in_lo > 0 || c->in_hi > 0){
+        tea_err("sspace: if and in are available for a model written in the error form (with e. terms);\n"
+                "        this one, in the covariance form, is fitted on all the data\n");
+        return 198;
+    }
+    g_em.valid = 0;
     /* two passes: register state names first */
     int is_state[SP_MAXS + SP_MAXY] = {0};
     for(int e = 0; e < neq; e++){
@@ -635,6 +1515,9 @@ int do_sspace(Cmd *c)
         char bb[32];
         snprintf(bb, sizeof bb, "%.17g", ll);
         mac_set(&c->ip->rret, "e(ll)", bb);
+        /* the number of parameters estimated, for estat ic (v1.6.106) */
+        snprintf(bb, sizeof bb, "%d", Kp);
+        mac_set(&c->ip->rret, "e(rank)", bb);
         {   /* e(N): the periods used (v1.6.87) */
             long nu = 0;
             for(size_t r = 0; r < ee->nobs_at_fit; r++) if(ee->used[r]) nu++;

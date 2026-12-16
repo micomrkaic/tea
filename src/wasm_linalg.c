@@ -272,6 +272,15 @@ double cblas_dnrm2(int n, const double *x, int incx){
     double s=0; for(int i=0;i<n;i++){ double v=x[(size_t)i*incx]; s+=v*v; }
     return sqrt(s);
 }
+/* a plane rotation, for GSL's eigenvalues of a general matrix (sspace
+ * in the error form asks for the roots of the transition matrix) */
+void cblas_drot(int n, double *x, int incx, double *y, int incy, double c, double s){
+    for(int i = 0; i < n; i++){
+        double xv = x[(size_t)i*incx], yv = y[(size_t)i*incy];
+        x[(size_t)i*incx] = c*xv + s*yv;
+        y[(size_t)i*incy] = c*yv - s*xv;
+    }
+}
 void cblas_dscal(int n, double a, double *x, int incx){
     for(int i=0;i<n;i++) x[(size_t)i*incx] *= a;
 }

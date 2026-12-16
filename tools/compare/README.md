@@ -77,10 +77,11 @@ From an empty working folder (the commands write a few files there):
 | u1 | `expand`, `fillin`, `tsfill`, `xtile`, `split` |
 | v1 | the estout package: `estpost tabstat`, `estadd matrix`, `eststo`, `esttab` with `cells()`; a matrix times or divided by a number |
 | w1 | `histogram`: bins, widths, scales and `r()` results; the return codes of `scatter`, `line`, `tsline`, plots joined by `\|\|`, weights, `by()`, `graph bar` |
-| w2 | the bins of a histogram through `twoway__histogram_gen`: `r()`, heights and centers |
+| w2 | the bins of a histogram through `twoway__histogram_gen, gen()`: rows, centers, heights (Stata leaves nothing in `r()`) |
 | x1 | `kdensity`: each kernel at given points, the default width, the points, weights, `r()` |
 | x2 | `in` ranges beyond the data, at 0, backward and negative; value labels after `import delimited, clear` |
 | y1 | do-file arguments and locals, `#delimit` in a block, `tsappend`, `predict` after `arima`, `joinby`, `pctile`, `_pctile`, `xtabond` with robust standard errors (Windmeijer), the return codes of range plots, `yaxis(2)`, short option names, `graph save` |
+| y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
 | s1 | `input`, `append`, `levelsof`, `ds`, `tempvar` |
 
 `pins.py` warns when either log lacks the last pin, `z.done`: that run
@@ -108,11 +109,12 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 1800 of the
-1937 that `compare.do` prints, from twenty-eight runs in StataNow 19.5
-between 2026-12-09 and 2026-12-13.  Not there: block w2 and twelve pins
-of w1 and x1 (48 pins, added in 1.6.103) and block y1 (81 pins, added
-in 1.6.105), none of them run in Stata yet; six differences that
+`stata19.pins` holds the results confirmed in Stata so far: 1889 of the
+1999 that `compare.do` prints, from twenty-nine runs in StataNow 19.5
+between 2026-12-09 and 2026-12-15.  Not there: 102 pins added or
+rewritten in 1.6.106 and not yet run in Stata (block y2, 63; the bins
+of block w2 through `gen()`, 22; `arima` and the weights of block y1,
+16; one of w1); six differences that
 stand (which collinear regressor is omitted, 2; and, on purpose,
 `display` with a format of the wrong kind, 2, `xtabond` without
 `noconstant`, 1, and a matrix subscript out of range, 1) and the local
@@ -164,6 +166,20 @@ pins cannot, and prints the answer on lines that start with `PROBE`.
 
 `probe_graphbar.do`: of what does `graph bar (percent), over(a)
 over(b)` take its percentages -- all rows, the outer group or the inner
-one?  The graph is exported as SVG and the rectangles of the file are
-printed beside the three candidates.  It needs `grunfeld.dta` in the
-folder, which `make_data.do` writes.
+one?  The graph is exported as SVG, the file is read whole with
+`fileread()`, and the pieces of it that draw a rectangle, a path or a
+text are printed beside the three candidates.  It needs `grunfeld.dta`
+in the folder, which `make_data.do` writes.
+
+`compare.do` itself prints a few `PROBE` lines, where the question is
+what Stata does with something tea refuses or does otherwise on
+purpose; they are not pins and `pins.py` does not read them:
+
+    grep '^PROBE' compare.log
+
+## Other do-files
+
+`pins.py --plain a.log b.log` compares the `PIN` lines of any two logs,
+without the checks that belong to `compare.do`.  A project's own
+do-files can be compared between the two programs that way: print what
+matters as `PIN name value [value ...]`.

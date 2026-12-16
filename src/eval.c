@@ -348,6 +348,33 @@ static EVal call_fn(Node*n,EvalCtx*c){
         }
         r=vstr(s);free(s);
     }
+    /* fileread(name): the file as one string; where it cannot be read,
+     * the text "fileread() error 601", as in Stata.  fileexists(name):
+     * 1 or 0.  (v1.6.106) */
+    else if(!strcmp(fn,"fileread")){NEED(1)
+        const char *nm = a[0].is_str ? a[0].str : "";
+        FILE *fp = nm[0] ? fopen(nm, "rb") : NULL;
+        if(!fp) r = vstr("fileread() error 601");
+        else {
+            size_t cap = 65536, len = 0; char *buf = malloc(cap);
+            for(;;){
+                if(len + 32768 + 1 > cap){ cap *= 2; buf = realloc(buf, cap); }
+                size_t got = fread(buf + len, 1, 32768, fp);
+                len += got;
+                if(got < 32768) break;
+            }
+            fclose(fp);
+            for(size_t k = 0; k < len; k++) if(buf[k] == 0) buf[k] = ' ';
+            buf[len] = 0;
+            r = vstr(buf); free(buf);
+        }
+    }
+    else if(!strcmp(fn,"fileexists")){NEED(1)
+        const char *nm = a[0].is_str ? a[0].str : "";
+        FILE *fp = nm[0] ? fopen(nm, "rb") : NULL;
+        if(fp) fclose(fp);
+        r = vnum(fp ? 1 : 0);
+    }
     else if(!strcmp(fn,"trim")||!strcmp(fn,"strtrim")){NEED(1) const char*s=a[0].is_str?a[0].str:""; while(*s==' '||*s=='\t')s++; const char*e=s+strlen(s); while(e>s&&(e[-1]==' '||e[-1]=='\t'))e--; char*o=strndup(s,e-s);r=vstr(o);free(o);}
     else if(!strcmp(fn,"strtoname")){NEED(1) /* Stata: strtoname(s) — make a valid
         * variable name: every invalid char becomes '_'; if the first char is a

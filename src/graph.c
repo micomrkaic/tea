@@ -1851,8 +1851,13 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
      * line: there is no marker for it to size.  So does tea, and it says
      * so once, on the error stream: no qualifier is passed over without
      * a word (ruled 2026-12-13; v1.6.103 said nothing). */
-    if (wexp && wexp[0] && !strcmp(kind, "line") && !g_tsline){
-        if (!g_line_w_noted){ tea_err("note: %s: a weight has no effect on a line; it is drawn as without the weight\n", g_who); g_line_w_noted = 1; }
+    /* The same for a bar, an area and tsline (rc 0 in Stata, run 29;
+     * tea refused them, 101, until v1.6.105). */
+    if (wexp && wexp[0] && (!strcmp(kind, "line") || !strcmp(kind, "bar") || !strcmp(kind, "area"))){
+        if (!g_line_w_noted){
+            tea_err("note: %s: a weight has no effect on %s; it is drawn as without the weight\n", g_who,
+                    !strcmp(kind, "bar") ? "a bar" : !strcmp(kind, "area") ? "an area" : "a line");
+            g_line_w_noted = 1; }
         wexp = "";
     }
     if (wexp && wexp[0] && !(S->kind == GS_SCATTER || S->connected || fit)){
@@ -1906,8 +1911,10 @@ static int add_series(Cmd *c, const char *kind, const char *yv, const char *xv,
                 * the others; one that is not drawn is named there too */ }
     }
     /* a marker with a negative weight: Stata draws the graph (rc 0, run
-     * 28); tea leaves that point out and says so.  A fit refuses it. */
-    g_wneg_skip = !fit; g_wneg_n = 0;
+     * 28); tea leaves that point out and says so.  So for a fit (rc 0
+     * in Stata, run 29; tea gave 402 until v1.6.105): the rows with a
+     * negative weight are not in it. */
+    g_wneg_skip = 1; g_wneg_n = 0;
     long n = collect_series(c->f, yi, xi, ifexp, in_lo, in_hi, mlabvar[0]?mlabvar:NULL,
                             wexp, &S->w, &S->x, &S->y, &S->mlab);
     g_wneg_skip = 0;
@@ -2002,6 +2009,9 @@ static int add_uni(Cmd *c, const char *kind, const char *vn, const char *ifexp, 
     int isk = !strcmp(kind, "kdensity");
     if (wexp[0] && !isk && wty > 1){ tea_err("%s: histogram takes fweight only\n", g_who); return 101; }
     if (wexp[0] && isk && wty == 3){ tea_err("%s: kdensity takes fweight and aweight\n", g_who); return 101; }
+    /* no time-series operator, in a plot as in the command (101 in Stata, run 29) */
+    if (var_find(c->f, vn) < 0 && strchr(vn, '.')){
+        tea_err("%s: %s: time-series operators not allowed in `%s' (generate the variable first: generate d = %s)\n", g_who, vn, kind, vn); return 101; }
     int vi = gvar_num(c, vn, g_who); if (vi < 0) return g_gvar_rc;
     USample u;
     int rc = usample(c, vi, ifexp, in_lo, in_hi, wexp, isk ? (wty ? wty : 2) : 1, &u);
@@ -2212,7 +2222,10 @@ static int parse_series(Cmd *c, const char *spec, const char *global_if, long gi
     if (uni) return add_uni(c, kind, vars[0], combined, in_lo, in_hi, wx, wty, opts, g);
     if (!strcmp(kind,"rarea") || !strcmp(kind,"rline") || !strcmp(kind,"rcap") || !strcmp(kind,"rspike") || !strcmp(kind,"rbar")){
         if (nvars != 3){ tea_err("%s: `%s' takes two y variables and x:  (%s lower upper x)\n", g_who, kind, kind); return nvars < 3 ? 102 : 103; }
-        if (wx[0]){ tea_err("%s: weights are not supported by `%s'\n", g_who, kind); return 101; }
+        /* a weight on a range plot: taken and without effect, as on a line (rc 0 in Stata, run 29) */
+        if (wx[0] && !g_line_w_noted){
+            tea_err("note: %s: a weight has no effect on `%s'; it is drawn as without the weight\n", g_who, kind);
+            g_line_w_noted = 1; }
         return add_range(c, kind, vars[0], vars[1], vars[2], combined, in_lo, in_hi, opts, g);
     }
     for (int y=0; y<nvars-1; y++){
@@ -2992,8 +3005,16 @@ int do_histogram_gen(Cmd *c){
             Variable *v = gi >= 0 ? &c->f->vars[gi] : var_add(c->f, gen[k], VT_NUM);
             if (v->type != VT_NUM){ free(S.x); free(S.y); tea_err("%s is a string variable\n", gen[k]); return 109; }
             for (size_t r=0;r<c->f->nobs;r++) v->num[r] = SV_MISS;
-            /* the height of each bin, and its center */
-            for (int b=0;b<h.nb;b++) v->num[b] = k == 0 ? S.y[b] : S.x[b] + h.width/2;
+            /* the height of each bin that holds anything, and its center.
+             * A bin without observations gets no row: Stata's rows run
+             * on past it (run 29: of 8 bins of which 2 were empty the
+             * first three rows were tea's and the 8th was missing; tea
+             * wrote a row of height 0 for an empty bin until v1.6.105). */
+            { size_t row = 0;
+              for (int b=0;b<h.nb;b++){
+                  if (!(S.y[b] > 0)) continue;
+                  v->num[row++] = k == 0 ? S.y[b] : S.x[b] + h.width/2;
+              } }
             if (gi < 0) snprintf(v->format, sizeof v->format, "%%10.0g");
             if (k == 0) snprintf(v->vlabel, sizeof v->vlabel, "%s", hist_scale_name(h.scale));
             else { char lb[81]; snprintf(lb, sizeof lb, "%.80s", c->f->vars[vi].vlabel[0] ? c->f->vars[vi].vlabel : vn);
@@ -3019,6 +3040,9 @@ int graph_kdensity(Cmd *c){
     int nv0 = c->f->nvar;
     g_who = "kdensity";
     g_undrawn[0] = 0;
+    /* Stata's kdensity takes no time-series operator (101, run 29; tea took one until v1.6.105) */
+    if (var_find(c->f, vn) < 0 && strchr(vn, '.')){
+        tea_err("kdensity: time-series operators not allowed (generate the variable first: generate d = %s)\n", vn); return 101; }
     int vi = gvar_num(c, vn, "kdensity");
     if (vi < 0){ tsop_drop_temps(c->f, c->f->nvar - nv0); return g_gvar_rc; }
     if (c->wtype == 3 || c->wtype == 4){ tsop_drop_temps(c->f, c->f->nvar - nv0); tea_err("kdensity: fweight and aweight\n"); return 101; }

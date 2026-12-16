@@ -145,6 +145,11 @@ int ss_filter(const SSModel *M, const double *y, long Tn, SSFilterOut *out){
     return 0;
 }
 
+/* out = A' N B, all m x m, column-major */
+static void ss_AtNB(const double *A, const double *N, const double *B, int m, double *out, double *tmp){
+    cblas_dgemm(CblasColMajor,CblasTrans,CblasNoTrans,m,m,m,1.0,A,m,N,m,0.0,tmp,m);
+    cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,1.0,tmp,m,B,m,0.0,out,m);
+}
 int ss_smooth(const SSModel *M, const double *y, long Tn,
               double *ahat, double *Vt, double *loglik_out, long *d_out){
     int m = M->m, p = M->p;
@@ -228,6 +233,20 @@ int ss_smooth(const SSModel *M, const double *y, long Tn,
     /* -------- backward pass -------- */
     double *r0=calloc(m,sizeof(double)), *r1=calloc(m,sizeof(double));
     double *N0=calloc((size_t)m*m,sizeof(double));
+    /* The variance of the smoothed state in the diffuse periods needs
+     * the two further matrices of the exact diffuse smoother, N1 and N2
+     * (Durbin and Koopman 2012, section 5.3; here one observation at a
+     * time, the transition within a period being the identity):
+     *
+     *   V_t = P* - P* N0 P* - Pinf N1 P* - (Pinf N1 P*)' - Pinf N2 Pinf
+     *
+     * (Until v1.6.105 N1 and N2 were left out, so the variances of the
+     * first d periods were too small -- the first was 0.  The smoothed
+     * states themselves were right.) */
+    double *N1=calloc((size_t)m*m,sizeof(double)), *N2=calloc((size_t)m*m,sizeof(double));
+    double *LA=malloc((size_t)m*m*sizeof(double)), *LB=malloc((size_t)m*m*sizeof(double));
+    double *NA=malloc((size_t)m*m*sizeof(double)), *NB=malloc((size_t)m*m*sizeof(double));
+    double *NC=malloc((size_t)m*m*sizeof(double)), *NT=malloc((size_t)m*m*sizeof(double));
     double *w = malloc((size_t)m*sizeof(double));
     double *w2= malloc((size_t)m*sizeof(double));
     double *Lw= malloc((size_t)m*m*sizeof(double));
@@ -241,6 +260,10 @@ int ss_smooth(const SSModel *M, const double *y, long Tn,
                         1.0,M->T,m,N0,m,0.0,Lw,m);
             cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,
                         1.0,Lw,m,M->T,m,0.0,N0,m);
+            if(Vt){
+                ss_AtNB(M->T,N1,M->T,m,NA,NT); memcpy(N1,NA,(size_t)m*m*sizeof(double));
+                ss_AtNB(M->T,N2,M->T,m,NA,NT); memcpy(N2,NA,(size_t)m*m*sizeof(double));
+            }
         }
         for(int i=p-1;i>=0;i--){
             unsigned char ob = OB[(size_t)t*p+i];
@@ -260,15 +283,15 @@ int ss_smooth(const SSModel *M, const double *y, long Tn,
                 memcpy(r0,w,(size_t)m*sizeof(double));
                 memcpy(r1,w2,(size_t)m*sizeof(double));
                 if(Vt){
-                    double *K = w; for(int j=0;j<m;j++) K[j]=Mv[j]/Fst;
-                    double *u = w2;
-                    cblas_dgemv(CblasColMajor,CblasNoTrans,m,m,1.0,N0,m,K,1,0.0,u,1);
-                    double kNk=0; for(int j=0;j<m;j++) kNk += K[j]*u[j];
-                    for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++){
-                        double zr2=Zi[(size_t)r2*p], zc=Zi[(size_t)c2*p];
-                        N0[(size_t)c2*m+r2] += -zr2*u[c2] - u[r2]*zc
-                                             + zr2*zc*kNk + zr2*zc/Fst;
-                    }
+                    /* with K = Mstar/Fstar and L = I - K z':
+                     *   N0 = zz'/Fstar + L'N0 L;  N1 = L'N1 L;  N2 = L'N2 L */
+                    for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++)
+                        LA[(size_t)c2*m+r2] = (r2==c2) - (Mv[r2]/Fst)*Zi[(size_t)c2*p];
+                    ss_AtNB(LA,N0,LA,m,NA,NT);
+                    for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++)
+                        N0[(size_t)c2*m+r2] = NA[(size_t)c2*m+r2] + Zi[(size_t)r2*p]*Zi[(size_t)c2*p]/Fst;
+                    ss_AtNB(LA,N1,LA,m,NA,NT); memcpy(N1,NA,(size_t)m*m*sizeof(double));
+                    ss_AtNB(LA,N2,LA,m,NA,NT); memcpy(N2,NA,(size_t)m*m*sizeof(double));
                 }
             } else {
                 double Finf = FI[(size_t)t*p+i];
@@ -285,14 +308,28 @@ int ss_smooth(const SSModel *M, const double *y, long Tn,
                 memcpy(r1,w2,(size_t)m*sizeof(double));
                 memcpy(r0,w,(size_t)m*sizeof(double));
                 if(Vt){
-                    double *K = w; for(int j=0;j<m;j++) K[j]=Mi[j]/Finf;
-                    double *u = w2;
-                    cblas_dgemv(CblasColMajor,CblasNoTrans,m,m,1.0,N0,m,K,1,0.0,u,1);
-                    double kNk=0; for(int j=0;j<m;j++) kNk += K[j]*u[j];
+                    /* Li = I - (Minf/Finf) z';  L1 = -k1 z',
+                     * k1 = Mstar/Finf - Minf Fstar/Finf^2:
+                     *   N2 = -zz' Fstar/Finf^2 + Li'N2 Li + Li'N1 L1 + L1'N1'Li + L1'N0 L1
+                     *   N1 =  zz'/Finf         + Li'N1 Li + L1'N0 Li
+                     *   N0 =                     Li'N0 Li                               */
                     for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++){
-                        double zr2=Zi[(size_t)r2*p], zc=Zi[(size_t)c2*p];
-                        N0[(size_t)c2*m+r2] += -zr2*u[c2] - u[r2]*zc + zr2*zc*kNk;
+                        LA[(size_t)c2*m+r2] = (r2==c2) - (Mi[r2]/Finf)*Zi[(size_t)c2*p];
+                        LB[(size_t)c2*m+r2] = -(Mv[r2]/Finf - Mi[r2]*Fst/(Finf*Finf))*Zi[(size_t)c2*p];
                     }
+                    ss_AtNB(LA,N2,LA,m,NA,NT);                 /* Li'N2 Li */
+                    ss_AtNB(LA,N1,LB,m,NB,NT);                 /* Li'N1 L1 */
+                    ss_AtNB(LB,N0,LB,m,NC,NT);                 /* L1'N0 L1 */
+                    for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++)
+                        N2[(size_t)c2*m+r2] = NA[(size_t)c2*m+r2] + NB[(size_t)c2*m+r2] + NB[(size_t)r2*m+c2]
+                                            + NC[(size_t)c2*m+r2]
+                                            - Zi[(size_t)r2*p]*Zi[(size_t)c2*p]*Fst/(Finf*Finf);
+                    ss_AtNB(LA,N1,LA,m,NA,NT);                 /* Li'N1 Li */
+                    ss_AtNB(LB,N0,LA,m,NB,NT);                 /* L1'N0 Li */
+                    for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++)
+                        N1[(size_t)c2*m+r2] = NA[(size_t)c2*m+r2] + NB[(size_t)c2*m+r2]
+                                            + Zi[(size_t)r2*p]*Zi[(size_t)c2*p]/Finf;
+                    ss_AtNB(LA,N0,LA,m,NA,NT); memcpy(N0,NA,(size_t)m*m*sizeof(double));
                 }
             }
         }
@@ -313,6 +350,13 @@ int ss_smooth(const SSModel *M, const double *y, long Tn,
             cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,
                         -1.0,PN,m,(const double*)ps,m,0.0,V,m);
             for(int q2=0;q2<m*m;q2++) V[q2] += ps[q2];
+            /* - Pinf N1 P* - (Pinf N1 P*)' - Pinf N2 Pinf: zero once Pinf is */
+            cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,1.0,(const double*)pi,m,N1,m,0.0,NT,m);
+            cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,1.0,NT,m,(const double*)ps,m,0.0,NA,m);
+            cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,1.0,(const double*)pi,m,N2,m,0.0,NT,m);
+            cblas_dgemm(CblasColMajor,CblasNoTrans,CblasNoTrans,m,m,m,1.0,NT,m,(const double*)pi,m,0.0,NB,m);
+            for(int r2=0;r2<m;r2++) for(int c2=0;c2<m;c2++)
+                V[(size_t)c2*m+r2] -= NA[(size_t)c2*m+r2] + NA[(size_t)r2*m+c2] + NB[(size_t)c2*m+r2];
         }
     }
     if(loglik_out) *loglik_out = ll;
@@ -320,6 +364,7 @@ int ss_smooth(const SSModel *M, const double *y, long Tn,
     free(A0);free(PS);free(PI);free(vv);free(FF);free(FI);free(KK);free(KI);
     free(OB);free(a);free(Ps);free(Pi);free(tmp);free(RQR);
     free(r0);free(r1);free(N0);free(w);free(w2);free(Lw);
+    free(N1);free(N2);free(LA);free(LB);free(NA);free(NB);free(NC);free(NT);
     return 0;
 }
 
