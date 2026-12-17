@@ -2030,6 +2030,7 @@ the scalars `r(aic)`, `r(bic)`, `r(ll)`, `r(df)` and `r(N)` beside it.
     estat hettest, rhs fstat        // on the regressors; the F form
     estat ovtest                    // Ramsey's RESET
     estat ovtest, rhs               // with powers of the regressors
+    estat imtest, white             // White's test
     estat dwatson                   // Durbin-Watson          (tsset)
     estat bgodfrey, lags(1/4)       // Breusch-Godfrey        (tsset)
     estat archlm, lags(1 4)         // Engle's test for ARCH  (tsset)
@@ -2037,8 +2038,11 @@ the scalars `r(aic)`, `r(bic)`, `r(ll)`, `r(df)` and `r(N)` beside it.
 (From v1.6.113.)  Each rebuilds the regression from the data in
 memory, over the rows the fit used; if the residuals so found are not
 the fit's -- the data have changed since -- it says so and stops.
-They are for `regress` without weights; robust or clustered standard
-errors do not change them.
+They are for `regress`.  After analytic weights `vif` and `ovtest`
+are the weighted ones, as in Stata (from v1.6.114); the others are not
+built after weights.  After robust or clustered standard errors
+`hettest` (error 498) and `bgodfrey` (198) are refused, as in Stata;
+the others do not depend on the standard errors.
 
 - **`estat vif`**: for each regressor $1/(1-R_j^2)$, $R_j^2$ from its
   regression on the others, largest first, and their mean; in
@@ -2057,6 +2061,12 @@ errors do not change them.
   powers of the fitted values added to the regression; with `rhs`, of
   those of every regressor (the ones that add nothing, as the powers of
   a dummy, are dropped).  Results: `r(F)`, `r(df)`, `r(df_r)`, `r(p)`.
+- **`estat imtest, white`** (from v1.6.114): White's test, $N R^2$ of
+  $e^2$ on the regressors, their squares and their products two by
+  two, $\chi^2$ with as many degrees of freedom as terms that are not
+  collinear.  Results: `r(chi2)`, `r(df)`, `r(p)`.  Without `white`,
+  Stata's `estat imtest` gives the Cameron-Trivedi decomposition, which
+  is not built.
 - **`estat dwatson`**: $\sum (e_t - e_{t-1})^2 / \sum e_t^2$, in `r(dw)`,
   with `r(k)` and `r(N)`.
 - **`estat bgodfrey`**: $N R^2$ of the regression of $e_t$ on the
@@ -2077,7 +2087,8 @@ These two work after any estimates.  `estat summarize` leaves
 `r(stats)`, a row to a variable with its mean, standard deviation,
 minimum and maximum; `estat vce` leaves `r(V)`.
 
-Not built: `estat imtest`, `estat durbinalt`, `estat szroeter`, and the
+Not built: the decomposition of `estat imtest`, `estat durbinalt`,
+`estat szroeter`, and the
 subcommands of the other estimators (`estat endogenous`, `estat
 overid`, `estat classification`, ...).  `small` of `bgodfrey` and
 `mtest()` of `hettest` are refused.
@@ -3905,6 +3916,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ```
   estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))
   after regress:  estat vif [, uncentered]   estat hettest [varlist] [, rhs iid fstat]   estat ovtest [, rhs]
+                  estat imtest, white
                   estat dwatson   estat bgodfrey [, lags(numlist) nomiss0]   estat archlm [, lags(numlist)]
   after any fit:  estat summarize   estat vce [, correlation]
 ```

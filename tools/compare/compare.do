@@ -4577,4 +4577,95 @@ scalar zzpin = .
 capture scalar zzpin = y8a[1,1]
 display "PROBE y8.durbinalt " %12.7f zzpin
 
+* Y9. estat after regress, second part (tea from v1.6.114): what Stata
+* refuses after robust standard errors; vif and ovtest after analytic
+* weights; White's test.
+use longley, clear
+quietly tsset year
+quietly regress employed gnp unemployed armedforces, vce(robust)
+capture noisily quietly estat hettest
+display "PIN y9.robust.het.rc " _rc
+capture noisily quietly estat bgodfrey
+display "PIN y9.robust.bg.rc " _rc
+capture noisily quietly estat ovtest
+display "PIN y9.robust.reset " _rc " " %10.3f r(F)
+capture noisily quietly estat vif
+display "PIN y9.robust.vif " _rc " " %10.5f r(vif_1)
+capture noisily quietly estat dwatson
+display "PROBE y9.robust.dw.rc " _rc
+capture noisily quietly estat archlm
+display "PROBE y9.robust.arch.rc " _rc
+capture noisily quietly estat imtest, white
+display "PROBE y9.robust.white.rc " _rc
+quietly regress employed gnp unemployed armedforces, vce(cluster year)
+capture noisily quietly estat hettest
+display "PIN y9.cluster.het.rc " _rc
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat vif
+display "PIN y9.aw.vif " _rc " " %10.5f r(vif_1) " " %10.5f r(vif_2) " " %10.5f r(vif_3)
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat ovtest
+display "PIN y9.aw.reset " _rc " " %10.3f r(F) " " r(df) " " r(df_r)
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat hettest
+display "PROBE y9.aw.het " _rc " " %12.7f r(chi2) " " r(df)
+capture noisily quietly estat hettest, iid
+display "PROBE y9.aw.het.iid " _rc " " %12.7f r(chi2) " " r(df)
+capture noisily quietly estat imtest, white
+display "PROBE y9.aw.white " _rc " " %12.6f r(chi2) " " r(df)
+capture noisily quietly estat dwatson
+display "PROBE y9.aw.dw " _rc " " %12.8f r(dw)
+generate int y9fw = round(population)
+quietly regress employed gnp unemployed armedforces [fweight = y9fw]
+capture noisily quietly estat vif
+display "PROBE y9.fw.vif " _rc " " %10.5f r(vif_1)
+capture noisily quietly estat ovtest
+display "PROBE y9.fw.reset " _rc " " %10.4f r(F) " " r(df) " " r(df_r)
+drop y9fw
+* White's test
+quietly regress employed gnp unemployed armedforces
+capture noisily quietly estat imtest, white
+display "PIN y9.white.rc " _rc
+display "PIN y9.white " %10.4f r(chi2) " " r(df) " " %8.4f r(p)
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y9.white.r.`s' " %14.8g r(`s')
+}
+quietly regress employed gnp unemployed armedforces
+capture noisily quietly estat imtest
+display "PROBE y9.imtest.rc " _rc
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y9.imtest.r.`s' " %14.8g r(`s')
+}
+use nile, clear
+quietly tsset year
+quietly regress flow L.flow L2.flow
+capture noisily quietly estat imtest, white
+display "PIN y9.nile.white " %10.4f r(chi2) " " r(df) " " %8.4f r(p)
+quietly regress flow L.flow L2.flow
+capture noisily quietly estat imtest
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y9.nile.imtest.r.`s' " %14.8g r(`s')
+}
+quietly regress flow L.flow L2.flow
+capture noisily quietly estat durbinalt
+local zzrc = _rc
+capture matrix drop y9a
+capture matrix y9a = r(chi2)
+scalar zzpin = .
+capture scalar zzpin = y9a[1,1]
+display "PROBE y9.durbinalt `zzrc' " %12.7f zzpin
+capture noisily quietly estat durbinalt, small
+local zzrc = _rc
+capture matrix drop y9a
+capture matrix y9a = r(F)
+scalar zzpin = .
+capture scalar zzpin = y9a[1,1]
+display "PROBE y9.durbinalt.small `zzrc' " %12.7f zzpin
+
 display "PIN z.done 1"

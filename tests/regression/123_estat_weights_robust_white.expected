@@ -1,0 +1,57 @@
+(longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
+    time: year
+    step: 1 unit
+=== after analytic weights ===
+
+    Variable |       VIF       1/VIF
+-------------+----------------------
+         gnp |      3.11    0.321866
+  unemployed |      2.63    0.379675
+ armedforces |      2.00    0.501227
+-------------+----------------------
+    Mean VIF |      2.58
+  3.10689   2.63383   1.99510 gnp
+   5.5961 3 9
+constant weights change nothing: 1
+nor for ovtest: 1
+estat hettest: not built after a regression with weights
+198
+estat dwatson: not built after a regression with weights
+198
+estat vif: after weights it is built for aweights only (the regression had fweights)
+198
+=== after robust and clustered standard errors ===
+estat hettest: not appropriate after robust or clustered standard errors
+498
+estat bgodfrey: not allowed after robust or clustered standard errors
+198
+   5.4550
+  3.14087
+estat hettest: not appropriate after robust or clustered standard errors
+498
+=== White's test ===
+
+White's test
+  H0: homoskedasticity
+  Ha: unrestricted heteroskedasticity
+
+      chi2(9) =      6.80
+   Prob > chi2 =    0.6577
+   6.8020 9  0.6577
+estat imtest: the decomposition of the information matrix test is not built in tea;
+        estat imtest, white  gives White's test for heteroskedasticity
+198
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+
+White's test
+  H0: homoskedasticity
+  Ha: unrestricted heteroskedasticity
+
+      chi2(4) =      1.79
+   Prob > chi2 =    0.7750
+   6.6214 5
+L2.flow L.flow _cons
+estat vif: the regression has no constant; the factors about the mean are not defined (estat vif, uncentered)
+301

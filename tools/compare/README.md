@@ -84,6 +84,7 @@ From an empty working folder (the commands write a few files there):
 | y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
 | y3 | `sspace` with roots on the unit circle and inside it together; `predict, states` with `smethod(onestep)`, `filter`, `smooth`, and `if` |
 | y4 | a constant in a state equation of `sspace`; the diffuse periods of `predict`; `arima` with a gap in the list of lags |
+| y9 | `estat` after `regress`, second part: after robust standard errors, after analytic weights; White's test |
 | y8 | `estat` after `regress`: `vif`, `hettest`, `ovtest`, `dwatson`, `bgodfrey`, `archlm`; `estat summarize`, `estat vce` |
 | y7 | constraints on the variances of the covariance form of `sspace`: one fixed, two tied by a ratio |
 | y6 | `predict` after `sspace` for the observed variables (`xb`, `residuals`, `rstandard`); Stata's names of the coefficients; the order of `e(b)` in the covariance form; `noerror` with `e.` terms; a variable in a state equation |
@@ -115,10 +116,10 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 2116 of the
-2161 that `compare.do` prints, from thirty-six runs in StataNow 19.5
-between 2026-12-09 and 2026-12-16.  Not there: block y8 (31 pins, added
-in 1.6.113), not yet run in Stata; twelve differences that stand
+`stata19.pins` holds the results confirmed in Stata so far: 2147 of the
+2171 that `compare.do` prints, from thirty-seven runs in StataNow 19.5
+between 2026-12-09 and 2026-12-16.  Not there: block y9 (10 pins, added
+in 1.6.114), not yet run in Stata; twelve differences that stand
 (which collinear regressor is omitted, 2; on purpose, `display` with a
 format of the wrong kind, 2, `xtabond` without `noconstant`, 1, and a
 matrix subscript out of range, 1; and what tea does and Stata does
