@@ -4283,58 +4283,61 @@ constraint drop _all
 * Y6. predict after sspace for the observed variables: xb (the default),
 * residuals, rstandard, with smethod() and rmse() (tea from v1.6.110);
 * Stata's names of the coefficients, _b[eq:name] and [eq]name, and the
-* order of e(b) in the covariance form (tea from v1.6.110).
+* order of e(b) in the covariance form (tea from v1.6.110); a variable
+* in a state equation (tea from v1.6.111).  Rewritten for run 35: in
+* run 34 Stata refused the model with every parameter fixed (3200) and
+* noerror in the error form (184), and gave nothing on predict.
 use nile, clear
 quietly tsset year
-* nothing to estimate: every parameter is fixed, so the numbers are the filter's alone
+* every parameter fixed: Stata's 3200, tea runs it
 constraint drop _all
 constraint 1 [lev]L.lev = 1
 constraint 2 [flow]lev = 1
 constraint 3 [lev]e.lev = 38
 constraint 4 [flow]e.flow = 123
 capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2 3 4)
-local zzrc = _rc
-display "PIN y6.fixed.rc `zzrc'"
-if `zzrc' == 0 {
-    display "PIN y6.fixed.ll " %16.8f e(ll)
-    capture predict double y6x, rmse(y6xs)
-    display "PIN y6.fixed.xb.rc " _rc
-    capture predict double y6r, residuals rmse(y6rs)
-    display "PIN y6.fixed.res.rc " _rc
-    capture predict double y6z, rstandard
-    display "PIN y6.fixed.rstd.rc " _rc
-    capture predict double y6xf, xb smethod(filter) rmse(y6xfs)
-    capture predict double y6xm, xb smethod(smooth) rmse(y6xms)
-    capture predict double y6rf, residuals smethod(filter)
-    capture predict double y6rm, residuals smethod(smooth)
-    foreach v in y6x y6xs y6r y6rs y6z y6xf y6xfs y6xm y6xms y6rf y6rm {
-        capture confirm variable `v'
-        if _rc == 0 {
-            quietly summarize `v'
-            display "PIN y6.fixed.`v' " r(N) " " %18.10g r(sd) " " %18.10g `v'[50] " " %18.10g `v'[100]
-        }
-        else {
-            display "PIN y6.fixed.`v' . . . ."
-        }
-    }
-    capture predict double y6q1, rstandard smethod(smooth)
-    display "PROBE y6.rstd.smooth.rc " _rc
-    capture predict double y6q2, residuals smethod(smooth) rmse(y6q3)
-    display "PROBE y6.res.smooth.rmse.rc " _rc
-    capture confirm variable y6q3
+display "PIN y6.fixed.rc " _rc
+* a local level with its two standard deviations estimated
+capture noisily quietly sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1 2)
+display "PIN y6.ll.rc " _rc
+display "PIN y6.ll.ll " %14.5f e(ll)
+capture predict double y6x, rmse(y6xs)
+display "PIN y6.ll.xb.rc " _rc
+capture predict double y6r, residuals rmse(y6rs)
+display "PIN y6.ll.res.rc " _rc
+capture predict double y6z, rstandard
+display "PIN y6.ll.rstd.rc " _rc
+capture predict double y6xf, xb smethod(filter) rmse(y6xfs)
+capture predict double y6xm, xb smethod(smooth) rmse(y6xms)
+capture predict double y6rf, residuals smethod(filter)
+capture predict double y6rm, residuals smethod(smooth)
+foreach v in y6x y6xs y6r y6rs y6z y6xf y6xfs y6xm y6xms y6rf y6rm {
+    capture confirm variable `v'
     if _rc == 0 {
-        display "PROBE y6.res.smooth.rmse.value " %18.10g y6q3[50]
+        quietly summarize `v'
+        display "PIN y6.ll.`v' " r(N) " " %14.4f r(sd) " " %14.4f `v'[50] " " %14.4f `v'[100]
     }
-    capture confirm variable y6q1
-    if _rc == 0 {
-        display "PROBE y6.rstd.smooth.value " %18.10g y6q1[50]
+    else {
+        display "PIN y6.ll.`v' . . . ."
     }
-    capture drop y6*
 }
-* estimated: an AR(1) with a mean; xb and the residuals are arima's
+capture predict double y6q1, rstandard smethod(smooth)
+display "PROBE y6.rstd.smooth.rc " _rc
+capture predict double y6q2, residuals smethod(smooth) rmse(y6q3)
+display "PROBE y6.res.smooth.rmse.rc " _rc
+capture confirm variable y6q3
+if _rc == 0 {
+    display "PROBE y6.res.smooth.rmse.value " %18.10g y6q3[50] " with e.flow " %18.10g _b[flow:e.flow] " and rmse of smoothed xb " %18.10g y6xms[50]
+}
+capture confirm variable y6q1
+if _rc == 0 {
+    display "PROBE y6.rstd.smooth.value " %18.10g y6q1[50]
+}
+capture drop y6*
+* an AR(1) with a mean; xb and the residuals are arima's
 constraint drop _all
 constraint 1 [flow]u = 1
-capture noisily quietly sspace (u L.u e.u, state) (flow u, noerror noconstant), constraints(1)
+capture noisily quietly sspace (u L.u e.u, state) (flow u, noconstant), constraints(1)
 display "PIN y6.ar.rc " _rc
 display "PIN y6.ar.ll " %14.5f e(ll)
 capture predict double y6x
@@ -4344,7 +4347,7 @@ foreach v in y6x y6z y6s {
     capture confirm variable `v'
     if _rc == 0 {
         quietly summarize `v'
-        display "PIN y6.ar.`v' " r(N) " " %14.4f r(mean) " " %14.4f r(sd)
+        display "PIN y6.ar.`v' " r(N) " " %14.3f r(mean) " " %14.3f r(sd)
     }
     else {
         display "PIN y6.ar.`v' . . ."
@@ -4358,6 +4361,9 @@ scalar zzpin = .
 capture scalar zzpin = (_b[u:_cons] == [u]_cons) + (_b[u:e.u] == [u]e.u) + (_se[u:L.u] > 0)
 display "PIN y6.names.error.three " zzpin
 capture drop y6*
+* noerror with e. terms: Stata's 184 in run 34 (tea from v1.6.111)
+capture noisily quietly sspace (u L.u e.u, state) (flow u, noerror noconstant), constraints(1)
+display "PIN y6.noerror.rc " _rc
 * the covariance form: the order of e(b) and the names
 constraint drop _all
 constraint 1 [lev]L.lev = 1
@@ -4370,14 +4376,24 @@ display "PIN y6.cov.order " zzpin
 scalar zzpin = .
 capture scalar zzpin = [lev]_cons - _b[lev:_cons]
 display "PIN y6.cov.bracket " zzpin
-* asked of Stata: a variable in a state equation (not built in tea).  The
-* log likelihood and the estimates, to find how the state starts.
+* a variable in a state equation (tea from v1.6.111).  With a unit root
+* the start does not matter: a random walk whose drift is a variable.
+generate byte y6dam = year >= 1899
+capture noisily quietly sspace (lev L.lev y6dam e.lev, state noconstant) (flow lev, noconstant), constraints(1 2)
+display "PIN y6.statex.rw.rc " _rc
+display "PIN y6.statex.rw.ll " %14.5f e(ll)
+scalar zzpin = .
+capture scalar zzpin = _b[lev:y6dam]
+display "PIN y6.statex.rw.b " %12.4f zzpin
+* with a stationary state the start matters: the log likelihood and the
+* estimates, to find how Stata starts the state
 generate double y6t = (year - 1920)/50
 constraint drop _all
 constraint 1 [flow]u = 1
-capture noisily quietly sspace (u L.u y6t e.u, state) (flow u, noerror noconstant), constraints(1)
+capture noisily quietly sspace (u L.u y6t e.u, state) (flow u, noconstant), constraints(1)
 local zzrc = _rc
-display "PROBE y6.statex.rc `zzrc'"
+display "PIN y6.statex.rc `zzrc'"
+display "PIN y6.statex.ll " %14.5f e(ll)
 if `zzrc' == 0 {
     local zzn ""
     capture local zzn : colfullnames e(b)
@@ -4386,7 +4402,7 @@ if `zzrc' == 0 {
     capture display "PROBE y6.statex.ll " %18.10f e(ll)
     capture display "PROBE y6.statex.b " %18.12g y6b[1,1] " " %18.12g y6b[1,2] " " %18.12g y6b[1,3] " " %18.12g y6b[1,4] " " %18.12g y6b[1,5]
 }
-drop y6t
+drop y6t y6dam
 constraint drop _all
 
 display "PIN z.done 1"

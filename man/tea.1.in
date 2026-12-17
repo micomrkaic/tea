@@ -43,7 +43,7 @@ Suppress the startup banner.
 .B \-\-version, \-v, \-version
 Print the version and exit.
 .TP
-.B \-\-help
+.B \-\-help, \-h, \-help
 Print usage and exit.
 .TP
 .B \-\-

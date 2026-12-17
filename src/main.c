@@ -60,7 +60,7 @@ static void usage(FILE *out){
 "  --tea-extensions    allow tea-only extensions\n"
 "  -q, --quiet         suppress the startup banner\n"
 "  --version, -v       print version and exit (-version too)\n"
-"  --help              print this help and exit\n"
+"  --help, -h          print this help and exit (-help too)\n"
 "\n"
 "With no do-file, tea reads commands interactively.  Use '-' to read\n"
 "do-file from standard input.\n");
@@ -82,7 +82,8 @@ int main(int argc,char **argv){
     int argi = 1;
     while(argi < argc &&
           ((argv[argi][0] == '-' && argv[argi][1] == '-') || !strcmp(argv[argi], "-q")
-           || !strcmp(argv[argi], "-version") || !strcmp(argv[argi], "-v"))){
+           || !strcmp(argv[argi], "-version") || !strcmp(argv[argi], "-v")
+           || !strcmp(argv[argi], "-help") || !strcmp(argv[argi], "-h"))){
         const char *a = argv[argi];
         if(!strcmp(a, "-q") || !strcmp(a, "--quiet")){
             quiet = 1;
@@ -94,7 +95,7 @@ int main(int argc,char **argv){
             /* -version and -v too (v1.6.110): they were read as the name of a do-file */
             printf("%s %s \u2014 %s\n", TEA_PRODUCT, TEA_VERSION, TEA_TAGLINE);
             interp_free(ip); ws_free(ws); return 0;
-        } else if(!strcmp(a, "--help")){
+        } else if(!strcmp(a, "--help") || !strcmp(a, "-help") || !strcmp(a, "-h")){
             usage(stdout);
             interp_free(ip); ws_free(ws); return 0;
         } else if(!strcmp(a, "--")){

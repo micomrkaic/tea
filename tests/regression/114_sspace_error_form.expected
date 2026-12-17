@@ -53,9 +53,6 @@ sspace: covstate(diagonal): a model written with e. terms has covstate(identity)
 198
 sspace: state equation lev: its error is e.lev (got e.flow)
 198
-sspace: state equation lev: dam: a state equation takes lagged states, L.NAME, and its error, e.lev;
-        a variable in a state equation is not available
-198
 sspace: nosuch: variable not found
 111
 sspace: if and in leave out periods inside the sample; tea fits one stretch of periods
@@ -93,7 +90,7 @@ sspace: if and in are available for a model written in the error form (with e. t
 predict: after sspace, predict is for a model written in the error form (with e. terms),
          and that fit must be the last one; for the others, sspace's smstates(stub) saves the smoothed states
 301
-line 145: estat vif: not available; tea has  estat ic
+line 144: estat vif: not available; tea has  estat ic
 198
 
 Information criteria (sspace)
