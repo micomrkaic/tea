@@ -84,6 +84,7 @@ From an empty working folder (the commands write a few files there):
 | y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
 | y3 | `sspace` with roots on the unit circle and inside it together; `predict, states` with `smethod(onestep)`, `filter`, `smooth`, and `if` |
 | y4 | a constant in a state equation of `sspace`; the diffuse periods of `predict`; `arima` with a gap in the list of lags |
+| y15 | `cross`, `stack` and `xpose` on the examples of Stata's manual; `xtivreg, fe` with a variable that does not vary within the panels, its chi2 under `vce(robust)`, its F with `small`; `re` with `small` and `vce(robust)` |
 | y14 | `xtivreg`: `vce(robust)` and `small` with `re`, `e(theta)`, `predict`'s `u`, `e`, `ue`, `xbu`; the stored results and robust standard errors of `fe`; a regressor that does not vary within panels of different lengths, and as a factor variable; `estat firststage` after clustered standard errors |
 | y13 | `xtivreg, re`: G2SLS, EC2SLS and `nosa`, on balanced panels, on panels of different lengths and with a regressor that does not vary within the panels; `re` as the default; the order of `e(b)`; `z` after `fe` and `t` with `small`; `estat overid` after clustered standard errors (498) |
 | y12 | the robust F of `estat firststage`; `estat endogenous` after clustered standard errors; `hettest` after frequency weights; `bgodfrey`, `archlm`, `durbinalt` after analytic weights; `table` (that it runs) |
@@ -121,10 +122,12 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 2230 of the
-2271 that `compare.do` prints, from forty-two runs in StataNow 19.5
-between 2026-12-09 and 2026-12-17.  Not there: block y14 (27 pins, added
-in 1.6.119), not yet run in Stata; twelve differences that stand
+`stata19.pins` holds the results confirmed in Stata so far: 2256 of the
+2297 that `compare.do` prints, from forty-three runs in StataNow 19.5
+between 2026-12-09 and 2026-12-17.  Not there: block y15 (26 pins, added
+in 1.6.120), not yet run in Stata; `y14.inv.unb.factor`, on which a
+ruling is asked (Stata counts the base level of a factor variable in a
+divisor); twelve differences that stand
 (which collinear regressor is omitted, 2; on purpose, `display` with a
 format of the wrong kind, 2, `xtabond` without `noconstant`, 1, and a
 matrix subscript out of range, 1; and what tea does and Stata does

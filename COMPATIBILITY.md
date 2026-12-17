@@ -163,6 +163,10 @@ broken by it, and it is not a difference to be removed.  The list:
   the file is what there is to look at.
 - **`arima` leaves `e(se_sigma)`**, the standard error of sigma, which
   in Stata is read from `e(V)`.  (Kept by ruling, 2026-12-16.)
+- **`xtivreg, fe robust`**: the word `robust` is taken as
+  `vce(robust)`.  Stata takes only `vce(robust)` there and returns
+  error 198 for the word (run 42).  With `re` tea refuses the word as
+  Stata does.  (Kept by ruling, 2026-12-17.)
 - **`sspace` fits a model in which constraints fix every parameter**:
   the filter runs and the log likelihood, `predict` and `estat ic` are
   there.  Stata returns error 3200 (run 34, pin `y6.fixed.rc`).  (Kept
@@ -4253,3 +4257,65 @@ leaves in `e()`; `re` with `small` and `vce(robust)` together.
 Not built, each with a message: `xtivreg, be` and `fd`; `vce()` other
 than conventional and robust.  `xtivreg, fe` stops on a regressor or
 instrument that does not vary within the panels, where Stata omits it.
+
+## Run 43; cross, stack, xpose (v1.6.120)
+
+Run 43 was of 1.6.119: 2219 pins agreed, 53 differed: the 52 that stand
+or carry a tolerance, and one of block y14.  Rulings of 2026-12-17
+(sixth set): the word `robust` after `xtivreg, fe` stays, under "More
+than Stata"; `fe` omits a variable that does not vary within the
+panels, as Stata does; `cross`, `stack` and `xpose`.
+
+### The one pin that differed
+
+`y14.inv.unb.factor`: `xtivreg ..., re` on panels of different lengths
+with a regressor that does not vary within them, written `i.big`.
+Written `big`, the two programs agree (sigma_e 56.095428).  Written
+`i.big`, Stata's sigma_e is 56.279650: the divisor N - n - K + 1 has K
+one larger, the base level of the factor variable being counted among
+the regressors.  So the question block y14 put is answered: the
+divisor of sigma_e is the manual's on panels of different lengths and
+N - n less the within regressors on a balanced panel, and it is the
+balance that decides, not the notation.  What remains is this pin: in
+Stata the same model has two values of sigma_e according to how the
+regressor is written, and tea has the one of the plain spelling for
+both.  Not in `stata19.pins`; a ruling is asked.
+
+### cross, stack, xpose
+
+- `cross using FILE`: every row of the data with every row of the
+  file.  The rows of the data run through within each row of the file,
+  the order of the listing in Stata's manual.
+- `stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]`.
+  All five listings of the manual's examples are reproduced.  Without
+  `clear` the return code is 4; Stata asks for confirmation when it is
+  run by hand.
+- `xpose, clear [varname format format(%fmt) promote]`.  The manual's
+  example is reproduced, there and back.  **One difference that
+  stands**: Stata's `xpose` stores `float` unless `promote` is given,
+  so a value that a float does not hold exactly (57.2) comes back as
+  its nearest float; tea has one numeric type and keeps the value.
+  `promote` is accepted and changes nothing.
+
+Block y15 has 26 pins on them and on the three items below, not yet
+run in Stata.
+
+### xtivreg, to the probes of run 43
+
+- **`fe` omits a regressor or instrument that does not vary within the
+  panels** (ruling).  Stata: return code 0, the coefficient of `value`
+  .25737138, `e(df_rz)` 178, and `e(b)` named `value capital o.y14big
+  _cons`.  tea has all four; `: colnames e(b)` now writes `o.name` for
+  an omitted coefficient after any estimator.  Until 1.6.119 tea
+  stopped ("Z'Z singular").
+- `fe vce(robust)`: `e(chi2)` 85.717976 and `e(rank)` 2.  The
+  clustered variance is singular over the constant; Stata's statistic
+  is the Wald test of the last two of the three coefficients.  tea
+  takes the coefficients from the last and leaves one out when its
+  variance given those kept is nil.  `e(F_f)` stays, as in Stata.
+- `fe small`: `e(F)` 228.83851 and `e(F_p)`, the Wald statistic of the
+  slopes over their number, F(2, 154); no `e(chi2)`.
+- `re small vce(robust)`: `e(df_r)` is 10, the number of panels.
+
+Not built, each with a message: `xtivreg, be` and `fd`; `vce()` other
+than conventional and robust.

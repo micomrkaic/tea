@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Forty-two runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
+# Forty-three runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -381,6 +381,17 @@
 #     small with re; e(theta); predict's u, e, ue, xbu; what fe leaves
 #     in e(), and its robust standard errors (tea's were 2.8 per cent
 #     too large); estat firststage after clustered standard errors.
+#   Run 43, against tea 1.6.119: 2219 agreed, 53 differed: the 52 that
+#     stand or carry a tolerance, and y14.inv.unb.factor.  Block y14
+#     agreed on 26 of 27, which are here.  The one: xtivreg, re on
+#     panels of different lengths with a regressor that does not vary
+#     within them, written i.big; Stata counts the base level of the
+#     factor variable in the divisor of sigma_e (56.279650 against
+#     56.095428 for the same model written with big, on which the two
+#     programs agree).  Not here; a ruling is asked.  Probes, each
+#     built to in 1.6.120: fe omits what does not vary within the
+#     panels (o.name in e(b)); the chi2 of fe under vce(robust) and its
+#     e(rank); e(F) of fe small; e(df_r) of re small vce(robust).
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2636,3 +2647,29 @@ PIN y13.fe.names value capital _cons
 PIN y13.fe.test   102.323324 1
 PIN y13.fe.small.test   102.323324 1 154
 PIN y13.cluster.overid.rc 498
+PIN y14.re.robust 0   0.02523559   0.04395845    58.226254      48.4741
+PIN y14.re.robust.vce robust 10
+PIN y14.re.small 0   0.02148344   257.856352 2 188 188
+PIN y14.re.small.test   187.638567 1 188
+PIN y14.re.robustword.rc 198
+PIN y14.re.extra  0.8188844 1 188 10 conventional
+PIN y14.re.predict.ue 0 200    2.50897   114.622890
+PIN y14.re.predict.xbu 0 190  149.81153   216.438924
+PIN y14.re.predict.u 0 190    0.00000   103.712801
+PIN y14.re.predict.e 0 190    0.00000    52.505732
+PIN y14.inv.factor 0    92.906933    68.975055   0.18097166
+PIN y14.inv.nosa 0    71.285637    68.590790   0.16410367
+PIN y14.inv.unb 0    89.496056    56.095428   0.18390327  -126.060347
+PIN y14.inv.unb.ec 0   0.13829999   0.33112726   -57.976487   0.02201074
+PIN y14.unb.robust 0   0.03070639   0.02936173    59.601414     132.3718
+PIN y14.unb.theta  0.7782731  0.7782731  0.8412521  0.8412521  0.8412521 0
+PIN y14.fe.comp 0    137.44604    55.913003   0.85801119  -0.78397049    148.38355
+PIN y14.fe.r2   0.75937113   0.84808111   0.85092774    481444.64
+PIN y14.fe.chi2    1757.4926 2 12 9 154 3 10
+PIN y14.fe.F    31.396079  1.21761e-30 9  16.60 18
+PIN y14.fe.predict.ue 0 186    3.38893   135.136774
+PIN y14.fe.predict.xbu 0 166  156.45867   231.528028
+PIN y14.fe.predict.u 0 166    0.00000   123.996518
+PIN y14.fe.predict.e 0 166    0.00000    54.017093
+PIN y14.fe.robust 0   0.02552553   0.03630739    27.207397
+PIN y14.cluster.first 0    13.805629 14  0.00018209855

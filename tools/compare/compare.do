@@ -5190,4 +5190,125 @@ capture scalar zzpin3 = y14a[1,7]
 display "PIN y14.cluster.first `zzrc' " %12.6f zzpin " " zzpin2 " " %14.11f zzpin3
 capture matrix drop y14a
 
+* Y15. (tea from v1.6.120) cross, stack and xpose, on the examples of
+* Stata's manual; then what run 43 showed of xtivreg: fe omits what
+* does not vary within the panels, its chi2 under vce(robust), its F
+* with small, and re with small and vce(robust) together.
+clear
+input str6 y15sex
+"male"
+"female"
+end
+quietly save y15_sex, replace
+clear
+input y15age
+20
+30
+40
+end
+capture noisily cross using y15_sex
+display "PIN y15.cross " _rc " " _N " " c(k) " " y15age[1] " " y15age[2] " " y15age[4] " " y15sex[3] " " y15sex[4] " " y15sex[6]
+quietly ds
+display "PIN y15.cross.vars `r(varlist)'"
+drop y15sex
+generate str6 y15sex = "x"
+capture noisily cross using y15_sex
+display "PIN y15.cross.common " _rc " " _N " " y15sex[1] " " y15sex[12]
+capture noisily cross using y15_nosuchfile
+display "PIN y15.cross.nofile.rc " _rc
+clear
+input a b c d
+1 2 3 4
+5 6 7 8
+end
+quietly save y15_abcd, replace
+capture noisily stack a b c d, into(e f) clear
+display "PIN y15.stack.1 " _rc " " _N " " _stack[1] e[1] f[1] " " _stack[2] e[2] f[2] " " _stack[3] e[3] f[3] " " _stack[4] e[4] f[4]
+quietly ds
+display "PIN y15.stack.1.vars `r(varlist)'"
+use y15_abcd, clear
+capture noisily stack a b a c, into(a bc) clear
+display "PIN y15.stack.2 " _rc " " _N " " _stack[1] a[1] bc[1] " " _stack[2] a[2] bc[2] " " _stack[3] a[3] bc[3] " " _stack[4] a[4] bc[4]
+use y15_abcd, clear
+capture noisily stack a b a c, group(2) clear
+display "PIN y15.stack.group " _rc " " _N " " _stack[3] a[3] b[3] " " _stack[4] a[4] b[4]
+use y15_abcd, clear
+capture noisily stack a b c d, into(e f) clear wide
+display "PIN y15.stack.wide " _rc " " _N " " e[1] f[1] a[1] b[1] c[1] d[1] " " e[4] f[4] a[4] b[4] c[4] d[4]
+quietly ds
+display "PIN y15.stack.wide.vars `r(varlist)'"
+use y15_abcd, clear
+capture noisily stack a b a c, into(a bc) clear wide
+display "PIN y15.stack.wide2 " _rc " " _N " " a[1] bc[1] b[1] c[1] " " a[3] bc[3] b[3] c[3]
+quietly ds
+display "PIN y15.stack.wide2.vars `r(varlist)'"
+use y15_abcd, clear
+capture noisily stack a b c d if a > 1, into(e f) clear
+display "PIN y15.stack.if " _rc " " _N " " _stack[1] e[1] f[1] " " _stack[2] e[2] f[2]
+use y15_abcd, clear
+capture noisily stack a b c d, into(e f g) clear
+display "PIN y15.stack.bad.rc " _rc " " _N
+capture noisily stack a b c d, into(e f) group(2) clear
+display "PIN y15.stack.both.rc " _rc " " _N
+capture noisily stack a b c d, into(e f)
+display "PROBE y15.stack.noclear.rc " _rc " " _N
+clear
+input county year1 year2 year3
+1 57.5 11.25 19.5
+2 12.5 8.25 28.75
+3 18 14.25 33.25
+end
+quietly save y15_cty, replace
+capture noisily xpose, clear varname
+display "PIN y15.xpose " _rc " " _N " " c(k) " " v1[1] " " v1[2] " " v2[3] " " v3[4] " " _varname[1] " " _varname[4]
+quietly ds
+display "PIN y15.xpose.vars `r(varlist)'"
+capture noisily xpose, clear
+display "PIN y15.xpose.back " _rc " " _N " " c(k) " " county[3] " " year1[1] " " year3[2]
+quietly ds
+display "PIN y15.xpose.back.vars `r(varlist)'"
+use y15_cty, clear
+generate str3 s = "abc"
+capture noisily xpose, clear
+display "PIN y15.xpose.string " _rc " " _N " " c(k) " " v1[4] " " v2[5] " " v3[5]
+use y15_cty, clear
+capture noisily xpose
+display "PIN y15.xpose.noclear.rc " _rc " " _N
+capture noisily xpose, clear format(%9.2f)
+local zzf : format v1
+display "PROBE y15.xpose.format `zzf' `: type v1'"
+* xtivreg, to run 43
+use grunfeld, clear
+quietly xtset firm year
+generate byte y15big = firm <= 5
+capture noisily quietly xtivreg invest capital y15big (value = L.value), fe
+local zzrc = _rc
+local zzn ""
+capture local zzn : colnames e(b)
+display "PIN y15.fe.inv `zzrc' " %12.8f _b[value] " " %12.6f e(sigma_e) " " e(df_rz) " `zzn'"
+display "PROBE y15.fe.inv.e " e(rank) " " e(df_b) " " e(df_m) " " %12.4f e(chi2) " " _b[y15big] " " _se[y15big]
+capture noisily quietly xtivreg invest capital (value = L.value y15big), fe
+display "PIN y15.fe.invinst " _rc " " %12.8f _b[value]
+drop y15big
+drop if firm == 3 & year > 1945
+drop if firm == 7 & year < 1940
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe vce(robust)
+display "PIN y15.fe.robust " _rc " " %12.6f e(chi2) " " %12.6g e(chi2_p) " " e(rank) " " %12.6f e(F_f)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe small
+display "PIN y15.fe.small " _rc " " %12.5f e(F) " " %12.6g e(F_p) " " e(df_r) " " e(rank)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re small vce(robust)
+display "PIN y15.re.small.robust " _rc " " %12.8f _se[value] " " %12.6f e(F) " " e(df_m) " " e(df_r)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe small vce(robust)
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y15.fe.small.robust.e.`s' " %14.8g e(`s')
+}
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re small vce(robust)
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y15.re.small.robust.e.`s' " %14.8g e(`s')
+}
+
 display "PIN z.done 1"

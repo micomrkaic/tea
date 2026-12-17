@@ -481,6 +481,28 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
       unmatched() keeps the rows only one side has, and _merge then tells 1 master, 2 using, 3 both
 ```
 
+## `cross`
+
+```
+  cross using FILE
+      every row of the data with every row of the file (N1 x N2 rows); a variable both have keeps the values in memory
+```
+
+## `stack`
+
+```
+  stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]
+      the variables of varlist in groups, one group under the other; _stack numbers the groups;
+      wide keeps the variables of varlist that are not among the new ones
+```
+
+## `xpose`
+
+```
+  xpose, clear [varname format format(%fmt) promote]
+      observations become variables (v1, v2, ...) and variables observations; varname adds _varname, the old names
+```
+
 ## `split`
 
 ```
@@ -516,7 +538,10 @@ Sort, reshape & combine
   reshape long|wide stubs , i(idvars) j(jvar)  pivot wide<->long (in-place)
   merge 1:1|m:1|1:m keyvars using FILE [, ...] join master with using file
   joinby [varlist] using FILE [, unmatched(none|both|master|using) _merge(newvar)]
+  cross using FILE
   append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below
+  stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]
+  xpose, clear [varname format format(%fmt) promote]
   expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself
   fillin varlist                                a row for every combination of the values; _fillin marks the rows added
   tsfill [, full]                               a row for every time the data skip (after tsset or xtset)

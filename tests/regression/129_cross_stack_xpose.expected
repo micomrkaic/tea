@@ -1,0 +1,159 @@
+=== 1. cross ===
+     +          +          +
+     | agecat   | sex      |
+   1.| 20       | male     |
+   2.| 30       | male     |
+   3.| 40       | male     |
+   4.| 20       | female   |
+   5.| 30       | female   |
+   6.| 40       | female   |
+a variable in both keeps the values in memory: 12 x x
+line 25: cross: file /tmp/tea_t129_nosuch.dta not found
+601
+line 27: cross: `using FILE' is required:  cross using other
+198
+line 29: cross: no options are allowed
+198
+=== 2. stack ===
+     +          +          +          +
+     | _stack   | e        | f        |
+   1.| 1        | 1        | 2        |
+   2.| 1        | 5        | 6        |
+   3.| 2        | 3        | 4        |
+   4.| 2        | 7        | 8        |
+(4 vars, 2 obs)
+     +          +          +          +
+     | _stack   | a        | bc       |
+   1.| 1        | 1        | 2        |
+   2.| 1        | 5        | 6        |
+   3.| 2        | 1        | 3        |
+   4.| 2        | 5        | 7        |
+(4 vars, 2 obs)
+     +          +          +          +
+     | _stack   | a        | b        |
+   1.| 1        | 1        | 2        |
+   2.| 1        | 5        | 6        |
+   3.| 2        | 1        | 3        |
+   4.| 2        | 5        | 7        |
+(4 vars, 2 obs)
+     +          +          +          +          +          +          +          +
+     | _stack   | e        | f        | a        | b        | c        | d        |
+   1.| 1        | 1        | 2        | 1        | 2        | .        | .        |
+   2.| 1        | 5        | 6        | 5        | 6        | .        | .        |
+   3.| 2        | 3        | 4        | .        | .        | 3        | 4        |
+   4.| 2        | 7        | 8        | .        | .        | 7        | 8        |
+(4 vars, 2 obs)
+     +          +          +          +          +          +
+     | _stack   | a        | bc       | b        | c        |
+   1.| 1        | 1        | 2        | 2        | .        |
+   2.| 1        | 5        | 6        | 6        | .        |
+   3.| 2        | 1        | 3        | .        | 3        |
+   4.| 2        | 5        | 7        | .        | 7        |
+(4 vars, 2 obs)
+     +          +          +          +
+     | _stack   | e        | f        |
+   1.| 1        | 5        | 6        |
+   2.| 2        | 7        | 8        |
+(4 vars, 2 obs)
+     +          +          +          +
+     | _stack   | n        | w        |
+   1.| 1        | 1        | xy       |
+   2.| 1        | 5        | xy       |
+   3.| 2        | 2        | zw       |
+   4.| 2        | 6        | zw       |
+(4 vars, 2 obs)
+line 62: stack: b is numeric and s is not; the two cannot go in one variable
+109 2
+line 64: stack: the data in memory would be lost; add the option clear
+4 2
+line 66: stack: 4 variables and 3 new ones: the first is not a multiple of the second
+198 2
+line 68: stack: give one of into(newvars) and group(#)
+198 2
+line 70: stack: give one of into(newvars) and group(#)
+198 2
+line 72: stack: variable nosuch not found
+111 2
+line 74: stack: 4 variables do not make 3 groups of equal size
+198 2
+=== 3. xpose ===
+     +          +          +          +          +
+     | v1       | v2       | v3       | _varname |
+   1.| 1        | 2        | 3        | county   |
+   2.| 57.2     | 12.5     | 18       | year1    |
+   3.| 11.3     | 8.2      | 14.2     | year2    |
+   4.| 19.5     | 28.9     | 33.2     | year3    |
+     +          +          +          +          +
+     | county   | year1    | year2    | year3    |
+   1.| 1        | 57.2     | 11.3     | 19.5     |
+   2.| 2        | 12.5     | 8.2      | 28.9     |
+   3.| 3        | 18       | 14.2     | 33.2     |
+     +              +              +              +          +
+     | v1           | v2           | v3           | _varname |
+   1.|        1.000 |        2.000 |        3.000 | county   |
+   2.|       57.200 |       12.500 |       18.000 | year1    |
+   3.|       11.300 |        8.200 |       14.200 | year2    |
+   4.|       19.500 |       28.900 |       33.200 | year3    |
+   5.| .            | .            | .            | s        |
+     +           +           +           +           +          +
+     | county    | year1     | year2     | year3     | s        |
+   1.|      1.00 |     57.20 |     11.30 |     19.50 | .        |
+   2.|      2.00 |     12.50 |      8.20 |     28.90 | .        |
+   3.|      3.00 |     18.00 |     14.20 |     33.20 | .        |
+line 93: xpose: the data in memory would be lost; the option clear is required
+198 3
+line 95: xpose: no variable list; xpose, clear transposes all the data
+101 3
+line 97: xpose: format(%9s) is not a numeric format
+120 3
+=== 4. xtivreg, fe ===
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+Panel IV regression, fixed effects (within)     Observations     =      190
+Panel variable: firm                            Number of panels =       10
+R-squared:  within  = 0.5972                    Obs per panel: min =       19
+            between = 0.8526                                   avg =     19.0
+            overall = 0.7953                                   max =       19
+Wald chi2(2) = 1199.72                          Prob > chi2      =   0.0000
+corr(u_i, Xb) = -0.8874
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |   0.257371   0.0653577    3.94  0.000      0.129273     0.38547
+     capital |   0.253045   0.0369553    6.85  0.000      0.180614    0.325476
+         big |          0  (omitted)
+       _cons |   -206.342     63.9238   -3.23  0.001      -331.631    -81.0539
+------------------------------------------------------------------------------
+note: big omitted: it does not vary within the panels
+     sigma_u |  213.79129
+     sigma_e |  68.975055
+         rho | 0.90572423   (fraction of variance due to u_i)
+F test that all u_i = 0:  F(9, 178) = 29.62   Prob > F = 0.0000
+Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
+ok: 1   e(b): value capital o.big _cons
+an instrument that does not vary: 1
+xtivreg, fe: fewer instruments than regressors vary within the panels: the equation is not identified
+481
+(observations now 191)
+(observations now 186)
+robust ok: 1
+Panel IV regression, fixed effects (within)     Observations     =      166
+Panel variable: firm                            Number of panels =       10
+R-squared:  within  = 0.7594                    Obs per panel: min =        9
+            between = 0.8481                                   avg =     16.6
+            overall = 0.8509                                   max =       18
+F(2, 154) = 228.84                              Prob > F         =   0.0000
+corr(u_i, Xb) = -0.7840
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      t p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |    0.19015   0.0415575    4.58  0.000      0.108054    0.272246
+     capital |   0.305354   0.0301868   10.12  0.000      0.245721    0.364988
+       _cons |   -136.638      39.223   -3.48  0.001      -214.123    -59.1532
+------------------------------------------------------------------------------
+     sigma_u |  137.44604
+     sigma_e |  55.913003
+         rho | 0.85801119   (fraction of variance due to u_i)
+F test that all u_i = 0:  F(9, 154) = 31.40   Prob > F = 0.0000
+Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
+small ok: 1   chi2: .
+re small robust ok: 1

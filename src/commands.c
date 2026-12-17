@@ -4734,6 +4734,220 @@ static int do_joinby(Cmd *c){
     #undef JB_DROP
 }
 
+static int dc_rows_selected(Cmd *c, const char *who, unsigned char **out);
+/* ---- cross, stack, xpose (v1.6.120) ------------------------------------ *
+ * Three commands that replace the data with a rearrangement of it, each
+ * as Stata's manual describes it.                                        */
+/* the frame R takes the place of the data; R and U (if any) are let go */
+static void dm_swap_in(Cmd *c, Frame *R, Frame *U){
+    frame_clear(c->f);
+    c->f->vars=R->vars; c->f->nvar=R->nvar; c->f->cap_var=R->cap_var; c->f->nobs=R->nobs;
+    R->vars=NULL; R->nvar=R->cap_var=0; R->nobs=0;
+    for(Frame**pp=&c->ws->frames;*pp;){
+        if(*pp==R||(U && *pp==U)){ Frame*g=*pp; *pp=g->next; if(g==U)frame_clear(g); free(g->sortvars); free(g); }
+        else pp=&(*pp)->next;
+    }
+    frame_unsort(c->f);
+    frame_rows_replaced(c->f);
+}
+static void dm_drop_frame(Cmd *c, Frame *F){
+    for(Frame**pp=&c->ws->frames;*pp;pp=&(*pp)->next) if(*pp==F){ *pp=F->next; break; }
+    frame_clear(F); free(F->sortvars); free(F);
+}
+static void dm_copy_meta(Variable *d, const Variable *sv){
+    snprintf(d->format,sizeof d->format,"%s",sv->format); snprintf(d->vlabel,sizeof d->vlabel,"%s",sv->vlabel);
+    snprintf(d->vallab,sizeof d->vallab,"%s",sv->vallab);
+}
+/* cross using FILE
+ *     every row of the data with every row of the file: N1 x N2 rows,
+ *     the rows of the data running through within each row of the file
+ *     (the order of the listing in Stata's manual).  A variable the two
+ *     have in common keeps the values of the data in memory.            */
+static int do_cross(Cmd *c){
+    const char *s=c->args; while(*s==' ')s++;
+    if(strncmp(s,"using ",6)){ tea_err("cross: `using FILE' is required:  cross using other\n"); return 198; }
+    if(c->options[0]){ tea_err("cross: no options are allowed\n"); return 198; }
+    if(c->ifexp[0] || c->in_lo != -1){ tea_err("cross: if and in are not allowed\n"); return 101; }
+    const char *ul=s+6; char fn[1024]=""; scan_filename(&ul,fn,sizeof fn);
+    if(!fn[0]){ tea_err("cross: a file name after using\n"); return 198; }
+    while(*ul==' ')ul++;
+    if(*ul){ tea_err("cross: nothing may follow the file name\n"); return 198; }
+    if(!strstr(fn,".")) strcat(fn,".dta");
+    Frame *U=frame_create(c->ws,"__cross_using");
+    const char *lerr=NULL;
+    int rc=load_into(U,c->ws,fn,&lerr);
+    if(rc){ if(lerr) tea_err("cross: %s\n",lerr); else tea_err("cross: cannot read %s (rc=%d)\n",fn,rc);
+            dm_drop_frame(c,U); return rc; }
+    size_t n1=c->f->nobs, n2=U->nobs;
+    if(n1 && n2 > (size_t)2000000000/n1){
+        tea_err("cross: %zu x %zu rows are too many\n", n1, n2); dm_drop_frame(c,U); return 901; }
+    int nmv=c->f->nvar, nuo=0, *uonly=malloc((size_t)(U->nvar?U->nvar:1)*sizeof(int));
+    for(int j=0;j<U->nvar;j++) if(var_find(c->f,U->vars[j].name)<0) uonly[nuo++]=j;
+    Frame *R=frame_create(c->ws,"__cross_res");
+    for(int j=0;j<nmv;j++){ Variable*sv=&c->f->vars[j]; dm_copy_meta(var_add(R,sv->name,sv->type),sv); }
+    for(int j=0;j<nuo;j++){ Variable*sv=&U->vars[uonly[j]]; dm_copy_meta(var_add(R,sv->name,sv->type),sv); }
+    frame_set_nobs(R,n1*n2);
+    progress_begin("cross", n2);
+    for(size_t r2=0;r2<n2;r2++){
+        progress_step(1);
+        for(size_t r1=0;r1<n1;r1++){
+            size_t o=r2*n1+r1;
+            for(int j=0;j<nmv;j++){ Variable*S=&c->f->vars[j],*D=&R->vars[j];
+                if(S->type==VT_NUM) D->num[o]=S->num[r1]; else str_set(D,o,S->str[r1]?S->str[r1]:""); }
+            for(int j=0;j<nuo;j++){ Variable*S=&U->vars[uonly[j]],*D=&R->vars[nmv+j];
+                if(S->type==VT_NUM) D->num[o]=S->num[r2]; else str_set(D,o,S->str[r2]?S->str[r2]:""); }
+        }
+    }
+    progress_end();
+    free(uonly);
+    dm_swap_in(c,R,U);
+    return 0;
+}
+/* stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]
+ *     the variables of varlist, taken in groups of as many as there are
+ *     new variables, one group under the other; _stack numbers the
+ *     groups.  A variable may be named more than once.  wide keeps the
+ *     variables of varlist that are not among the new ones, each with
+ *     its values in the rows of its own group and missing elsewhere.   */
+static int do_stack(Cmd *c){
+    char into[1024]="", grp[32]="";
+    bool h_into=opt_value(c->options,"into",into,sizeof into), h_grp=opt_value(c->options,"group",grp,sizeof grp);
+    bool wide=opt_present(c->options,"wide"), clr=opt_present(c->options,"clear");
+    if(h_into == h_grp){ tea_err("stack: give one of into(newvars) and group(#)\n"); return 198; }
+    /* the variables, repeats kept */
+    int cap=64, nv=0, *vv=malloc((size_t)cap*sizeof(int));
+    { char buf[2048]; snprintf(buf,sizeof buf,"%s",c->varlist[0]?c->varlist:c->args);
+      for(char *t=strtok(buf," \t");t;t=strtok(NULL," \t")){
+          int *one=NULL, k=varlist_expand(c->f,t,&one);
+          if(k<1){ tea_err("stack: variable %s not found\n",t); free(one); free(vv); return 111; }
+          for(int j=0;j<k;j++){ if(nv==cap){ cap*=2; vv=realloc(vv,(size_t)cap*sizeof(int)); } vv[nv++]=one[j]; }
+          free(one);
+      } }
+    if(nv<1){ tea_err("stack: a list of variables is required\n"); free(vv); return 100; }
+    /* the new names */
+    char (*nn)[33]=calloc((size_t)nv+1,33); int nnew=0;
+    if(h_grp){
+        char *e; long G=strtol(grp,&e,10); while(*e==' ')e++;
+        if(*e || G<1){ tea_err("stack: group(#) takes a positive whole number\n"); free(vv); free(nn); return 198; }
+        if(nv % G){ tea_err("stack: %d variables do not make %ld groups of equal size\n",nv,G); free(vv); free(nn); return 198; }
+        nnew=(int)(nv/G);
+        for(int j=0;j<nnew;j++) snprintf(nn[j],33,"%s",c->f->vars[vv[j]].name);
+    } else {
+        for(char *t=strtok(into," \t");t;t=strtok(NULL," \t")){
+            if(nnew>=nv){ nnew++; break; }
+            int nrc=check_new_varname(t,"stack"); if(nrc){ free(vv); free(nn); return nrc; }
+            for(int j=0;j<nnew;j++) if(!strcmp(nn[j],t)){ tea_err("stack: %s is named twice in into()\n",t); free(vv); free(nn); return 110; }
+            snprintf(nn[nnew++],33,"%s",t);
+        }
+        if(nnew<1 || nv % nnew){
+            tea_err("stack: %d variables and %d new ones: the first is not a multiple of the second\n",nv,nnew);
+            free(vv); free(nn); return 198; }
+    }
+    for(int j=0;j<nnew;j++) if(!strcmp(nn[j],"_stack")){ tea_err("stack: _stack is the variable stack itself makes\n"); free(vv); free(nn); return 110; }
+    int G=nv/nnew;
+    for(int p=0;p<nnew;p++) for(int q=1;q<G;q++)
+        if(c->f->vars[vv[q*nnew+p]].type != c->f->vars[vv[p]].type){
+            tea_err("stack: %s is %s and %s is not; the two cannot go in one variable\n", c->f->vars[vv[p]].name,
+                    c->f->vars[vv[p]].type==VT_STR?"a string":"numeric", c->f->vars[vv[q*nnew+p]].name);
+            free(vv); free(nn); return 109; }
+    if(!clr){ tea_err("stack: the data in memory would be lost; add the option clear\n"); free(vv); free(nn); return 4; }
+    unsigned char *sel=NULL;
+    int rc=dc_rows_selected(c,"stack",&sel); if(rc){ free(vv); free(nn); return rc; }
+    size_t n=c->f->nobs, m=0;
+    for(size_t i=0;i<n;i++) if(sel[i]) m++;
+    Frame *R=frame_create(c->ws,"__stack_res");
+    var_add(R,"_stack",VT_NUM);
+    for(int p=0;p<nnew;p++){ Variable *sv=&c->f->vars[vv[p]], *d=var_add(R,nn[p],sv->type);
+        snprintf(d->format,sizeof d->format,"%s",sv->format); snprintf(d->vallab,sizeof d->vallab,"%s",sv->vallab); }
+    /* wide: the variables of varlist not among the new names, once each */
+    int nw=0, *wv=malloc((size_t)nv*sizeof(int));
+    if(wide) for(int j=0;j<nv;j++){
+        int dup=0; const char *nm=c->f->vars[vv[j]].name;
+        for(int p=0;p<nnew;p++) if(!strcmp(nn[p],nm)) dup=1;
+        for(int q=0;q<nw;q++) if(wv[q]==vv[j]) dup=1;
+        if(dup) continue;
+        wv[nw++]=vv[j]; dm_copy_meta(var_add(R,nm,c->f->vars[vv[j]].type),&c->f->vars[vv[j]]);
+    }
+    frame_set_nobs(R,m*(size_t)G);
+    size_t o=0;
+    for(int q=0;q<G;q++) for(size_t i=0;i<n;i++){
+        if(!sel[i]) continue;
+        R->vars[0].num[o]=q+1;
+        for(int p=0;p<nnew;p++){ Variable*S=&c->f->vars[vv[q*nnew+p]],*D=&R->vars[1+p];
+            if(S->type==VT_NUM) D->num[o]=S->num[i]; else str_set(D,o,S->str[i]?S->str[i]:""); }
+        for(int w=0;w<nw;w++){
+            int mine=0; for(int p=0;p<nnew;p++) if(vv[q*nnew+p]==wv[w]) mine=1;
+            Variable*S=&c->f->vars[wv[w]],*D=&R->vars[1+nnew+w];
+            if(S->type==VT_NUM) D->num[o]=mine?S->num[i]:SV_MISS; else str_set(D,o,mine&&S->str[i]?S->str[i]:"");
+        }
+        o++;
+    }
+    free(sel); free(vv); free(nn); free(wv);
+    dm_swap_in(c,R,NULL);
+    return 0;
+}
+/* xpose, clear [varname promote format format(%fmt)]
+ *     observations become variables and variables observations.  The
+ *     new variables are v1, v2, ...; a string variable becomes a row of
+ *     missing values.  varname adds _varname, the names the variables
+ *     had; a string variable _varname in the data to be transposed gives
+ *     the new variables their names instead (and is not itself a row),
+ *     so that xpose twice gives the data back.  tea has one numeric
+ *     type, so promote changes nothing: every value is kept in full,
+ *     where Stata's default is float.                                   */
+static int do_xpose(Cmd *c){
+    const char *s=c->args; while(*s==' ')s++;
+    if(*s && *s!=','){ tea_err("xpose: no variable list; xpose, clear transposes all the data\n"); return 101; }
+    if(c->ifexp[0] || c->in_lo != -1){ tea_err("xpose: if and in are not allowed\n"); return 101; }
+    char fmt[64]="";
+    bool h_fmtv=opt_value(c->options,"format",fmt,sizeof fmt), h_fmt=opt_present(c->options,"format");
+    bool vn=opt_present(c->options,"varname"), clr=opt_present(c->options,"clear");
+    (void)opt_present(c->options,"promote");
+    if(!clr){ tea_err("xpose: the data in memory would be lost; the option clear is required\n"); return 198; }
+    if(h_fmtv && (fmt[0]!='%' || strchr(fmt,'s'))){ tea_err("xpose: format(%s) is not a numeric format\n",fmt); return 120; }
+    Frame *f=c->f; size_t n=f->nobs; int K=f->nvar;
+    if(n > 32767){ tea_err("xpose: %zu observations would make %zu variables; at most 32,767\n", n, n); return 900; }
+    int nmv=var_find(f,"_varname");
+    if(nmv>=0 && f->vars[nmv].type!=VT_STR) nmv=-1;
+    /* the names of the new variables */
+    char (*nn)[33]=calloc(n?n:1,33);
+    for(size_t i=0;i<n;i++){
+        const char *t = nmv>=0 ? f->vars[nmv].str[i] : NULL;
+        int ok = t && t[0] && strlen(t)<=32 && (isalpha((unsigned char)t[0]) || t[0]=='_');
+        for(const char *q=t; ok && *q; q++) if(!(isalnum((unsigned char)*q) || *q=='_')) ok=0;
+        for(size_t j=0; ok && j<i; j++) if(!strcmp(nn[j],t)) ok=0;
+        if(ok) snprintf(nn[i],33,"%s",t); else snprintf(nn[i],33,"v%zu",i+1);
+    }
+    for(size_t i=0;i<n;i++) for(size_t j=0;j<i;j++) if(!strcmp(nn[j],nn[i])){
+        tea_err("xpose: the names in _varname and v1, v2, ... collide (%s)\n",nn[i]); free(nn); return 110; }
+    if(vn) for(size_t i=0;i<n;i++) if(!strcmp(nn[i],"_varname")){ tea_err("xpose: _varname would be made twice\n"); free(nn); return 110; }
+    /* format: the widest numeric format of the data, or the one given */
+    char usefmt[33]="";
+    if(h_fmtv) snprintf(usefmt,sizeof usefmt,"%.32s",fmt);
+    else if(h_fmt){
+        int best=-1;
+        for(int k=0;k<K;k++){ if(f->vars[k].type!=VT_NUM || k==nmv) continue;
+            int w=atoi(f->vars[k].format[0]=='%' ? f->vars[k].format+1+(f->vars[k].format[1]=='-') : "0");
+            if(w>best){ best=w; snprintf(usefmt,sizeof usefmt,"%s",f->vars[k].format); } }
+    }
+    int rows = K - (nmv>=0 ? 1 : 0);
+    Frame *R=frame_create(c->ws,"__xpose_res");
+    for(size_t i=0;i<n;i++){ Variable *d=var_add(R,nn[i],VT_NUM); if(usefmt[0]) snprintf(d->format,sizeof d->format,"%s",usefmt); }
+    if(vn) var_add(R,"_varname",VT_STR);
+    frame_set_nobs(R,(size_t)rows);
+    int r=0;
+    for(int k=0;k<K;k++){
+        if(k==nmv) continue;
+        Variable *S=&f->vars[k];
+        for(size_t i=0;i<n;i++) R->vars[i].num[r] = S->type==VT_NUM ? S->num[i] : SV_MISS;
+        if(vn) str_set(&R->vars[n],(size_t)r,S->name);
+        r++;
+    }
+    free(nn);
+    dm_swap_in(c,R,NULL);
+    return 0;
+}
+
 /* ---- pctile, _pctile -------------------------------------------------- *
  * pctile newvar = exp [if] [in] [weight] [, nquantiles(#) genp(newvar)]
  *     the nquantiles()-1 quantiles of the expression in the first rows of
@@ -8100,7 +8314,7 @@ static int do_help(Cmd *c){
          "corr pwcorr isid duplicates"},
 #endif
         {"reshape",    "Sort, reshape & combine",
-         "sort gsort reshape merge joinby append expand fillin tsfill tsappend collapse"},
+         "sort gsort reshape merge joinby cross append stack xpose expand fillin tsfill tsappend collapse"},
         {"graphics",   "Graphics",
          "twoway graph scatter line tsline histogram kdensity twoway__histogram_gen"},
 #ifndef TEA_DECAF
@@ -8950,6 +9164,13 @@ Disp TABLE[]={
     {"joinby",do_joinby,0,"joinby [varlist] using FILE [, unmatched(none|both|master|using) _merge(newvar)]\n"
         "      every row of the data with every row of the file that has the same values of varlist (all pairs within a group);\n"
         "      unmatched() keeps the rows only one side has, and _merge then tells 1 master, 2 using, 3 both"},
+    {"cross",do_cross,0,"cross using FILE\n"
+        "      every row of the data with every row of the file (N1 x N2 rows); a variable both have keeps the values in memory"},
+    {"stack",do_stack,1,"stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]\n"
+        "      the variables of varlist in groups, one group under the other; _stack numbers the groups;\n"
+        "      wide keeps the variables of varlist that are not among the new ones"},
+    {"xpose",do_xpose,1,"xpose, clear [varname format format(%fmt) promote]\n"
+        "      observations become variables (v1, v2, ...) and variables observations; varname adds _varname, the old names"},
     {"split",do_split,1,"split strvar [if] [in] [, generate(stub) parse(strings) limit(#) notrim destring ignore(\"chars\") force]\n"
         "      the parts of a string as new variables stub1, stub2, ...; r(nvars), r(varlist)"},
     {"tempvar",do_tempvar,0,"tempvar name [name ...]                       local macros holding unused variable names; dropped when the do-file ends"},
@@ -9198,7 +9419,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"isid",0},{"compress",0},{"save",0},{"use",0},{"sysuse",0},
     {"xtset",0},{"tsset",0},{"xtdescribe",0},{"xtdes",0},{"pwcorr",Q_ROWS},{"xtsum",Q_ROWS},
     {"reshape",0},{"merge",0},{"append",0},{"ds",0},{"levelsof",Q_ROWS},
-    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"tsappend",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"pctile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"_pctile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"joinby",0},{"split",Q_ROWS},
+    {"expand",Q_ROWS},{"fillin",0},{"tsfill",0},{"tsappend",0},{"xtile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"pctile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"_pctile",Q_ROWS|Q_FW|Q_AW|Q_PW},{"joinby",0},{"cross",0},{"stack",Q_ROWS},{"xpose",0},{"split",Q_ROWS},
 #ifndef TEA_DECAF
     /* estimation */
     {"regress",Q_ROWS|Q_W},{"reg",Q_ROWS|Q_W},
