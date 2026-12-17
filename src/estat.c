@@ -54,6 +54,7 @@
 #include "expr.h"
 #include "tsop.h"
 #include "matrix.h"
+#include <lapacke.h>
 
 int estat_more(Cmd *c, const char *sub);
 static void tea_err(const char *fmt, ...){
@@ -106,13 +107,21 @@ static int ed_column(Cmd *c, const char *what, const char *tok, const ED *D, dou
 /* The regression of the last estimates, from the data in memory.
  * weights_ok: the caller has the test for analytic weights (v1.6.114:
  * vif and ovtest, to Stata's numbers of run 37); the others refuse. */
+static int ed_load_cmd(Cmd *c, const char *what, ED *D, int weights_ok, const char *cmd);
 static int ed_load(Cmd *c, const char *what, ED *D, int weights_ok)
+{
+    return ed_load_cmd(c, what, D, weights_ok, "regress");
+}
+/* cmd: regress, or ivregress (v1.6.115: the regressors are then the
+ * instrumented variables and the exogenous ones, and the residuals
+ * those of two-stage least squares) */
+static int ed_load_cmd(Cmd *c, const char *what, ED *D, int weights_ok, const char *cmd)
 {
     memset(D, 0, sizeof *D);
     Estimates *e = c->ws->last_est;
     if(!e){ tea_err("estat %s: no estimates available\n", what); return 301; }
-    if(strcmp(e->cmd, "regress")){
-        tea_err("estat %s: for the estimates of regress; the last are of %s\n", what, e->cmd); return 321; }
+    if(strcmp(e->cmd, cmd)){
+        tea_err("estat %s: for the estimates of %s; the last are of %s\n", what, cmd, e->cmd); return 321; }
     char wname[300] = "";
     {
         const char *wt = mac_get(c->ip->rret, "e(wtype)");
@@ -178,7 +187,9 @@ static int ed_load(Cmd *c, const char *what, ED *D, int weights_ok)
     double rss = 0;
     for(long i = 0; i < N; i++){ D->e[i] = D->y[i] - D->yhat[i]; rss += D->e[i]*D->e[i]*(D->sw ? D->sw[i]*D->sw[i] : 1.0); }
     D->rss = rss;
-    if(fabs(rss - e->rss) > 1e-6*(fabs(e->rss) + 1e-300) + 1e-12){
+    /* ivregress keeps the residual variance: over N, or over N - K with small */
+    double fit_rss = strcmp(cmd, "ivregress") ? e->rss : e->sigma2*(e->use_z ? (double)N : (double)(N - D->K));
+    if(fabs(rss - fit_rss) > 1e-6*(fabs(fit_rss) + 1e-300) + 1e-12){
         tea_err("estat %s: the data have changed since the regression was fitted (its residuals are not those of the data now)\n", what);
         ed_free(D); return 459; }
     return 0;
@@ -190,8 +201,16 @@ static int ed_load(Cmd *c, const char *what, ED *D, int weights_ok)
  * weighted least squares, and the mean a weighted one (the total is
  * what is left of y after its regression on the constant's column).
  * Z and y are left as they are. */
+static int aux_ols_res(const double *Z, const double *y, long N, int K, int cons, const double *sw,
+                       double *rss, double *tss, int *rank, double *res_out);
 static int aux_ols(const double *Z, const double *y, long N, int K, int cons, const double *sw,
                    double *rss, double *tss, int *rank)
+{
+    return aux_ols_res(Z, y, N, K, cons, sw, rss, tss, rank, NULL);
+}
+/* res_out: the residuals too (as scaled, where sw is given) */
+static int aux_ols_res(const double *Z, const double *y, long N, int K, int cons, const double *sw,
+                       double *rss, double *tss, int *rank, double *res_out)
 {
     double *Zc = malloc((size_t)N*(K > 0 ? K : 1)*sizeof(double)), *yc = malloc((size_t)N*sizeof(double));
     double *b = calloc(K > 0 ? K : 1, sizeof(double)), *res = malloc((size_t)N*sizeof(double));
@@ -212,6 +231,7 @@ static int aux_ols(const double *Z, const double *y, long N, int K, int cons, co
     int rc = tea_ols(Zc, yc, N, K, b, res, om, &rk);
     double sres = 0;
     for(long i = 0; i < N; i++) sres += res[i]*res[i];
+    if(res_out) memcpy(res_out, res, (size_t)N*sizeof(double));
     *rss = sres; *tss = t; *rank = rk;
     free(Zc); free(yc); free(b); free(res); free(om);
     return rc;
@@ -274,7 +294,7 @@ static int estat_vif(Cmd *c)
 /* ---- hettest ---- */
 static int estat_hettest(Cmd *c, const char *rest)
 {
-    ED D; int rc = ed_load(c, "hettest", &D, 0);
+    ED D; int rc = ed_load(c, "hettest", &D, 1);         /* after aweights: the weighted one, Stata's of run 38 */
     if(rc) return rc;
     if(c->ws->last_est->se_kind != SE_CLASSICAL){
         /* as Stata (498, run 37) */
@@ -301,7 +321,7 @@ static int estat_hettest(Cmd *c, const char *rest)
     double s2 = D.rss/D.N;
     for(long i = 0; i < D.N; i++) u[i] = D.e[i]*D.e[i]/((o_iid || o_f) ? 1.0 : s2);
     double rss, tss; int rk;
-    aux_ols(Z, u, D.N, q + 1, 1, NULL, &rss, &tss, &rk);
+    aux_ols(Z, u, D.N, q + 1, 1, D.sw, &rss, &tss, &rk);
     int df = rk - 1;
     if(df < 1){ tea_err("estat hettest: the variables do not vary in the estimation sample\n"); free(Z); free(u); ed_free(&D); return 198; }
     double stat, p; long dfr = D.N - df - 1;
@@ -385,10 +405,12 @@ static int estat_ovtest(Cmd *c)
  * is not built. */
 static int estat_imtest(Cmd *c)
 {
-    if(!opt_present(c->options, "white")){
-        tea_err("estat imtest: the decomposition of the information matrix test is not built in tea;\n"
-                "        estat imtest, white  gives White's test for heteroskedasticity\n");
-        return 198; }
+    int white = opt_present(c->options, "white");
+    {
+        const char *wt = mac_get(c->ip->rret, "e(wtype)");
+        if(wt && wt[0] && c->ws->last_est && !strcmp(c->ws->last_est->cmd, "regress")){
+            tea_err("estat imtest: weights not allowed\n"); return 101; }      /* Stata's 101 (run 38) */
+    }
     ED D; int rc = ed_load(c, "imtest", &D, 0);
     if(rc) return rc;
     if(D.ns < 1 || !D.has_cons){
@@ -405,15 +427,45 @@ static int estat_imtest(Cmd *c)
     double rss, tss; int rk;
     aux_ols(Z, u, D.N, q + 1, 1, NULL, &rss, &tss, &rk);
     int df = rk - 1;
-    free(Z); free(u);
+    free(Z);
     if(df < 1 || D.N - rk < 1){
-        tea_err("estat imtest: too few observations for the %d terms of White's test\n", q); ed_free(&D); return 2001; }
+        tea_err("estat imtest: too few observations for the %d terms of White's test\n", q); free(u); ed_free(&D); return 2001; }
     double chi2 = D.N*(1.0 - rss/tss), p = gsl_cdf_chisq_Q(chi2, df);
-    if(!c->quiet){
-        printf("\nWhite's test\n  H0: homoskedasticity\n  Ha: unrestricted heteroskedasticity\n");
-        printf("\n      chi2(%d) = %9.2f\n   Prob > chi2 = %9.4f\n", df, chi2, p);
+    /* The decomposition of Cameron and Trivedi (v1.6.115, to Stata's
+     * numbers of run 38).  With s2 = RSS/N:
+     *   heteroskedasticity  White's statistic
+     *   skewness   N times the uncentered R2 of e^3 - 3 s2 e on the
+     *              regressors and the constant; df: the regressors
+     *   kurtosis   N times the uncentered R2 of e^4 - 6 s2 e^2 + 3 s2^2
+     *              on the constant; df 1 */
+    double s2 = D.rss/D.N, rs, ts, m4 = 0, q4 = 0; int rks;
+    for(long i = 0; i < D.N; i++){
+        double e = D.e[i], k4 = e*e*e*e - 6.0*s2*e*e + 3.0*s2*s2;
+        u[i] = e*e*e - 3.0*s2*e; m4 += k4; q4 += k4*k4;
     }
-    rset(c, "r(chi2)", chi2); rset(c, "r(df)", df); rset(c, "r(p)", p);
+    aux_ols(D.X, u, D.N, D.K, 0, NULL, &rs, &ts, &rks);
+    double chi_s = ts > 0 ? D.N*(1.0 - rs/ts) : NAN, chi_k = q4 > 0 ? m4*m4/q4 : NAN;
+    int df_s = rks - 1;
+    double chi_t = chi2 + chi_s + chi_k; int df_t = df + df_s + 1;
+    free(u);
+    if(!c->quiet){
+        if(white){
+            printf("\nWhite's test\n  H0: homoskedasticity\n  Ha: unrestricted heteroskedasticity\n");
+            printf("\n      chi2(%d) = %9.2f\n   Prob > chi2 = %9.4f\n", df, chi2, p);
+        }
+        printf("\nCameron and Trivedi's decomposition of the information matrix test\n\n");
+        printf("              Source |       chi2     df         p\n---------------------+-----------------------------\n");
+        printf("  Heteroskedasticity | %10.2f  %5d    %6.4f\n", chi2, df, p);
+        printf("            Skewness | %10.2f  %5d    %6.4f\n", chi_s, df_s, gsl_cdf_chisq_Q(chi_s, df_s));
+        printf("            Kurtosis | %10.2f  %5d    %6.4f\n", chi_k, 1, gsl_cdf_chisq_Q(chi_k, 1));
+        printf("---------------------+-----------------------------\n");
+        printf("               Total | %10.2f  %5d    %6.4f\n", chi_t, df_t, gsl_cdf_chisq_Q(chi_t, df_t));
+    }
+    rset(c, "r(chi2_h)", chi2); rset(c, "r(df_h)", df);
+    rset(c, "r(chi2_s)", chi_s); rset(c, "r(df_s)", df_s);
+    rset(c, "r(chi2_k)", chi_k); rset(c, "r(df_k)", 1);
+    rset(c, "r(chi2_t)", chi_t); rset(c, "r(df_t)", df_t);
+    if(white){ rset(c, "r(chi2)", chi2); rset(c, "r(df)", df); rset(c, "r(p)", p); }
     ed_free(&D);
     return 0;
 }
@@ -481,7 +533,7 @@ static void lag_results(Cmd *c, const char *title, const char *h0, const int *la
 
 static int estat_dwatson(Cmd *c)
 {
-    ED D; int rc = ed_load(c, "dwatson", &D, 0);
+    ED D; int rc = ed_load(c, "dwatson", &D, 1);         /* after aweights: of the residuals as they are (Stata's, run 38) */
     if(rc) return rc;
     long *prev = NULL;
     rc = ts_prev(c, "dwatson", &D, &prev);
@@ -502,21 +554,29 @@ static int estat_dwatson(Cmd *c)
     return 0;
 }
 
-static int estat_bgodfrey(Cmd *c)
+/* alt: Durbin's alternative test (v1.6.115, to Stata's number of run
+ * 38): from the same regression, the F test of the lags of the
+ * residual, F(p, n - K - p); the statistic is p F, chi2(p), or with
+ * small the F itself. */
+static int estat_bgodfrey(Cmd *c, int alt)
 {
-    ED D; int rc = ed_load(c, "bgodfrey", &D, 0);
+    const char *me = alt ? "durbinalt" : "bgodfrey";
+    ED D; int rc = ed_load(c, me, &D, 0);
     if(rc) return rc;
     if(c->ws->last_est->se_kind != SE_CLASSICAL){
         /* as Stata (198, run 37) */
-        tea_err("estat bgodfrey: not allowed after robust or clustered standard errors\n"); ed_free(&D); return 198; }
-    if(opt_present(c->options, "small")){ tea_err("estat bgodfrey: small is not built in tea\n"); ed_free(&D); return 198; }
+        tea_err("estat %s: not allowed after robust or clustered standard errors\n", me); ed_free(&D); return 198; }
+    int o_small = opt_present(c->options, "small");
+    if(o_small && !alt){ tea_err("estat bgodfrey: small is not built in tea\n"); ed_free(&D); return 198; }
+    if(alt && (opt_present(c->options, "robust") || opt_present(c->options, "force"))){
+        tea_err("estat durbinalt: robust and force are not built in tea\n"); ed_free(&D); return 198; }
     int lags[24], nl = 0;
-    rc = lag_list(c, "bgodfrey", lags, &nl);
+    rc = lag_list(c, me, lags, &nl);
     long *prev = NULL;
-    if(!rc) rc = ts_prev(c, "bgodfrey", &D, &prev);
+    if(!rc) rc = ts_prev(c, me, &D, &prev);
     if(rc){ ed_free(&D); return rc; }
     int nomiss0 = opt_present(c->options, "nomiss0");
-    double chi2[24], pv[24];
+    double chi2[24], pv[24], dfr_alt[24] = {0};
     for(int a = 0; a < nl && !rc; a++){
         int p = lags[a];
         /* the lags of the residual, by walking back a period at a time */
@@ -534,7 +594,7 @@ static int estat_bgodfrey(Cmd *c)
             if(ok[i]) n++;
         }
         int K1 = D.K + p;
-        if(n <= K1){ tea_err("estat bgodfrey: lags(%d): too few observations\n", p); rc = 2001; free(L); free(ok); break; }
+        if(n <= K1){ tea_err("estat %s: lags(%d): too few observations\n", me, p); rc = 2001; free(L); free(ok); break; }
         double *Z = malloc((size_t)n*K1*sizeof(double)), *y = malloc((size_t)n*sizeof(double));
         long r = 0;
         for(long i = 0; i < D.N; i++){
@@ -547,11 +607,35 @@ static int estat_bgodfrey(Cmd *c)
         }
         double rss, tss; int rk;
         aux_ols(Z, y, n, K1, D.has_cons, NULL, &rss, &tss, &rk);
-        chi2[a] = tss > 0 ? n*(1.0 - rss/tss) : NAN;
-        pv[a] = gsl_cdf_chisq_Q(chi2[a], p);
+        if(!alt){
+            chi2[a] = tss > 0 ? n*(1.0 - rss/tss) : NAN;
+            pv[a] = gsl_cdf_chisq_Q(chi2[a], p);
+        } else {
+            /* the same regression without the lags: its columns are the first K of Z, bar the constant, which is last */
+            double *Z0 = malloc((size_t)n*(D.K > 0 ? D.K : 1)*sizeof(double));
+            memcpy(Z0, Z, (size_t)n*D.ns*sizeof(double));
+            if(D.has_cons) memcpy(Z0 + (size_t)D.ns*n, Z + (size_t)(K1 - 1)*n, (size_t)n*sizeof(double));
+            double rss0, tss0; int rk0;
+            aux_ols(Z0, y, n, D.K, D.has_cons, NULL, &rss0, &tss0, &rk0);
+            free(Z0);
+            long dfr = n - rk; int dfn = rk - rk0;
+            double F = dfn > 0 && dfr > 0 ? ((rss0 - rss)/dfn)/(rss/dfr) : NAN;
+            dfr_alt[a] = (double)dfr;
+            if(o_small){ chi2[a] = F; pv[a] = gsl_cdf_fdist_Q(F, dfn, (double)dfr); }
+            else { chi2[a] = dfn*F; pv[a] = gsl_cdf_chisq_Q(chi2[a], dfn); }
+        }
         free(Z); free(y); free(L); free(ok);
     }
-    if(!rc) lag_results(c, "Breusch-Godfrey LM test for autocorrelation", "no serial correlation", lags, chi2, pv, nl, &D);
+    if(!rc && !alt) lag_results(c, "Breusch-Godfrey LM test for autocorrelation", "no serial correlation", lags, chi2, pv, nl, &D);
+    if(!rc && alt){
+        lag_results(c, o_small ? "Durbin's alternative test for autocorrelation (F)" : "Durbin's alternative test for autocorrelation",
+                    "no serial correlation", lags, chi2, pv, nl, &D);
+        if(o_small){
+            tea_mat_set("r(F)", 1, nl, chi2, NULL, NULL);
+            tea_mat_set("r(df_r)", 1, nl, dfr_alt, NULL, NULL);
+            tea_mat_drop("r(chi2)");
+        }
+    }
     free(prev); ed_free(&D);
     return rc;
 }
@@ -560,6 +644,9 @@ static int estat_archlm(Cmd *c)
 {
     ED D; int rc = ed_load(c, "archlm", &D, 0);
     if(rc) return rc;
+    if(c->ws->last_est->se_kind != SE_CLASSICAL){
+        /* as Stata (198, run 38) */
+        tea_err("estat archlm: not allowed after robust or clustered standard errors\n"); ed_free(&D); return 198; }
     int lags[24], nl = 0;
     rc = lag_list(c, "archlm", lags, &nl);
     long *prev = NULL;
@@ -700,6 +787,209 @@ static int estat_vce(Cmd *c)
     return 0;
 }
 
+
+/* ---- after ivregress 2sls (v1.6.115): firststage, endogenous, overid ----
+ * y = Y b1 + X b2 + u, Y instrumented by Z (excluded) and X (the
+ * exogenous regressors and the constant).  W = [Z X].
+ *   firststage  each column of Y on W: R2, adjusted R2; the partial R2
+ *               and the F of Z given X; the smallest eigenvalue of the
+ *               matrix of Cragg and Donald (the F, with one column)
+ *   endogenous  Q, the fall in the residual sum of squares of least
+ *               squares of y on [Y X] when the first-stage residuals of
+ *               Y are added.  Durbin: N Q / RSS, chi2(p).  Wu-Hausman:
+ *               (Q/p) / ((RSS - Q)/(N - K - p)), F(p, N - K - p).
+ *   overid      Sargan: N times the uncentered R2 of the 2SLS residuals
+ *               on W, chi2(columns of Z less columns of Y).  Basmann:
+ *               Sargan (N - columns of W)/(N - Sargan).
+ * For the conventional covariance matrix; after robust or clustered
+ * standard errors Stata gives other tests, which are not built. */
+typedef struct {
+    ED D;                  /* y, [Y X 1], the 2SLS residuals */
+    int p;                 /* instrumented variables */
+    int en[64];            /* their columns in D.X */
+    int nz;                /* excluded instruments */
+    double *Z;             /* N x nz */
+    double *W; int Kw;     /* [Z X 1]: N x Kw */
+    double *Xx; int Kx;    /* [X 1], the exogenous regressors: N x Kx */
+} IVD;
+static void iv_free(IVD *V){ free(V->Z); free(V->W); free(V->Xx); ed_free(&V->D); }
+static int word_in(const char *list, const char *w)
+{
+    char buf[4000]; snprintf(buf, sizeof buf, "%s", list ? list : "");
+    for(char *t = strtok(buf, " \t"); t; t = strtok(NULL, " \t")) if(!strcmp(t, w)) return 1;
+    return 0;
+}
+static int iv_load(Cmd *c, const char *what, IVD *V)
+{
+    memset(V, 0, sizeof *V);
+    int rc = ed_load_cmd(c, what, &V->D, 0, "ivregress");
+    if(rc) return rc;
+    ED *D = &V->D;
+    if(c->ws->last_est->se_kind != SE_CLASSICAL){
+        tea_err("estat %s: after robust or clustered standard errors Stata gives other tests; they are not built in tea\n", what);
+        iv_free(V); return 198; }
+    const char *instd = mac_get(c->ip->rret, "e(instd)"), *excl = mac_get(c->ip->rret, "e(exclinst)");
+    if(!instd || !excl || !instd[0] || !excl[0]){
+        tea_err("estat %s: the lists of instrumented variables and of instruments are not there (fit the model again)\n", what);
+        iv_free(V); return 301; }
+    for(int j = 0; j < D->ns; j++) if(word_in(instd, D->names[j])){ if(V->p < 64) V->en[V->p++] = j; }
+    if(V->p < 1){ tea_err("estat %s: no instrumented variable is among the regressors kept\n", what); iv_free(V); return 198; }
+    char toks[64][64]; int nt = 0;
+    { char buf[4000]; snprintf(buf, sizeof buf, "%s", excl);
+      for(char *t = strtok(buf, " \t"); t; t = strtok(NULL, " \t")) if(nt < 64) snprintf(toks[nt++], 64, "%.63s", t); }
+    V->nz = nt;
+    V->Z = malloc((size_t)D->N*(nt > 0 ? nt : 1)*sizeof(double));
+    for(int j = 0; j < nt && !rc; j++) rc = ed_column(c, what, toks[j], D, V->Z + (size_t)j*D->N, 0);
+    if(rc){ iv_free(V); return rc; }
+    int nxx = D->ns - V->p;
+    V->Kx = nxx + D->has_cons; V->Kw = nt + V->Kx;
+    V->Xx = malloc((size_t)D->N*(V->Kx > 0 ? V->Kx : 1)*sizeof(double));
+    V->W  = malloc((size_t)D->N*V->Kw*sizeof(double));
+    int q = 0;
+    for(int j = 0; j < D->ns; j++){
+        int isen = 0;
+        for(int k = 0; k < V->p; k++) if(V->en[k] == j) isen = 1;
+        if(!isen) memcpy(V->Xx + (size_t)(q++)*D->N, D->X + (size_t)j*D->N, (size_t)D->N*sizeof(double));
+    }
+    if(D->has_cons) for(long i = 0; i < D->N; i++) V->Xx[(size_t)q*D->N + i] = 1.0;
+    memcpy(V->W, V->Z, (size_t)D->N*nt*sizeof(double));
+    memcpy(V->W + (size_t)nt*D->N, V->Xx, (size_t)D->N*V->Kx*sizeof(double));
+    return 0;
+}
+
+static int estat_firststage(Cmd *c)
+{
+    IVD V; int rc = iv_load(c, "firststage", &V);
+    if(rc) return rc;
+    ED *D = &V.D; long N = D->N; int p = V.p;
+    double *E = malloc((size_t)N*p*sizeof(double)), *Yp = malloc((size_t)N*p*sizeof(double));
+    double st[64*7]; int qz = 0; long dfr = 0;
+    for(int k = 0; k < p; k++){
+        const double *yk = D->X + (size_t)V.en[k]*N;
+        double rf, tf, rr, tr; int kf, kr;
+        aux_ols_res(V.W, yk, N, V.Kw, D->has_cons, NULL, &rf, &tf, &kf, E + (size_t)k*N);
+        if(V.Kx > 0) aux_ols_res(V.Xx, yk, N, V.Kx, D->has_cons, NULL, &rr, &tr, &kr, Yp + (size_t)k*N);
+        else { rr = tf; kr = 0; memcpy(Yp + (size_t)k*N, yk, (size_t)N*sizeof(double)); }
+        qz = kf - kr; dfr = N - kf;
+        double r2 = 1.0 - rf/tf, F = qz > 0 && dfr > 0 ? ((rr - rf)/qz)/(rf/dfr) : NAN;
+        st[k*7+0] = r2; st[k*7+1] = dfr > 0 ? 1.0 - (1.0 - r2)*(double)(N - D->has_cons)/dfr : NAN;
+        st[k*7+2] = rr > 0 ? 1.0 - rf/rr : NAN; st[k*7+3] = F; st[k*7+4] = qz; st[k*7+5] = (double)dfr;
+        st[k*7+6] = isnan(F) ? NAN : gsl_cdf_fdist_Q(F, qz, (double)dfr);
+    }
+    /* Cragg and Donald: the smallest eigenvalue of S^-1/2 (Yp'Yp - E'E) S^-1/2 / qz, S = E'E/dfr */
+    double mineig = NAN;
+    if(qz > 0 && dfr > 0){
+        double A[64*64], S[64*64];
+        for(int a = 0; a < p; a++) for(int b = 0; b < p; b++){
+            double ee = 0, yy = 0;
+            for(long i = 0; i < N; i++){ ee += E[(size_t)a*N + i]*E[(size_t)b*N + i]; yy += Yp[(size_t)a*N + i]*Yp[(size_t)b*N + i]; }
+            S[(size_t)b*p + a] = ee/dfr; A[(size_t)b*p + a] = (yy - ee)/qz;
+        }
+        if(LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'L', p, S, p) == 0){
+            /* C = L^-1 A L^-T, by two triangular solves written out (small p) */
+            double C[64*64];
+            for(int b = 0; b < p; b++){                       /* M = L^-1 A, column by column */
+                for(int a = 0; a < p; a++){
+                    double v = A[(size_t)b*p + a];
+                    for(int k = 0; k < a; k++) v -= S[(size_t)k*p + a]*C[(size_t)b*p + k];
+                    C[(size_t)b*p + a] = v/S[(size_t)a*p + a];
+                }
+            }
+            for(int a = 0; a < p; a++){                       /* then (M L^-T): row by row */
+                for(int b = 0; b < p; b++){
+                    double v = C[(size_t)b*p + a];
+                    for(int k = 0; k < b; k++) v -= S[(size_t)k*p + b]*C[(size_t)k*p + a];
+                    C[(size_t)b*p + a] = v/S[(size_t)b*p + b];
+                }
+            }
+            double wv[64];
+            for(int a = 0; a < p; a++) for(int b = 0; b < a; b++){ double m = 0.5*(C[(size_t)b*p + a] + C[(size_t)a*p + b]); C[(size_t)b*p + a] = C[(size_t)a*p + b] = m; }
+            if(LAPACKE_dsyev(LAPACK_COL_MAJOR, 'N', 'L', p, C, p, wv) == 0) mineig = wv[0];
+        }
+    }
+    if(!c->quiet){
+        printf("\nFirst-stage regressions: each instrumented variable on the instruments\n\n");
+        printf("             |            Adjusted     Partial\n");
+        printf("    Variable |     R-sq.     R-sq.       R-sq.    F(%d,%ld)   Prob > F\n", qz, dfr);
+        printf("-------------+-------------------------------------------------------\n");
+        for(int k = 0; k < p; k++)
+            printf("%12.12s | %9.4f %9.4f   %9.4f  %9.4f     %6.4f\n", D->names[V.en[k]], st[k*7], st[k*7+1], st[k*7+2], st[k*7+3], st[k*7+6]);
+        printf("-------------+-------------------------------------------------------\n");
+        printf("Minimum eigenvalue statistic (Cragg-Donald) = %.4f\n", mineig);
+        printf("(the critical values of Stock and Yogo are not shown)\n");
+    }
+    char rn[64][33], cn[7][33] = { "rsq", "adjrsq", "pr2", "F", "df", "df_r", "pF" };
+    for(int k = 0; k < p; k++) snprintf(rn[k], 33, "%s", D->names[V.en[k]]);
+    rset(c, "r(mineig)", mineig);
+    tea_mat_set("r(singleresults)", p, 7, st, (const char (*)[33])rn, (const char (*)[33])cn);
+    free(E); free(Yp); iv_free(&V);
+    return 0;
+}
+
+static int estat_endogenous(Cmd *c, const char *rest)
+{
+    for(const char *q = rest; *q; q++) if(!isspace((unsigned char)*q)){
+        tea_err("estat endogenous: the test of some of the instrumented variables is not built; without a list it tests all\n"); return 198; }
+    IVD V; int rc = iv_load(c, "endogenous", &V);
+    if(rc) return rc;
+    ED *D = &V.D; long N = D->N; int p = V.p;
+    /* least squares of y on [Y X], then with the first-stage residuals added */
+    int K1 = D->K + p;
+    double *R = malloc((size_t)N*K1*sizeof(double));
+    int q = 0;
+    for(int j = 0; j < D->ns; j++) memcpy(R + (size_t)(q++)*N, D->X + (size_t)j*N, (size_t)N*sizeof(double));
+    for(int k = 0; k < p; k++){
+        double rf, tf; int kf;
+        aux_ols_res(V.W, D->X + (size_t)V.en[k]*N, N, V.Kw, D->has_cons, NULL, &rf, &tf, &kf, R + (size_t)(q++)*N);
+    }
+    if(D->has_cons){ for(long i = 0; i < N; i++) R[(size_t)q*N + i] = 1.0; q++; }
+    double rss_e, rss_u, t0; int k0, k1;
+    aux_ols(D->X, D->y, N, D->K, D->has_cons, NULL, &rss_e, &t0, &k0);
+    aux_ols(R, D->y, N, q, D->has_cons, NULL, &rss_u, &t0, &k1);
+    free(R);
+    int df = k1 - k0; long dfr = N - k1;
+    if(df < 1 || dfr < 1){
+        tea_err("estat endogenous: the first-stage residuals add nothing (the model is not identified), or no degrees of freedom are left\n");
+        iv_free(&V); return 198; }
+    double Q = rss_e - rss_u;
+    double durbin = N*Q/rss_e, wu = (Q/df)/((rss_e - Q)/dfr);
+    double pd = gsl_cdf_chisq_Q(durbin, df), pw = gsl_cdf_fdist_Q(wu, df, (double)dfr);
+    if(!c->quiet){
+        printf("\nTests of endogeneity\n  H0: the instrumented variables are exogenous\n\n");
+        printf("  Durbin (score) chi2(%d)   = %9.5g   (p = %6.4f)\n", df, durbin, pd);
+        printf("  Wu-Hausman F(%d,%ld)%*s= %9.5g   (p = %6.4f)\n", df, dfr, dfr < 10 ? 6 : (dfr < 100 ? 5 : 4), "", wu, pw);
+    }
+    rset(c, "r(durbin)", durbin); rset(c, "r(p_durbin)", pd); rset(c, "r(df)", df);
+    rset(c, "r(wu)", wu); rset(c, "r(p_wu)", pw); rset(c, "r(wudf_r)", (double)dfr);
+    iv_free(&V);
+    return 0;
+}
+
+static int estat_overid(Cmd *c)
+{
+    IVD V; int rc = iv_load(c, "overid", &V);
+    if(rc) return rc;
+    ED *D = &V.D; long N = D->N;
+    double rw, tw; int kw;
+    aux_ols(V.W, D->e, N, V.Kw, 0, NULL, &rw, &tw, &kw);
+    int df = kw - D->K;                     /* instruments less regressors */
+    if(df < 1){
+        if(!c->quiet) printf("(no overidentifying restrictions: as many instruments as instrumented variables)\n");
+        rset(c, "r(df)", 0);
+        iv_free(&V); return 0; }
+    double sargan = N*(1.0 - rw/tw), basmann = sargan*(double)(N - kw)/(N - sargan);
+    double ps = gsl_cdf_chisq_Q(sargan, df), pb = gsl_cdf_chisq_Q(basmann, df);
+    if(!c->quiet){
+        printf("\nTests of overidentifying restrictions\n\n");
+        printf("  Sargan (score) chi2(%d) = %9.6g  (p = %6.4f)\n", df, sargan, ps);
+        printf("  Basmann chi2(%d)        = %9.6g  (p = %6.4f)\n", df, basmann, pb);
+    }
+    rset(c, "r(sargan)", sargan); rset(c, "r(p_sargan)", ps);
+    rset(c, "r(basmann)", basmann); rset(c, "r(p_basmann)", pb); rset(c, "r(df)", df);
+    iv_free(&V);
+    return 0;
+}
+
 /* The subcommands other than ic.  rest: what follows the subcommand's
  * name in the command, before the comma. */
 int estat_more(Cmd *c, const char *sub)
@@ -714,19 +1004,27 @@ int estat_more(Cmd *c, const char *sub)
     int novars = 1;
     for(const char *p = rb; *p; p++) if(!isspace((unsigned char)*p)) novars = 0;
     if(IS("hettest", 4)) return estat_hettest(c, rb);
-    if(!novars && (IS("vif", 3) || IS("ovtest", 3) || IS("dwatson", 3) || IS("bgodfrey", 3) || IS("archlm", 4) || IS("imtest", 3)
+    if(IS("endogenous", 5)) return estat_endogenous(c, rb);
+    if(!novars && (IS("firststage", 5) || IS("overid", 4))){
+        tea_err("estat %s: takes no variables (got%s)\n", sub, rb); return 198; }
+    if(IS("firststage", 5)) return estat_firststage(c);
+    if(IS("overid", 4)) return estat_overid(c);
+    if(!novars && (IS("vif", 3) || IS("ovtest", 3) || IS("dwatson", 3) || IS("bgodfrey", 3) || IS("durbinalt", 3) || IS("archlm", 4) || IS("imtest", 3)
                    || IS("summarize", 2) || IS("vce", 3))){
         tea_err("estat %s: takes no variables (got%s)\n", sub, rb); return 198; }
     if(IS("vif", 3)) return estat_vif(c);
     if(IS("ovtest", 3)) return estat_ovtest(c);
     if(IS("imtest", 3)) return estat_imtest(c);
     if(IS("dwatson", 3)) return estat_dwatson(c);
-    if(IS("bgodfrey", 3)) return estat_bgodfrey(c);
+    if(IS("bgodfrey", 3)) return estat_bgodfrey(c, 0);
+    if(IS("durbinalt", 3)) return estat_bgodfrey(c, 1);
     if(IS("archlm", 4)) return estat_archlm(c);
     if(IS("summarize", 2)) return estat_summarize(c);
     if(IS("vce", 3)) return estat_vce(c);
     #undef IS
-    tea_err("estat %s: not available; tea has  estat ic, vif, hettest, ovtest, imtest (white), dwatson, bgodfrey, archlm, summarize, vce\n",
+    tea_err("estat %s: not available; tea has  estat ic, summarize, vce;\n"
+            "        after regress: vif, hettest, ovtest, imtest, dwatson, bgodfrey, durbinalt, archlm;\n"
+            "        after ivregress: firststage, endogenous, overid\n",
             sub[0] ? sub : "(nothing)");
     return 198;
 }

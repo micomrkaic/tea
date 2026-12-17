@@ -3984,3 +3984,49 @@ regressors, their squares and cross products.  Stata's `r(chi2)` and
 `estat imtest` without the option is refused with a message: the
 decomposition is not built.  Run 38 asks Stata for the names and
 values of everything it leaves in r().
+
+## Run 38; estat after ivregress; the rest of estat after regress (v1.6.115)
+
+Run 38 was of 1.6.114: 2120 pins agreed, 52 differed, every one a
+difference that stands or a pin recorded with a tolerance.  Block y9
+agreed whole.  Rulings of 2026-12-17: keep tea's digits of Ramsey's
+RESET; after robust standard errors do what Stata does; next, `estat`
+after `ivregress`, two-stage least squares first.
+
+### estat after ivregress 2sls
+
+`estat firststage`, `estat endogenous`, `estat overid`, for the
+conventional covariance matrix.  Each number was checked against a
+separate computation by projection matrices in numpy (two models: one
+and two instrumented variables).  Block y10 asks Stata for them, for
+the names of what it leaves in r(), and for what it does with as many
+instruments as instrumented variables, with `small`, and after
+`vce(robust)`.  Not built, and said so: the tests Stata gives after
+robust or clustered standard errors; the test of a subset in `estat
+endogenous`; the critical values of Stock and Yogo.
+
+`ivregress` leaves `e(instd)`, `e(insts)`, `e(exogr)`, as Stata does,
+and `e(exclinst)`, tea's own: the excluded instruments.
+
+### Built to Stata's numbers of run 38
+
+- **`estat imtest`**: the decomposition of Cameron and Trivedi.
+  Stata's four statistics on two regressions are reproduced to six or
+  seven digits (Longley: 6.8019728, 1.6863367, 2.0812167, 10.569526;
+  tea 6.8019726, 1.6863365, 2.0812168, 10.569526).
+- **`estat durbinalt`**, and `small`: Stata's 0.6197889, tea's the same.
+- **After analytic weights**: `estat hettest` (Stata 2.4466946, and
+  1.5680566 with `iid`; tea the same) and `estat dwatson` (0.90199533,
+  the same).
+
+### Changed to what Stata does
+
+- `estat archlm` after robust or clustered standard errors: error 198;
+  tea ran it.  (`dwatson` and `imtest` run there in both.)
+- `estat imtest` after weights: error 101; tea said 198.
+
+### Not built
+
+After frequency weights Stata runs `vif` and `ovtest` (probed in run
+38: 3.11183, and F(3, 1871) = 1163.77); tea refuses every `estat` test
+after weights other than analytic ones.

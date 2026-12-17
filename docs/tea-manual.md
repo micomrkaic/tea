@@ -2030,19 +2030,24 @@ the scalars `r(aic)`, `r(bic)`, `r(ll)`, `r(df)` and `r(N)` beside it.
     estat hettest, rhs fstat        // on the regressors; the F form
     estat ovtest                    // Ramsey's RESET
     estat ovtest, rhs               // with powers of the regressors
-    estat imtest, white             // White's test
+    estat imtest                    // Cameron-Trivedi decomposition
+    estat imtest, white             // with White's test
     estat dwatson                   // Durbin-Watson          (tsset)
     estat bgodfrey, lags(1/4)       // Breusch-Godfrey        (tsset)
+    estat durbinalt, lags(1/4)      // Durbin's alternative   (tsset)
     estat archlm, lags(1 4)         // Engle's test for ARCH  (tsset)
 
 (From v1.6.113.)  Each rebuilds the regression from the data in
 memory, over the rows the fit used; if the residuals so found are not
 the fit's -- the data have changed since -- it says so and stops.
-They are for `regress`.  After analytic weights `vif` and `ovtest`
-are the weighted ones, as in Stata (from v1.6.114); the others are not
-built after weights.  After robust or clustered standard errors
-`hettest` (error 498) and `bgodfrey` (198) are refused, as in Stata;
-the others do not depend on the standard errors.
+They are for `regress`.  After analytic weights `vif`, `ovtest` and
+`hettest` are the weighted ones and `dwatson` is that of the residuals,
+as in Stata; `imtest` is refused there as in Stata (101), and
+`bgodfrey`, `durbinalt` and `archlm` are not built after weights, nor
+any of them after other kinds of weights.  After robust or clustered
+standard errors `hettest` (error 498), `bgodfrey`, `durbinalt` and
+`archlm` (198) are refused, as in Stata; the others do not depend on
+the standard errors.
 
 - **`estat vif`**: for each regressor $1/(1-R_j^2)$, $R_j^2$ from its
   regression on the others, largest first, and their mean; in
@@ -2061,18 +2066,24 @@ the others do not depend on the standard errors.
   powers of the fitted values added to the regression; with `rhs`, of
   those of every regressor (the ones that add nothing, as the powers of
   a dummy, are dropped).  Results: `r(F)`, `r(df)`, `r(df_r)`, `r(p)`.
-- **`estat imtest, white`** (from v1.6.114): White's test, $N R^2$ of
-  $e^2$ on the regressors, their squares and their products two by
-  two, $\chi^2$ with as many degrees of freedom as terms that are not
-  collinear.  Results: `r(chi2)`, `r(df)`, `r(p)`.  Without `white`,
-  Stata's `estat imtest` gives the Cameron-Trivedi decomposition, which
-  is not built.
+- **`estat imtest`**: Cameron and Trivedi's decomposition of the
+  information matrix test into three parts, each $\chi^2$, and their
+  sum.  Heteroskedasticity: White's test, $N R^2$ of $e^2$ on the
+  regressors, their squares and their products two by two.  Skewness:
+  $N$ times the uncentered $R^2$ of $e^3 - 3s^2e$ on the regressors and
+  the constant.  Kurtosis: the same of $e^4 - 6s^2e^2 + 3s^4$ on the
+  constant.  ($s^2 = RSS/N$.)  Results: `r(chi2_h)`, `r(df_h)`, and the
+  same with `_s`, `_k` and `_t` (the total).  With `white` White's test
+  is shown by itself too, in `r(chi2)`, `r(df)`, `r(p)`.
 - **`estat dwatson`**: $\sum (e_t - e_{t-1})^2 / \sum e_t^2$, in `r(dw)`,
   with `r(k)` and `r(N)`.
 - **`estat bgodfrey`**: $N R^2$ of the regression of $e_t$ on the
   regressors and $e_{t-1},\ldots,e_{t-p}$, $\chi^2(p)$, for each $p$ of
   `lags()` (1 without it).  The lags before the sample are taken as
   zero; `nomiss0` leaves those periods out.
+- **`estat durbinalt`**: from the regression of `bgodfrey`, the $F$
+  test of the lagged residuals times their number, $\chi^2(p)$; with
+  `small` the $F$ itself, in `r(F)` with `r(df_r)`.
 - **`estat archlm`**: $n R^2$ of the regression of $e_t^2$ on its $p$
   lags, over the $n$ periods that have them, $\chi^2(p)$.
 
@@ -2087,8 +2098,43 @@ These two work after any estimates.  `estat summarize` leaves
 `r(stats)`, a row to a variable with its mean, standard deviation,
 minimum and maximum; `estat vce` leaves `r(V)`.
 
-Not built: the decomposition of `estat imtest`, `estat durbinalt`,
-`estat szroeter`, and the
+## `estat` after `ivregress`
+
+    ivregress 2sls y x1 (y2 = z1 z2)
+    estat firststage                // how strong the instruments are
+    estat endogenous                // is y2 endogenous?
+    estat overid                    // are the extra instruments valid?
+
+(From v1.6.115; for two-stage least squares with the conventional
+covariance matrix.)
+
+- **`estat firststage`**: for each instrumented variable its regression
+  on all the instruments: $R^2$, adjusted $R^2$, the partial $R^2$ of
+  the excluded instruments given the exogenous regressors, and the $F$
+  test of the excluded instruments.  Below, the smallest eigenvalue of
+  Cragg and Donald's matrix, which with one instrumented variable is
+  that $F$.  Results: `r(singleresults)`, a row to a variable with the
+  columns in that order and then the degrees of freedom and the
+  p-value; `r(mineig)`.  The critical values of Stock and Yogo are not
+  shown.
+- **`estat endogenous`**: with $Q$ the fall in the residual sum of
+  squares of least squares when the first-stage residuals are added to
+  the regressors, Durbin's $\chi^2 = N Q / RSS$ and the Wu-Hausman
+  $F = (Q/p)/((RSS-Q)/(N-K-p))$, $p$ the number of instrumented
+  variables.  Results: `r(durbin)`, `r(p_durbin)`, `r(wu)`, `r(p_wu)`,
+  `r(df)`, `r(wudf_r)`.
+- **`estat overid`**: Sargan's $\chi^2$, $N$ times the uncentered $R^2$
+  of the residuals on the instruments, and Basmann's, with as many
+  degrees of freedom as there are instruments beyond the instrumented
+  variables.  Results: `r(sargan)`, `r(p_sargan)`, `r(basmann)`,
+  `r(p_basmann)`, `r(df)`.
+
+After robust or clustered standard errors Stata reports other tests
+(Wooldridge's); they are not built, and the three subcommands say so.
+`ivregress` leaves `e(instd)`, `e(insts)` and `e(exogr)` as Stata does.
+
+Not built: `estat szroeter`, the test of a subset in `estat
+endogenous`, and the
 subcommands of the other estimators (`estat endogenous`, `estat
 overid`, `estat classification`, ...).  `small` of `bgodfrey` and
 `mtest()` of `hettest` are refused.
@@ -3916,7 +3962,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ```
   estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))
   after regress:  estat vif [, uncentered]   estat hettest [varlist] [, rhs iid fstat]   estat ovtest [, rhs]
-                  estat imtest, white
+                  estat imtest [, white]   estat durbinalt [, lags(numlist) small]
+  after ivregress 2sls:  estat firststage   estat endogenous   estat overid
                   estat dwatson   estat bgodfrey [, lags(numlist) nomiss0]   estat archlm [, lags(numlist)]
   after any fit:  estat summarize   estat vce [, correlation]
 ```

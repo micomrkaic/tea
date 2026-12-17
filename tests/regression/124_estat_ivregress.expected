@@ -1,0 +1,91 @@
+(longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
+    time: year
+    step: 1 unit
+=== one instrumented variable ===
+gnp | population | unemployed armedforces L.gnp population
+
+First-stage regressions: each instrumented variable on the instruments
+
+             |            Adjusted     Partial
+    Variable |     R-sq.     R-sq.       R-sq.    F(3,10)   Prob > F
+-------------+-------------------------------------------------------
+         gnp |    0.9950    0.9930      0.7397     9.4747     0.0029
+-------------+-------------------------------------------------------
+Minimum eigenvalue statistic (Cragg-Donald) = 9.4747
+(the critical values of Stock and Yogo are not shown)
+0.9949861 0.9929806 0.7397462  9.474677 3 10 0.0028594  9.474677
+
+Tests of endogeneity
+  H0: the instrumented variables are exogenous
+
+  Durbin (score) chi2(1)   =    0.6178   (p = 0.4319)
+  Wu-Hausman F(1,11)     =   0.47252   (p = 0.5061)
+0.6178031 0.4318648 0.4725171 0.5060664 1 11
+
+Tests of overidentifying restrictions
+
+  Sargan (score) chi2(2) =   7.03034  (p = 0.0297)
+  Basmann chi2(2)        =   8.82137  (p = 0.0121)
+7.0303357 0.0297428 8.8213699 0.0121469 2
+=== two instrumented variables ===
+
+First-stage regressions: each instrumented variable on the instruments
+
+             |            Adjusted     Partial
+    Variable |     R-sq.     R-sq.       R-sq.    F(3,11)   Prob > F
+-------------+-------------------------------------------------------
+         gnp |    0.9858    0.9820      0.9858   255.3935     0.0000
+  population |    0.9865    0.9828      0.9865   268.3976     0.0000
+-------------+-------------------------------------------------------
+Minimum eigenvalue statistic (Cragg-Donald) = 9.3959
+(the critical values of Stock and Yogo are not shown)
+ 9.395870
+2.0326572 0.7837601 2 10
+5.6884717 6.7199697 1
+=== what is not there ===
+(no overidentifying restrictions: as many instruments as instrumented variables)
+0
+0.6178031 0.4725171
+estat endogenous: after robust or clustered standard errors Stata gives other tests; they are not built in tea
+198
+estat overid: after robust or clustered standard errors Stata gives other tests; they are not built in tea
+198
+estat endogenous: the test of some of the instrumented variables is not built; without a list it tests all
+198
+estat vif: for the estimates of regress; the last are of ivregress
+321
+estat overid: for the estimates of ivregress; the last are of regress
+321
+=== after regress: the decomposition, durbinalt, and after weights ===
+
+Cameron and Trivedi's decomposition of the information matrix test
+
+              Source |       chi2     df         p
+---------------------+-----------------------------
+  Heteroskedasticity |       6.80      9    0.6577
+            Skewness |       1.69      3    0.6400
+            Kurtosis |       2.08      1    0.1491
+---------------------+-----------------------------
+               Total |      10.57     13    0.6468
+  6.80197 9   1.68634 3   2.08122 1   10.5695 13
+2.4466946 1
+1.5680566
+0.90199533
+estat imtest: weights not allowed
+101
+estat archlm: not allowed after robust or clustered standard errors
+198
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+
+Durbin's alternative test for autocorrelation
+  H0: no serial correlation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |           0.620               1                   0.4311
+       2     |           2.228               2                   0.3282
+---------------------------------------------------------------------------
+0.6197889 2.2282915
+0.6197889 1.1141458 94 93

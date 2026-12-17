@@ -177,8 +177,15 @@ Covariance matrix of the coefficients of the arima model
 -------------+------------------------
        _cons |      858.18
          ar1 |   -0.092607   0.0073713
-estat hettest: not built after a regression with weights
-198
+
+Breusch-Pagan / Cook-Weisberg test for heteroskedasticity
+  H0: constant variance
+  Errors: normal
+  Variable: fitted values of flow
+
+       chi2(1) =      0.03
+   Prob > chi2 =    0.8652
+0
 (1 real change made)
 estat ovtest: the data have changed since the regression was fitted (its residuals are not those of the data now)
 459
@@ -190,9 +197,17 @@ estat hettest: nosuch: variable not found
 111
 estat vif: takes no variables (got flow)
 198
-estat imtest: the decomposition of the information matrix test is not built in tea;
-        estat imtest, white  gives White's test for heteroskedasticity
-198
+
+Cameron and Trivedi's decomposition of the information matrix test
+
+              Source |       chi2     df         p
+---------------------+-----------------------------
+  Heteroskedasticity |       0.07      2    0.9672
+            Skewness |       1.13      1    0.2875
+            Kurtosis |       2.02      1    0.1554
+---------------------+-----------------------------
+               Total |       3.22      4    0.5223
+0
 estat bgodfrey: lags(0): positive whole numbers
 198
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))

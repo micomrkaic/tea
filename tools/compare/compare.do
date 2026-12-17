@@ -4668,4 +4668,133 @@ scalar zzpin = .
 capture scalar zzpin = y9a[1,1]
 display "PROBE y9.durbinalt.small `zzrc' " %12.7f zzpin
 
+* Y10. estat, third part (tea from v1.6.115): after ivregress 2sls,
+* firststage, endogenous and overid; after regress, the decomposition
+* of estat imtest, durbinalt, hettest and dwatson after analytic
+* weights, and Stata's refusals found in run 38.
+use longley, clear
+quietly tsset year
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp)
+capture noisily quietly estat firststage
+display "PIN y10.first.rc " _rc
+scalar zzpin = r(mineig)
+capture matrix drop y10a
+capture matrix y10a = r(singleresults)
+display "PIN y10.first.mineig " %12.6f zzpin
+scalar zzpin = .
+scalar zzpin2 = .
+scalar zzpin3 = .
+scalar zzpin4 = .
+capture scalar zzpin = y10a[1,1]
+capture scalar zzpin2 = y10a[1,2]
+capture scalar zzpin3 = y10a[1,3]
+capture scalar zzpin4 = y10a[1,4]
+display "PIN y10.first " %10.7f zzpin " " %10.7f zzpin2 " " %10.7f zzpin3 " " %12.6f zzpin4
+display "PROBE y10.first.shape " rowsof(y10a) " " colsof(y10a) " " y10a[1,5] " " y10a[1,6] " " %9.7f y10a[1,7]
+local zzn ""
+capture local zzn : colnames y10a
+display "PROBE y10.first.colnames `zzn'"
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp)
+capture noisily quietly estat endogenous
+display "PIN y10.endog.rc " _rc
+display "PIN y10.endog " %10.7f r(durbin) " " %9.7f r(p_durbin) " " %10.7f r(wu) " " %9.7f r(p_wu)
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y10.endog.r.`s' " %14.8g r(`s')
+}
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp)
+capture noisily quietly estat overid
+display "PIN y10.overid.rc " _rc
+display "PIN y10.overid " %10.7f r(sargan) " " %9.7f r(p_sargan) " " %10.7f r(basmann) " " %9.7f r(p_basmann) " " r(df)
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y10.overid.r.`s' " %14.8g r(`s')
+}
+* two instrumented variables
+quietly ivregress 2sls employed (gnp population = unemployed armedforces L.gnp)
+capture noisily quietly estat firststage
+display "PIN y10.two.mineig " %12.6f r(mineig)
+quietly ivregress 2sls employed (gnp population = unemployed armedforces L.gnp)
+capture noisily quietly estat endogenous
+display "PIN y10.two.endog " %10.7f r(durbin) " " %10.7f r(wu) " " r(df)
+quietly ivregress 2sls employed (gnp population = unemployed armedforces L.gnp)
+capture noisily quietly estat overid
+display "PIN y10.two.overid " %10.7f r(sargan) " " %10.7f r(basmann) " " r(df)
+* asked of Stata: as many instruments as instrumented variables; small; robust
+quietly ivregress 2sls employed population (gnp = unemployed)
+capture noisily quietly estat overid
+display "PROBE y10.exact.overid.rc " _rc " " r(df)
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), small
+capture noisily quietly estat endogenous
+display "PROBE y10.small.endog " _rc " " %10.7f r(durbin) " " %10.7f r(wu)
+capture noisily quietly estat overid
+display "PROBE y10.small.overid " _rc " " %10.7f r(sargan) " " %10.7f r(basmann)
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat endogenous
+display "PROBE y10.robust.endog.rc " _rc
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y10.robust.endog.r.`s' " %14.8g r(`s')
+}
+capture noisily quietly estat overid
+display "PROBE y10.robust.overid.rc " _rc
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y10.robust.overid.r.`s' " %14.8g r(`s')
+}
+capture noisily quietly estat firststage
+display "PROBE y10.robust.first.rc " _rc " " %12.6f r(mineig)
+* after regress
+quietly regress employed gnp unemployed armedforces
+capture noisily quietly estat imtest
+display "PIN y10.imtest.rc " _rc
+display "PIN y10.imtest " %10.5f r(chi2_h) " " r(df_h) " " %10.5f r(chi2_s) " " r(df_s) " " %10.5f r(chi2_k) " " r(df_k) " " %10.4f r(chi2_t) " " r(df_t)
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat hettest
+display "PIN y10.aw.het " _rc " " %10.6f r(chi2) " " r(df)
+capture noisily quietly estat hettest, iid
+display "PIN y10.aw.het.iid " _rc " " %10.6f r(chi2)
+capture noisily quietly estat hettest, rhs fstat
+display "PIN y10.aw.het.f " _rc " " %10.5f r(F) " " r(df_m) " " r(df_r)
+capture noisily quietly estat dwatson
+display "PIN y10.aw.dw " _rc " " %12.8f r(dw)
+capture noisily quietly estat imtest
+display "PIN y10.aw.imtest.rc " _rc
+capture noisily quietly estat bgodfrey
+display "PROBE y10.aw.bg.rc " _rc
+capture noisily quietly estat archlm
+display "PROBE y10.aw.arch.rc " _rc
+quietly regress employed gnp unemployed armedforces, vce(robust)
+capture noisily quietly estat archlm
+display "PIN y10.robust.arch.rc " _rc
+capture noisily quietly estat durbinalt
+display "PROBE y10.robust.durbinalt.rc " _rc
+use nile, clear
+quietly tsset year
+quietly regress flow L.flow L2.flow
+capture noisily quietly estat imtest, white
+display "PIN y10.nile.imtest " %10.5f r(chi2_h) " " %10.5f r(chi2_s) " " r(df_s) " " %10.5f r(chi2_k) " " %10.4f r(chi2_t) " " r(df_t) " " %10.5f r(chi2)
+quietly regress flow L.flow L2.flow
+capture noisily quietly estat durbinalt, lags(1 2)
+display "PIN y10.durbinalt.rc " _rc
+capture matrix drop y10a
+capture matrix y10a = r(chi2)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y10a[1,1]
+capture scalar zzpin2 = y10a[1,2]
+display "PIN y10.durbinalt " %10.7f zzpin " " %10.7f zzpin2
+capture noisily quietly estat durbinalt, small lags(1 2)
+capture matrix drop y10a
+capture matrix y10a = r(F)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y10a[1,1]
+capture scalar zzpin2 = y10a[1,2]
+display "PIN y10.durbinalt.small " %10.7f zzpin " " %10.7f zzpin2
+
 display "PIN z.done 1"

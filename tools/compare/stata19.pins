@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-seven runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-eight runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -328,6 +328,15 @@
 #       vif (3.10689) and ovtest (5.59605); estat imtest, white leaves
 #       r(chi2) 6.621423, r(df) 5 for the Nile regression, which is
 #       White's statistic.
+#   Run 38, against tea 1.6.114: 2120 agreed, 52 differed, all of them
+#     differences that stand or pins here with a tolerance.  Block y9
+#     agreed whole (10 pins): hettest 498 and bgodfrey 198 after robust
+#     or clustered standard errors; vif and ovtest after analytic
+#     weights; White's test.  Probes, each built to in 1.6.115: after
+#     vce(robust) archlm is 198, dwatson and imtest run; after aweights
+#     hettest is 2.4466946 (iid 1.5680566), dwatson 0.90199533, imtest
+#     101; the r() of estat imtest (chi2_h, chi2_s, chi2_k, chi2_t and
+#     their df); durbinalt 0.6197889 for the Nile regression.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2500,3 +2509,13 @@ PIN y8.vif.nocons.rc 301
 PIN y8.reset 5.4550147 3 9  0.0205611 tol=1e-5
 PIN y8.reset.rhs 1.452992 9 3  0.4183688 tol=1e-5
 PIN y8.nile.reset 0.5459236 3 92 tol=1e-5
+PIN y9.robust.het.rc 498
+PIN y9.robust.bg.rc 198
+PIN y9.robust.reset 0      5.455
+PIN y9.robust.vif 0    3.14087
+PIN y9.cluster.het.rc 498
+PIN y9.aw.vif 0    3.10689    2.63383    1.99510
+PIN y9.aw.reset 0      5.596 3 9
+PIN y9.white.rc 0
+PIN y9.white 6.8020 9   0.6577
+PIN y9.nile.white 6.6214 5   0.2504
