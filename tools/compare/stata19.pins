@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-nine runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Forty runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -348,6 +348,19 @@
 #     robust regression F for endogenous (1.1230072, 1.0313378) and a
 #     score test for overid (6.2729783): built to these in 1.6.116;
 #     r(singleresults) of firststage has an eighth column in Stata.
+#   Run 40, against tea 1.6.116: 2153 agreed, 52 differed, all of them
+#     differences that stand or pins here with a tolerance.  Block y11
+#     agreed whole (11 pins): the robust tests of estat endogenous and
+#     overid; overid's 498 and r(score); vif and ovtest after frequency
+#     weights; xtivreg with lagged instruments and with regressors
+#     after the parentheses.  Probes, each built to in 1.6.117: after
+#     vce(robust) the F of estat firststage is the robust one
+#     (13.805629); after clustered standard errors estat endogenous
+#     leaves the regression F alone, with clusters - 1 degrees of
+#     freedom; hettest after fweights is 287.7967259; after aweights
+#     bgodfrey is 4.7024083 and archlm 0.0215338, of the residuals as
+#     they are.  The eighth column of r(singleresults) is missing in
+#     both cases seen.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2552,3 +2565,14 @@ PIN y10.nile.imtest 6.62142    2.19717 2    1.44365    10.2622 8    6.62142
 PIN y10.durbinalt.rc 0
 PIN y10.durbinalt 0.6197889  2.2282915
 PIN y10.durbinalt.small 0.6197889  1.1141458
+PIN y11.robust.endog 0  1.1230072 0.2892718  1.0313378 0.3316616 1 11
+PIN y11.robust.overid 0  6.2729783 0.0434350 2
+PIN y11.robust.two.endog 0   2.084586   1.126058 2 10
+PIN y11.robust.two.overid 0   5.436848 1
+PIN y11.overid.score 7.0303357 0.0297428
+PIN y11.exact.overid.rc 498
+PIN y11.fw.vif 0    3.11183    2.63366    1.99733
+PIN y11.fw.reset 0    1163.77 3 1871
+PIN y11.xtiv.lag.rc 0
+PIN y11.xtiv.lag 190   0.25737138   0.25304510   0.06535768
+PIN y11.xtiv.lag2 0 180   0.23839020   0.27942548   0.04334834

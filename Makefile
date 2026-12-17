@@ -176,7 +176,7 @@ DECAF_EXCLUDE = src/regress.c src/arima.c src/tsinfer.c src/panel2.c \
                 src/sspace.c src/sspace_cmd.c src/dfactor.c src/kalman.c \
                 src/mle.c src/estcmd.c src/estimates.c src/estout.c \
                 src/outreg.c src/vce.c src/constraint.c src/wasm_linalg.c \
-                src/estat.c
+                src/estat.c src/table_cmd.c
 DECAF_SRC     = $(filter-out $(DECAF_EXCLUDE),$(SRC))
 DECAF_OBJDIR  = obj-decaf
 DECAF_OBJ     = $(patsubst src/%.c,$(DECAF_OBJDIR)/%.o,$(DECAF_SRC))

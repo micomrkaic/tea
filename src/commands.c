@@ -8093,7 +8093,7 @@ static int do_help(Cmd *c){
          "generate replace egen drop keep rename order aorder recode encode "
          "decode destring tostring split xtile label format ipolate"},
         {"explore",    "Explore & summarize",
-         "describe ds list summarize tabstat tabulate tab1 levelsof codebook count correlate "
+         "describe ds list summarize tabstat tabulate tab1 table levelsof codebook count correlate "
 #ifndef TEA_DECAF
          "corr pwcorr ttest isid duplicates"},
 #else
@@ -8574,6 +8574,7 @@ static int do_dofile(Cmd *c){
  * model without regressors.  The other subcommands of estat are not
  * there. */
 int estat_more(Cmd *c, const char *sub);
+int do_table(Cmd *c);
 static int do_estat(Cmd *c){
     char sub[32] = ""; sscanf(c->args, "%31s", sub);
     { char *cm = strchr(sub, ','); if(cm) *cm = 0; }
@@ -9025,6 +9026,10 @@ Disp TABLE[]={
         "xtabond y [x..], lags(1) noconstant [twostep robust|vce(robust) maxldep(#)] Arellano-Bond GMM; twostep robust: Windmeijer-corrected standard errors"},
     {"xtivreg",do_xtivreg,1,
         "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
+    {"table",do_table,0,"table rowvar [colvar] [if] [in] [, statistic(stat [varlist]).. nformat(%fmt [stat..]) nototals missing]\n"
+        "      frequencies, or the statistics asked for, by the levels of one or two variables (Stata 17's table)\n"
+        "      stats: frequency percent mean sd variance semean cv median min max range total count p1-p99 q1 q2 q3 iqr\n"
+        "      table (rowvar) (colvar) and table () (colvar) too; one variable to a dimension",1},
     {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))\n"
         "  after regress:  estat vif [, uncentered]   estat hettest [varlist] [, rhs iid fstat]   estat ovtest [, rhs]\n"
         "                  estat imtest [, white]   estat durbinalt [, lags(numlist) small]\n"
@@ -9179,6 +9184,7 @@ static const struct { const char *name; unsigned ok; } QUAL[] = {
     {"summarize",Q_ROWS|Q_W},{"sum",Q_ROWS|Q_W},{"su",Q_ROWS|Q_W},
     {"tabulate",Q_ROWS|Q_W},{"tab",Q_ROWS|Q_W},{"tab1",Q_ROWS|Q_W},
     {"collapse",Q_ROWS|Q_FW|Q_AW|Q_IW},
+    {"table",Q_ROWS},
     {"tabstat",Q_ROWS},{"ttest",Q_ROWS},{"correlate",Q_ROWS},{"corr",Q_ROWS},
     /* scatter, twoway: the weights size the markers and enter lfit and
      * qfit.  A line has none, and graph.c refuses them plot by plot: the

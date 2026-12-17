@@ -1,0 +1,122 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+=== frequencies ===
+
+ firm |  Frequency
+------+-----------
+    1 |         20
+    2 |         20
+    3 |         20
+    4 |         20
+------+-----------
+Total |         80
+------+-----------
+
+      | era
+  big |  early  late  Total
+------+--------------------
+small |     70    67    137
+  big |     30    33     63
+------+--------------------
+Total |    100   100    200
+------+--------------------
+200 2 2
+=== statistics ===
+
+  big |  mean(invest)  sd(invest)  Frequency  Percent
+------+----------------------------------------------
+small |      47.02438    31.73835        137    68.50
+  big |      361.1002    283.0133         63    31.50
+------+----------------------------------------------
+Total |      145.9582    216.8753        200   100.00
+------+----------------------------------------------
+
+      | era  (mean(invest))
+  big |     early      late     Total
+------+------------------------------
+small |  34.47129  60.13955  47.02438
+  big |  275.9933    438.47  361.1002
+------+------------------------------
+Total |  106.9279  184.9886  145.9582
+------+------------------------------
+
+                | era
+            big |    early     late    Total
+----------------+---------------------------
+          small |                           
+  mean(invest)  |    34.47    60.14    47.02
+  median(value) |   219.90   347.40   286.40
+            big |                           
+  mean(invest)  |   275.99   438.47   361.10
+  median(value) |  2185.75  2079.70  2132.20
+----------------+---------------------------
+          Total |                           
+  mean(invest)  |   106.93   184.99   145.96
+  median(value) |   365.20   648.75   517.95
+----------------+---------------------------
+
+      | era  (count(invest))
+  big |  early  late
+------+-------------
+small |     70    67
+  big |     30    33
+------+-------------
+
+               | era
+               |     early      late     Total
+---------------+------------------------------
+  mean(invest) |  106.9279  184.9886  145.9582
+  mean(value)  |  1019.248  1144.114  1081.681
+---------------+------------------------------
+
+  big |  p25(invest)  q3(invest)  iqr(invest)  total(invest)
+------+-----------------------------------------------------
+small |         26.9        63.2        36.28        6442.34
+  big |        135.2       499.6        364.4       22749.31
+------+-----------------------------------------------------
+Total |         33.4       140.4      106.955       29191.65
+------+-----------------------------------------------------
+   438.47
+   219.90
+=== missing values ===
+(5 real changes made, 5 to missing)
+
+  big |  Frequency
+------+-----------
+small |        137
+  big |         58
+------+-----------
+Total |        195
+------+-----------
+
+  big |  Frequency
+------+-----------
+small |        137
+  big |         58
+    . |          5
+------+-----------
+Total |        200
+------+-----------
+=== what is not there ===
+table: a third dimension is not built in tea
+198
+table: (big firm): more than one variable to a dimension is not built in tea
+198
+table: statistic(skewness): not a statistic tea has (frequency percent mean sd variance semean cv median min max range total count p1-p99 q1 q2 q3 iqr)
+198
+table: option contents is not built in tea (it has statistic(), nformat(), nototals, missing)
+198
+table: statistic(mean era): era is a string variable
+109
+table: variable nosuch not found
+111
+=== estat, to Stata's numbers of run 40 ===
+(longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
+    time: year
+    step: 1 unit
+8 13.805629 0.000689462 .
+1.0313378 0.32707493 1 14
+estat overid: after clustered standard errors Stata gives other tests; they are not built in tea
+198
+287.7967259 1
+4.7024083
+0.0215338

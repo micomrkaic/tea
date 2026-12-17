@@ -4075,3 +4075,45 @@ and all three after clustered standard errors.
 1163.7706; tea 3.11183 and 1163.7688 (the digits of this test: see
 v1.6.114).  Checked also against the same regression with the rows
 written out by `expand`.
+
+## Run 40; table; estat to Stata's numbers again (v1.6.117)
+
+Run 40 was of 1.6.116: 2153 pins agreed, 52 differed, every one a
+difference that stands or a pin recorded with a tolerance.  Block y11
+agreed whole (11 pins): the robust tests of `estat endogenous` and
+`overid`, `vif` and `ovtest` after frequency weights, and `xtivreg`
+with lagged instruments and with regressors after the parentheses.
+Rulings of 2026-12-17 (third set): the eighth column of
+`r(singleresults)` once known, tea's names kept; `bgodfrey` and
+`archlm` after analytic weights to Stata's numbers; `table`, the
+one-way and two-way forms first.
+
+### table
+
+`table rowvar [colvar]`, with `statistic()` as often as wanted,
+`nformat()`, `nototals`, `missing`; Stata's parentheses and the empty
+dimension `()`.  Fifteen statistics.  What it prints is tea's own
+layout, not Stata's; the numbers are those of `summarize` on the same
+cell (checked in the test).  Stata leaves a collection and nothing in
+r(), so the comparison file can pin only that each form runs.
+
+Not built, each with a message: more than one variable to a dimension,
+a third dimension, `result`/`var`/`statistic` as a dimension,
+`command()`, weights, the other options, `collect`.
+
+### estat, built to Stata's numbers of run 40
+
+- `estat firststage` after `vce(robust)`: the F is the robust one
+  (Stata 13.805629; tea the same), and no minimum eigenvalue is left.
+- `estat endogenous` after clustered standard errors: the regression F
+  alone, with clusters - 1 degrees of freedom (1.0313378, p 0.32707493;
+  tea the same).
+- `estat hettest` after frequency weights (287.7967259; the same).
+- `estat bgodfrey` and `estat archlm` after analytic weights, of the
+  residuals as they are (4.7024083 and 0.0215338; the same);
+  `durbinalt` built the same way, not yet seen in Stata.
+- `r(singleresults)` has Stata's eighth column, missing as in the two
+  cases Stata showed; what it holds elsewhere is not known.
+
+Still refused with a message: `estat firststage` and `estat overid`
+after clustered standard errors.

@@ -4880,4 +4880,75 @@ display "PIN y11.xtiv.lag " e(N) " " %12.8f _b[value] " " %12.8f _b[capital] " "
 capture noisily quietly xtivreg invest L.capital (value = L.value L2.value), fe
 display "PIN y11.xtiv.lag2 " _rc " " e(N) " " %12.8f _b[value] " " %12.8f _b[L.capital] " " %12.8f _se[value]
 
+* Y12. (tea from v1.6.117) estat to Stata's numbers of run 40: the
+* robust F of estat firststage, estat endogenous after clustered
+* standard errors, hettest after frequency weights, bgodfrey and archlm
+* after analytic weights; and table, which leaves nothing to pin but
+* that it runs.
+use longley, clear
+quietly tsset year
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat firststage
+capture matrix drop y12a
+capture matrix y12a = r(singleresults)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y12a[1,4]
+capture scalar zzpin2 = y12a[1,7]
+display "PIN y12.robust.first " %12.6f zzpin " " %12.9f zzpin2 " " colsof(y12a)
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(cluster year)
+capture noisily quietly estat endogenous
+display "PIN y12.cluster.endog " _rc " " %10.7f r(regF) " " %10.8f r(p_regF) " " r(regFdf_n) " " r(regFdf_d)
+capture noisily quietly estat overid
+display "PROBE y12.cluster.overid.rc " _rc
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y12.cluster.overid.r.`s' " %14.8g r(`s')
+}
+generate int y12fw = round(population)
+quietly regress employed gnp unemployed armedforces [fweight = y12fw]
+capture noisily quietly estat hettest
+display "PIN y12.fw.het " _rc " " %14.7f r(chi2) " " r(df)
+capture noisily quietly estat hettest, iid
+display "PIN y12.fw.het.iid " _rc " " %14.6f r(chi2)
+drop y12fw
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat bgodfrey, lags(1 2)
+capture matrix drop y12a
+capture matrix y12a = r(chi2)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y12a[1,1]
+capture scalar zzpin2 = y12a[1,2]
+display "PIN y12.aw.bg " %12.7f zzpin " " %12.7f zzpin2
+capture noisily quietly estat archlm
+capture matrix drop y12a
+capture matrix y12a = r(arch)
+scalar zzpin = .
+capture scalar zzpin = y12a[1,1]
+display "PIN y12.aw.arch " %12.7f zzpin
+capture noisily quietly estat durbinalt
+capture matrix drop y12a
+capture matrix y12a = r(chi2)
+scalar zzpin = .
+capture scalar zzpin = y12a[1,1]
+display "PIN y12.aw.durbinalt " _rc " " %12.7f zzpin
+* table: the forms tea has
+use grunfeld, clear
+generate byte y12big = value > 1000
+capture noisily quietly table firm
+display "PIN y12.table.one.rc " _rc
+capture noisily quietly table y12big firm
+display "PIN y12.table.two.rc " _rc
+capture noisily quietly table y12big, statistic(mean invest) statistic(sd invest) statistic(frequency) statistic(percent)
+display "PIN y12.table.stats.rc " _rc
+capture noisily quietly table (y12big) (firm), statistic(median invest) nformat(%9.2f) nototals
+display "PIN y12.table.paren.rc " _rc
+capture noisily quietly table () (y12big), statistic(mean invest value)
+display "PIN y12.table.colonly.rc " _rc
+capture noisily quietly table y12big, statistic(p25 invest) statistic(q3 invest) statistic(iqr invest) statistic(count invest) statistic(total invest) statistic(semean invest) statistic(cv invest) statistic(range invest) statistic(variance invest)
+display "PIN y12.table.names.rc " _rc
+drop y12big
+
 display "PIN z.done 1"
