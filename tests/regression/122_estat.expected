@@ -183,14 +183,15 @@ estat hettest: not built after a regression with weights
 estat ovtest: the data have changed since the regression was fitted (its residuals are not those of the data now)
 459
 estat vif: the regression has no constant; the factors about the mean are not defined (estat vif, uncentered)
-198
+301
 estat vif: with one regressor there is nothing to inflate its variance
 198
 estat hettest: nosuch: variable not found
 111
 estat vif: takes no variables (got flow)
 198
-estat imtest: not available; tea has  estat ic, vif, hettest, ovtest, dwatson, bgodfrey, archlm, summarize, vce
+estat imtest: the decomposition of the information matrix test is not built in tea;
+        estat imtest, white  gives White's test for heteroskedasticity
 198
 estat bgodfrey: lags(0): positive whole numbers
 198

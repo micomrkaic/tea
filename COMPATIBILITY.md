@@ -3935,3 +3935,52 @@ What they do that is tea's own way:
 Not built: `estat imtest`, `estat durbinalt`, `estat szroeter`; `small`
 of `bgodfrey`; `mtest()` of `hettest`; the `estat` subcommands of the
 other estimators.
+
+## Run 37; estat as Stata has it after weights and robust errors; White's test (v1.6.114)
+
+Run 37 was of 1.6.113: 2108 pins agreed, 54 differed.  Rulings of
+2026-12-16 (sixth set): after robust or clustered standard errors do
+what Stata does; build the tests after weights where Stata runs them,
+to its numbers; White's test now, the decomposition of `estat imtest`
+when Stata's numbers are there; then `estat` for `ivregress`.
+
+### Confirmed by run 37 (26 of the 31 pins of block y8)
+
+`estat vif`; `estat hettest` with the fitted values, `rhs`, a varlist,
+`iid` and `fstat` (and the names `r(df_m)`, `r(df_r)`); `estat dwatson`;
+`estat bgodfrey` with one and two lags and `nomiss0`; `estat archlm`;
+`estat summarize`; `estat vce` and its `correlation`.
+
+### Changed to what Stata does
+
+- `estat vif, uncentered`: `r(name_#)` of the constant is `_cons`; tea
+  said `intercept` (the table still does).
+- `estat vif` after `regress, noconstant`: error 301; tea said 198.
+- **After `vce(robust)` or `vce(cluster)`**: `estat hettest` is error
+  498 and `estat bgodfrey` error 198, as in Stata; tea ran both.
+  `ovtest` and `vif` run in both.
+- **After analytic weights** `estat vif` and `estat ovtest` are built,
+  weighted: Stata's 3.10689 and 5.59605 on the test regression, tea
+  3.10689 and 5.59606.  The other tests stay refused after weights
+  until their numbers in Stata are known (asked in run 38), and all of
+  them after frequency, sampling and importance weights.
+
+### Ramsey's RESET: the sixth digit
+
+Three pins of `estat ovtest` differ from Stata's in the sixth or
+seventh digit (5.4550030 against 5.4550147).  tea's number is what
+three stable computations give apart: least squares by QR on the raw
+powers of the fitted values, on powers about the mean, and on powers
+scaled to [0,1].  A regression on raw fourth powers is badly
+conditioned, and solving it through the cross-product matrix gives
+5.41.  The pins are in `stata19.pins` at Stata's values with a
+tolerance of 1e-5.
+
+### White's test
+
+`estat imtest, white`: N R2 of the squared residuals on the
+regressors, their squares and cross products.  Stata's `r(chi2)` and
+`r(df)` for the test regression on the Nile, 6.621423 and 5, are tea's.
+`estat imtest` without the option is refused with a message: the
+decomposition is not built.  Run 38 asks Stata for the names and
+values of everything it leaves in r().

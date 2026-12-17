@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-six runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-seven runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -309,6 +309,25 @@
 #     smethod(filter), which Stata refuses (184) and tea makes (2 return
 #     codes, 3 results): they stand, by ruling of 2026-12-16 ("More than
 #     Stata").
+#   Run 37, against tea 1.6.113: 2108 agreed, 54 differed: the 26 that
+#     stand, the 23 of blocks y2 to y5 here with a tolerance, and 5 of
+#     block y8 (estat after regress; 26 of its 31 pins agreed: vif,
+#     hettest in its four forms, dwatson, bgodfrey, archlm, summarize,
+#     vce).  The 5:
+#     y8.vif.unc: r(name_#) of the constant is _cons in Stata; tea said
+#       intercept.  _cons from 1.6.114.
+#     y8.vif.nocons.rc: 301 in Stata; tea said 198.  301 from 1.6.114.
+#     y8.reset, y8.reset.rhs, y8.nile.reset: Ramsey's RESET, in the
+#       sixth or seventh digit (5.4550030 against 5.4550147).  tea's is
+#       the number three stable computations give apart (QR on the raw
+#       powers, on powers about the mean, on powers scaled to [0,1]);
+#       the regression on raw fourth powers is ill-conditioned.  Here at
+#       Stata's values with a tolerance.
+#     Probes: after vce(robust) Stata refuses hettest (498) and bgodfrey
+#       (198) and runs ovtest and vif; after aweights it runs hettest,
+#       vif (3.10689) and ovtest (5.59605); estat imtest, white leaves
+#       r(chi2) 6.621423, r(df) 5 for the Nile regression, which is
+#       White's statistic.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2450,3 +2469,34 @@ PIN y7.ratio.rc 0
 PIN y7.ratio.ll -633.46493
 PIN y7.ratio.ratio 0.100000
 PIN y7.ratio.varobs 15036.3
+PIN y8.vif.rc 0
+PIN y8.vif 3.140867     2.596610     2.058847 gnp armedforces
+PIN y8.het.rc 0
+PIN y8.het 2.8009247 1  0.0942100
+PIN y8.het.rhs 5.6070960 3  0.1323716
+PIN y8.het.iid 1.2729315 1  0.2592174
+PIN y8.het.vars 2.3886210 2  0.3029127
+PIN y8.het.f.rc 0
+PIN y8.het.f 1.6932674  0.2141791
+PIN y8.reset.rc 0
+PIN y8.dw.rc 0
+PIN y8.dw 0.90408479 4 16
+PIN y8.bg.rc 0
+PIN y8.bg1 4.7140841  0.0299165
+PIN y8.bg2 4.7529056  0.0928795 2
+PIN y8.bg2.nomiss0 4.4458370
+PIN y8.arch.rc 0
+PIN y8.arch 0.01756377   0.80814551
+PIN y8.summ.rc 0
+PIN y8.summ 4 4   387.698437    99.394938
+PIN y8.vce.rc 0
+PIN y8.vce -0.77612227
+PIN y8.nile.bg 0.6419304    2.4064941
+PIN y8.nile.dw 2.03074257 3 98
+PIN y8.nile.arch 1.2600766
+PIN y8.nile.het 0.1810459  0.6704759
+PIN y8.vif.unc 54.11359     35.73967     32.87033 _cons
+PIN y8.vif.nocons.rc 301
+PIN y8.reset 5.4550147 3 9  0.0205611 tol=1e-5
+PIN y8.reset.rhs 1.452992 9 3  0.4183688 tol=1e-5
+PIN y8.nile.reset 0.5459236 3 92 tol=1e-5
