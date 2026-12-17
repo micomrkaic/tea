@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-four runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-five runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -273,6 +273,31 @@
 #     every parameter fixed, and 184 for noerror on an equation of a
 #     model written with e. terms, which tea had ignored (tea returns
 #     184 from 1.6.111).  The block is rewritten for run 35.
+#   Run 35, against tea 1.6.111: 2062 agreed, 50 differed: the 20 that
+#     stand, the 23 of blocks y2 to y5 here with a tolerance, and 7 of
+#     block y6.  Confirmed (23 pins): predict's xb, residuals and
+#     rstandard one-step, xb and residuals smoothed; the names in the
+#     error form; 184 for noerror with e. terms; a random walk with a
+#     variable in its state equation.  The 7:
+#     y6.fixed.rc: every parameter fixed, Stata 3200, tea fits it.
+#       Stands, by ruling.
+#     y6.ll.y6xs, y6.ll.y6xms: rmse() of xb is the root of Z P Z' + H in
+#       Stata; tea had Z P Z' alone.  tea has Stata's from 1.6.112; here
+#       at Stata's values.
+#     y6.ll.y6xf, y6.ll.y6xfs, y6.ll.y6rf: Stata makes no xb and no
+#       residuals with smethod(filter); tea does.  Not here: awaits a
+#       ruling.
+#     y6.statex.ll: a stationary state with a variable in its equation.
+#       Stata -635.00071, tea -634.79488: another start.  Stata's is the
+#       state of the period before the sample at the mean it has with
+#       the variable at its sample mean (found by maximizing under
+#       seven candidate starts apart; this one gives -635.00071, the
+#       others are 0.003 or more away).  tea has it from 1.6.112; here
+#       at Stata's value.
+#     Probes: rstandard with smethod(smooth) is 184 in Stata (tea said
+#       198; 184 from 1.6.112); rmse() of smoothed residuals is that of
+#       smoothed xb; e(b) of the model with a variable is
+#       u:L.u u:y6t u:_cons u:e.u flow:u, as tea has it.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2371,3 +2396,29 @@ PIN y5.arima.se.sigma 10.28095271 tol=1e-3
 PIN y5.arima.se.ar 0.08670758048 tol=1e-3
 PIN y6.cov.order 5
 PIN y6.cov.bracket 0
+PIN y6.ll.rc 0
+PIN y6.ll.ll -633.46456
+PIN y6.ll.xb.rc 0
+PIN y6.ll.res.rc 0
+PIN y6.ll.rstd.rc 0
+PIN y6.ll.y6x 99       118.8581       859.2980       819.6342
+PIN y6.ll.y6r 99       144.0573       -38.2980       -79.6342
+PIN y6.ll.y6rs 99         3.7297       143.5265       143.5265
+PIN y6.ll.y6z 99         1.0015        -0.2668        -0.5548
+PIN y6.ll.y6xm 100       106.1471       834.7630       798.3673
+PIN y6.ll.y6rm 100       113.2533       -13.7630       -58.3673
+PIN y6.ar.rc 0
+PIN y6.ar.ll -639.95216
+PIN y6.ar.y6x 100        920.365         85.182
+PIN y6.ar.y6z 100         -0.009          1.005
+PIN y6.ar.y6s 100        919.350        169.228
+PIN y6.names.error.same 0
+PIN y6.names.error.three 3
+PIN y6.noerror.rc 184
+PIN y6.statex.rw.rc 0
+PIN y6.statex.rw.ll -648.23535
+PIN y6.statex.rw.b -5.0000
+PIN y6.statex.rc 0
+PIN y6.ll.y6xs 99         3.7297       143.5265       143.5265
+PIN y6.ll.y6xms 100         1.0307       132.0049       138.3137
+PIN y6.statex.ll -635.00071

@@ -25,7 +25,8 @@ quietly sspace (u L.u one e.u, state noconstant) (flow u, noconstant), constrain
 scalar lla = e(ll)
 quietly sspace (u L.u e.u, state) (flow u, noconstant), constraints(3)
 display "a variable that is 1 = the constant: " (abs(lla - e(ll)) < 1e-5)
-* a trend: the state starts at the mean it would have were the variable at its first value for ever
+* a trend.  The start is Stata's (run 35; v1.6.112): the period before the sample the state is at
+* the mean it has with the variable at its sample mean, and the first period is one step from there
 quietly sspace (u L.u tt e.u, state) (flow u, noconstant), constraints(3)
 scalar ll = e(ll)
 scalar phi = [u]L.u
@@ -37,7 +38,8 @@ generate double lt = -0.5*(ln(2*_pi) + 2*ln(sg) + (e/sg)^2)
 quietly summarize lt
 scalar rest = r(sum)
 scalar v0 = sg^2/(1 - phi^2)
-scalar m0 = (c0 + g*tt[1])/(1 - phi)
+quietly summarize tt
+scalar m0 = phi*(c0 + g*r(mean))/(1 - phi) + c0 + g*tt[1]
 display "the likelihood by hand, 99 periods and the first: " (abs(rest - 0.5*(ln(2*_pi) + ln(v0) + (flow[1] - m0)^2/v0) - ll) < 1e-6)
 predict xb1
 generate double d = abs(xb1 - (phi*L.flow + c0 + g*tt))

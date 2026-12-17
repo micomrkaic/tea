@@ -9030,6 +9030,7 @@ Disp TABLE[]={
     {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))",1},
     {"sspace",do_sspace,1,
         "sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..\n"
+        "      constraints may name the variances: [/state]var(s) = 0.25, [/state]var(s) = 0.1*[/observable]var(y)\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
         "      linear state-space models; diffuse = nonstationary initialization\n"
         "      the error form:  sspace (s L.s.. x.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"

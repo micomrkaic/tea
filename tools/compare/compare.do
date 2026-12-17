@@ -4308,10 +4308,13 @@ display "PIN y6.ll.res.rc " _rc
 capture predict double y6z, rstandard
 display "PIN y6.ll.rstd.rc " _rc
 capture predict double y6xf, xb smethod(filter) rmse(y6xfs)
+display "PIN y6.ll.xb.filter.rc " _rc
 capture predict double y6xm, xb smethod(smooth) rmse(y6xms)
 capture predict double y6rf, residuals smethod(filter)
-capture predict double y6rm, residuals smethod(smooth)
-foreach v in y6x y6xs y6r y6rs y6z y6xf y6xfs y6xm y6xms y6rf y6rm {
+display "PIN y6.ll.res.filter.rc " _rc
+capture predict double y6rm, residuals smethod(smooth) rmse(y6rms)
+display "PIN y6.ll.res.smooth.rc " _rc
+foreach v in y6x y6xs y6r y6rs y6z y6xf y6xfs y6xm y6xms y6rf y6rm y6rms {
     capture confirm variable `v'
     if _rc == 0 {
         quietly summarize `v'
@@ -4322,17 +4325,9 @@ foreach v in y6x y6xs y6r y6rs y6z y6xf y6xfs y6xm y6xms y6rf y6rm {
     }
 }
 capture predict double y6q1, rstandard smethod(smooth)
-display "PROBE y6.rstd.smooth.rc " _rc
-capture predict double y6q2, residuals smethod(smooth) rmse(y6q3)
-display "PROBE y6.res.smooth.rmse.rc " _rc
-capture confirm variable y6q3
-if _rc == 0 {
-    display "PROBE y6.res.smooth.rmse.value " %18.10g y6q3[50] " with e.flow " %18.10g _b[flow:e.flow] " and rmse of smoothed xb " %18.10g y6xms[50]
-}
-capture confirm variable y6q1
-if _rc == 0 {
-    display "PROBE y6.rstd.smooth.value " %18.10g y6q1[50]
-}
+display "PIN y6.rstd.smooth.rc " _rc
+capture predict double y6q2, rstandard smethod(filter)
+display "PIN y6.rstd.filter.rc " _rc
 capture drop y6*
 * an AR(1) with a mean; xb and the residuals are arima's
 constraint drop _all
@@ -4394,15 +4389,51 @@ capture noisily quietly sspace (u L.u y6t e.u, state) (flow u, noconstant), cons
 local zzrc = _rc
 display "PIN y6.statex.rc `zzrc'"
 display "PIN y6.statex.ll " %14.5f e(ll)
-if `zzrc' == 0 {
-    local zzn ""
-    capture local zzn : colfullnames e(b)
-    display "PROBE y6.statex.names `zzn'"
-    capture matrix y6b = e(b)
-    capture display "PROBE y6.statex.ll " %18.10f e(ll)
-    capture display "PROBE y6.statex.b " %18.12g y6b[1,1] " " %18.12g y6b[1,2] " " %18.12g y6b[1,3] " " %18.12g y6b[1,4] " " %18.12g y6b[1,5]
-}
+* (run 35: Stata's log likelihood, -635.00071, is that of a state that
+* is, the period before the sample, at the mean it has with the variable
+* at its sample mean; tea from v1.6.112.  The estimates, to see it again.)
+matrix y6b = e(b)
+display "PIN y6.statex.b " %12.4f y6b[1,1] " " %12.3f y6b[1,2] " " %12.3f y6b[1,3] " " %12.3f abs(y6b[1,4])
+capture predict double y6x1
+scalar zzpin = .
+capture scalar zzpin = y6x1[1]
+display "PIN y6.statex.xb1 " %12.3f zzpin
+capture drop y6x1
+* two variables, and a sample that starts later
+capture noisily quietly sspace (u L.u y6t y6dam e.u, state) (flow u, noconstant) if year >= 1880, constraints(1)
+display "PIN y6.statex2.rc " _rc
+display "PIN y6.statex2.ll " %14.5f e(ll)
+display "PIN y6.statex2.n " e(N)
 drop y6t y6dam
+constraint drop _all
+
+* Y7. constraints on the variances of the covariance form of sspace
+* (tea from v1.6.112): one fixed at a number, two tied by a ratio.
+use nile, clear
+quietly tsset year
+constraint drop _all
+constraint 1 [lev]L.lev = 1
+constraint 2 [flow]lev = 1
+constraint 3 [/state]var(lev) = 1444
+constraint 4 [/state]var(lev) = 0.1*[/observable]var(flow)
+capture noisily quietly sspace (lev L.lev, state noconstant) (flow lev, noconstant), constraints(1 2 3) covstate(diagonal)
+display "PIN y7.fix.rc " _rc
+display "PIN y7.fix.ll " %14.5f e(ll)
+scalar zzpin = .
+capture scalar zzpin = _b[/state:var(lev)]
+display "PIN y7.fix.var " zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[/observable:var(flow)]
+display "PIN y7.fix.varobs " %12.1f zzpin
+capture noisily quietly sspace (lev L.lev, state noconstant) (flow lev, noconstant), constraints(1 2 4) covstate(diagonal)
+display "PIN y7.ratio.rc " _rc
+display "PIN y7.ratio.ll " %14.5f e(ll)
+scalar zzpin = .
+capture scalar zzpin = _b[/state:var(lev)]/_b[/observable:var(flow)]
+display "PIN y7.ratio.ratio " %10.6f zzpin
+scalar zzpin = .
+capture scalar zzpin = _b[/observable:var(flow)]
+display "PIN y7.ratio.varobs " %12.1f zzpin
 constraint drop _all
 
 display "PIN z.done 1"

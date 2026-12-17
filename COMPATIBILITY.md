@@ -3832,3 +3832,56 @@ of the test model).
 ### The command line
 
 `tea -h` and `tea -help` print the help.
+
+## Run 35; Stata's rmse and start; constraints on variances (v1.6.112)
+
+Run 35 was of 1.6.111: 2062 pins agreed, 50 differed.  Rulings of
+2026-12-16 (fourth set): a model with every parameter fixed stays;
+constraints on the variances of the covariance form, after run 35;
+Stata's start for a state with variables, if it differs.
+
+### Confirmed by run 35
+
+`predict` after `sspace`: `xb`, `residuals` and `rstandard` one-step,
+`xb` and `residuals` smoothed, and the diffuse period.  The names
+`_b[u:L.u]`, `[u]_cons`, `_b[u:e.u]` in the error form.  184 for
+`noerror` with `e.` terms.  A random walk with a variable in its state
+equation (log likelihood and coefficient).  The order of `e(b)` with a
+variable: the lagged state, the variable, the constant, the error.
+
+### Changed to what Stata does
+
+- **`rmse()` of `xb`** is the root of Z P Z' + H: the uncertainty of
+  the states and the variance of the observation's error.  tea had
+  Z P Z' alone (ruling: follow Stata).  For the local level of the
+  Nile, one step ahead in 1920: 143.53, was 74.17.
+- **`rmse()` of the residuals** is the same number, with every
+  `smethod()`; with `smooth` tea refused it.
+- **`rstandard` with `smethod(smooth)` or `(filter)`** is error 184;
+  tea said 198.
+- **The start of a stationary state whose equation has a variable.**
+  Stata's log likelihood for the test model is -635.00071; 1.6.111 gave
+  -634.79488, the maximum under another start.  Seven candidate starts
+  were maximized apart; one gives -635.00071 and the others are 0.003
+  or more away: the period before the sample the state is at the mean
+  it has with the variable at its mean over the sample, and the first
+  period is one step from there.  tea starts so now.  Run 36 has the
+  estimates and a second model, to see it again.
+
+### Open: xb and residuals with smethod(filter)
+
+Stata makes neither (run 35: no variable; the return code is pinned
+in run 36).  tea makes both.  They are not in `stata19.pins`.
+
+### Constraints on the variances of the covariance form
+
+`[/state]var(u) = 0.25` fixes a variance; `[/state]var(u) =
+0.1*[/observable]var(y)` ties two by a ratio.  Read as relations
+between logarithms: several may be combined (one fixed and tied to
+another fixes both), one said twice counts once, two that contradict
+are refused.  Checks: against the error form with the coefficient of
+the error fixed at the root (the log likelihood to 1e-5), for one
+fixed, for a ratio, and for both fixed.  With every parameter fixed
+the filter runs, as in the error form.  Not built, and said so: a
+constraint that mixes a variance with a coefficient, or three
+variances.
