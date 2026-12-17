@@ -4,8 +4,13 @@ panel id: firm
     step: 1 unit
 (10 missing values generated)
 === a lagged instrument ===
-Panel IV regression, fixed effects (within)    Observations    =      190
-Panel variable: firm                             Number of panels=       10
+Panel IV regression, fixed effects (within)     Observations     =      190
+Panel variable: firm                            Number of panels =       10
+R-squared:  within  = 0.5972                    Obs per panel: min =       19
+            between = 0.8526                                   avg =     19.0
+            overall = 0.7953                                   max =       19
+Wald chi2(2) = 1199.72                          Prob > chi2      =   0.0000
+corr(u_i, Xb) = -0.8874
 ------------------------------------------------------------------------------
       invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
 -------------+----------------------------------------------------------------
@@ -13,6 +18,10 @@ Panel variable: firm                             Number of panels=       10
      capital |   0.253045   0.0369553    6.85  0.000      0.180614    0.325476
        _cons |   -206.342     63.9238   -3.23  0.001      -331.631    -81.0539
 ------------------------------------------------------------------------------
+     sigma_u |  213.79129
+     sigma_e |  68.975055
+         rho | 0.90572423   (fraction of variance due to u_i)
+F test that all u_i = 0:  F(9, 178) = 29.62   Prob > F = 0.0000
 Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
 the same as with the lag made by hand: 1 190
 === the regressors after the parentheses ===
