@@ -43,12 +43,24 @@ Minimum eigenvalue statistic (Cragg-Donald) = 9.3959
 2.0326572 0.7837601 2 10
 5.6884717 6.7199697 1
 === what is not there ===
-(no overidentifying restrictions: as many instruments as instrumented variables)
-0
+estat overid: no overidentifying restrictions (as many instruments as instrumented variables)
+498
 0.6178031 0.4725171
-estat endogenous: after robust or clustered standard errors Stata gives other tests; they are not built in tea
+
+Tests of endogeneity (robust to heteroskedasticity)
+  H0: the instrumented variables are exogenous
+
+  Robust score chi2(1)        =     1.123   (p = 0.2893)
+  Robust regression F(1,11)  =    1.0313   (p = 0.3317)
+1.1230072 0.2892718 1.0313378 0.3316616 1 11
+
+Test of overidentifying restrictions (robust to heteroskedasticity)
+
+  Score chi2(2) =   6.27298  (p = 0.0434)
+6.2729783 0.0434350 2
+estat firststage: after robust standard errors Stata gives other tests; they are not built in tea
 198
-estat overid: after robust or clustered standard errors Stata gives other tests; they are not built in tea
+estat endogenous: after clustered standard errors Stata gives other tests; they are not built in tea
 198
 estat endogenous: the test of some of the instrumented variables is not built; without a list it tests all
 198

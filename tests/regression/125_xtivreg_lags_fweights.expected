@@ -1,0 +1,37 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+panel id: firm
+    time: year
+    step: 1 unit
+(10 missing values generated)
+=== a lagged instrument ===
+Panel IV regression, fixed effects (within)    Observations    =      190
+Panel variable: firm                             Number of panels=       10
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      t p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+     capital |   0.253045   0.0369553    6.85  0.000      0.180118    0.325972
+       value |   0.257371   0.0653577    3.94  0.000      0.128396    0.386347
+       _cons |   -206.342     63.9238   -3.23  0.001      -332.488    -80.1962
+------------------------------------------------------------------------------
+Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
+the same as with the lag made by hand: 1 190
+=== the regressors after the parentheses ===
+before or after is the same model: 1
+and not the model without it: 1
+=== operators everywhere ===
+180  0.238390  0.279425
+
+Dataset in memory
+  observations: 200
+  variables:    6
+xtivreg: L.nosuch: variable not found
+111
+xtivreg: one (endog = instruments) group
+198
+=== estat after frequency weights ===
+(longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
+  3.11183   2.63366   1.99733
+  1163.77 3 1871
+(1862 observations created)
+  3.11183
+  1163.77 3 1871

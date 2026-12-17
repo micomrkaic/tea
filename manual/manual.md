@@ -1394,8 +1394,16 @@ the demeaned system, with `df = N - K - N_g` for the absorbed means.
 `xtivreg, fe`).  Only the fe estimator is implemented; `re` is
 staged.  `e(N)` and `e(N_g)` are stored.  The constant is reported as
 Stata reports it for the fe estimator (the mean of the dependent
-variable less the fitted means).  An instrument must be a variable
-(`L.x` is not taken: generate it).
+variable less the fitted means).
+
+The exogenous regressors may stand before the parentheses or after
+them, and every list takes time-series operators:
+
+    xtivreg y (x = L.x L2.x) w L.w, fe
+
+(From v1.6.116.  Until then `L.x` in a list was "not found", and what
+was written after the parentheses was not read: `xtivreg y (x = z) w,
+fe` fitted the model without `w` and said nothing.)
 
 ## `xtabond`: Arellano-Bond dynamic panel GMM
 
@@ -2043,8 +2051,10 @@ the fit's -- the data have changed since -- it says so and stops.
 They are for `regress`.  After analytic weights `vif`, `ovtest` and
 `hettest` are the weighted ones and `dwatson` is that of the residuals,
 as in Stata; `imtest` is refused there as in Stata (101), and
-`bgodfrey`, `durbinalt` and `archlm` are not built after weights, nor
-any of them after other kinds of weights.  After robust or clustered
+`bgodfrey`, `durbinalt` and `archlm` are not built after weights.
+After frequency weights `vif` and `ovtest` are built (the regression of
+the rows written out); the others not, nor any after sampling or
+importance weights.  After robust or clustered
 standard errors `hettest` (error 498), `bgodfrey`, `durbinalt` and
 `archlm` (198) are refused, as in Stata; the others do not depend on
 the standard errors.
@@ -2105,8 +2115,10 @@ minimum and maximum; `estat vce` leaves `r(V)`.
     estat endogenous                // is y2 endogenous?
     estat overid                    // are the extra instruments valid?
 
-(From v1.6.115; for two-stage least squares with the conventional
-covariance matrix.)
+(From v1.6.115, for two-stage least squares.  With the conventional
+covariance matrix the tests are the ones below; after `vce(robust)`
+`estat endogenous` and `estat overid` give Stata's robust tests, from
+v1.6.116.)
 
 - **`estat firststage`**: for each instrumented variable its regression
   on all the instruments: $R^2$, adjusted $R^2$, the partial $R^2$ of
@@ -2129,8 +2141,15 @@ covariance matrix.)
   variables.  Results: `r(sargan)`, `r(p_sargan)`, `r(basmann)`,
   `r(p_basmann)`, `r(df)`.
 
-After robust or clustered standard errors Stata reports other tests
-(Wooldridge's); they are not built, and the three subcommands say so.
+After `vce(robust)`, as in Stata: `estat endogenous` gives the robust
+score test, $\chi^2(p)$ (`r(r_score)`, `r(p_r_score)`), and the robust
+regression $F$, the test of the first-stage residuals added to the
+regression with the HC1 covariance matrix (`r(regF)`, `r(p_regF)`,
+`r(regFdf_n)`, `r(regFdf_d)`); `estat overid` gives Wooldridge's score
+test (`r(score)`, `r(p_score)`, `r(df)`).  `estat firststage` after
+`vce(robust)`, and all three after clustered standard errors, are not
+built and say so.  With as many instruments as instrumented variables
+`estat overid` is error 498, as in Stata.
 `ivregress` leaves `e(instd)`, `e(insts)` and `e(exogr)` as Stata does.
 
 Not built: `estat szroeter`, the test of a subset in `estat
