@@ -4359,3 +4359,30 @@ stands.)
 and tea 1.6.120 already had Stata's numbers.
 
 Block y16 (4 pins and probes) is not yet run in Stata.
+
+## Run 45 (v1.6.122)
+
+Run 45 was of 1.6.121: 2249 pins agreed, 53 differed, and every one of
+the 53 is a difference that stands or a pin with a tolerance.  Block
+y16 agreed whole.  Rulings of 2026-12-17 (eighth set): `stack` runs
+without `clear`, as Stata does; no new command is queued.
+
+With this run every result `compare.do` prints is either confirmed in
+Stata (2287 of 2302) or one of the fifteen that stand (thirteen
+differences and the two of `ucm`).  Nothing is waiting for a run.
+
+### xpose: no difference after all
+
+1.6.120 recorded, from Stata's manual, that `xpose` stores float unless
+`promote` is given, and the ruling was to keep full precision and list
+the difference.  Run 45 tried it three ways (variables entered as
+double, as float, and with `promote`): Stata's new variables were
+`double` each time and 57.2 came back as 57.200000000000003, tea's
+value to the last digit.  There is no difference to list.
+
+### xtivreg, re vce(robust): e(df_rz)
+
+Stata's `e(df_rz)` is 10, the number of panels, under `vce(robust)`
+without `small` as with it; tea had N less the slopes.  Corrected.
+The pin `y16.re.robust.dfrz` is in `stata19.pins` at the values of
+Stata's probe (10, rank 3, chi2 132.37182), which are tea's.

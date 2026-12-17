@@ -713,8 +713,9 @@ static int xtiv_re(Cmd *c, const char *dep, const char *pname, const char *endl,
      * (Stata's e(F) 257.856352 and e(df_r) 188 of run 42) */
     /* with small and vce(robust) together Stata's e(df_r) is the number
      * of panels (10 on the Grunfeld panel, run 43) */
-    /* (and e(df_rz) with it, run 44) */
-    long dfr = small && robust ? Ng : n - dfm, dfrz = dfr;
+    /* e(df_rz) is the number of panels under vce(robust) with small or
+     * without it (runs 44 and 45) */
+    long dfr = small && robust ? Ng : n - dfm, dfrz = robust ? Ng : n - dfm;
     double Fst = dfm > 0 ? chi2/dfm : 0;
     double pchi = dfm > 0 ? (small ? gsl_cdf_fdist_Q(Fst, (double)dfm, (double)dfr)
                                    : gsl_cdf_chisq_Q(chi2, (double)dfm)) : 1.0;

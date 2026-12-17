@@ -5344,6 +5344,7 @@ display "PIN y16.re.small.robust " _rc " " e(df_r) " " e(df_rz) " " %12.6g e(m_p
 capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe small vce(robust)
 display "PIN y16.fe.small.robust " _rc " " e(rank) " " %12.5f e(F) " " %12.6g e(F_p) " " e(df_r)
 capture noisily quietly xtivreg invest capital (value = L.value L2.value), re vce(robust)
+display "PIN y16.re.robust.dfrz " _rc " " e(df_rz) " " e(rank) " " %12.5f e(chi2)
 local zzs ""
 capture local zzs : e(scalars)
 foreach s of local zzs {

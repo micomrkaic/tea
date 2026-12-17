@@ -39,7 +39,7 @@ drop p
 xtivreg invest capital (value = L.value L2.value), fe vce(robust)
 display "robust ok: " (abs(_se[value] - .02552553) < 1e-7) * (abs(_se[capital] - .03630739) < 1e-7) * (abs(_se[_cons] - 27.207397) < 1e-5) "  `e(vce)'"
 quietly xtivreg invest capital (value = L.value L2.value), re vce(robust)
-display "re robust, panels of different lengths: " %10.8f _se[value] "  thta " %6.4f e(thta_min) " " %6.4f e(thta_max) "  theta: " e(theta) "  Tcon " e(Tcon)
+display "re robust, panels of different lengths: " %10.8f _se[value] "  thta " %6.4f e(thta_min) " " %6.4f e(thta_max) "  theta: " e(theta) "  Tcon " e(Tcon) "  df_rz " e(df_rz) "  chi2 ok " (abs(e(chi2) - 132.37182) < 1e-5)
 display "=== 3. estat firststage after clustered standard errors ==="
 sysuse longley, clear
 quietly tsset year

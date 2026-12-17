@@ -99,7 +99,7 @@ F test that all u_i = 0:  F(9, 154) = 31.40   Prob > F = 0.0000
 Standard errors: robust, clustered on firm
 Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
 robust ok: 1  robust
-re robust, panels of different lengths: 0.03070639  thta 0.7783 0.8413  theta: .  Tcon 0
+re robust, panels of different lengths: 0.03070639  thta 0.7783 0.8413  theta: .  Tcon 0  df_rz 10  chi2 ok 1
 === 3. estat firststage after clustered standard errors ===
 (longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
 
