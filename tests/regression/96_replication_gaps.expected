@@ -125,10 +125,10 @@ value            double   %9.0g      L5.Market value of the firm (millions)
 -------------------------------------------------------------
 line 155: `: var label nosuch': variable label: variable nosuch not found
 198
-line 157: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display)
+line 157: `: nonsense thing': not an extended macro function tea has inside a line (it has: variable label, value label, label, type, format, sortedby, word, length, display, colnames, rownames)
 198
 line 159: global z: that extended macro function is not one tea has for globals
-    (it has: word, variable label, value label, label, type, format, sortedby, length, display)
+    (it has: word, variable label, value label, label, type, format, sortedby, length, display, colnames, rownames)
 198
 200 .93 []
 regress invest 200 198

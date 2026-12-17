@@ -4951,4 +4951,127 @@ capture noisily quietly table y12big, statistic(p25 invest) statistic(q3 invest)
 display "PIN y12.table.names.rc " _rc
 drop y12big
 
+* Y13. (tea from v1.6.118) xtivreg, re: G2SLS, EC2SLS and nosa on the
+* balanced panel, on one with panels of different lengths and with a
+* regressor that does not vary within the panels; re as the default
+* estimator; the order of e(b); z statistics after fe, t with small.
+use grunfeld, clear
+quietly xtset firm year
+capture noisily quietly xtivreg invest capital (value = L.value), re
+display "PIN y13.re.rc " _rc
+display "PIN y13.re.b " e(N) " " e(N_g) " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[_cons]
+display "PIN y13.re.se " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons]
+display "PIN y13.re.comp " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f e(rho)
+display "PIN y13.re.fit " %12.4f e(chi2) " " e(df_m) " " %10.7f e(r2_w) " " %10.7f e(r2_b) " " %10.7f e(r2_o)
+local zzn : colnames e(b)
+display "PIN y13.re.names `zzn'"
+display "PROBE y13.re.model `e(model)' `e(chi2type)' `e(vce)'"
+display "PROBE y13.re.theta " %10.7f e(thta_min) " " %10.7f e(thta_5) " " %10.7f e(thta_50) " " %10.7f e(thta_95) " " %10.7f e(thta_max)
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y13.re.e.`s' " %14.8g e(`s')
+}
+capture noisily quietly test capital
+scalar zzpin = .
+capture scalar zzpin = r(chi2)
+display "PIN y13.re.test " %12.6f zzpin " " r(df)
+capture drop y13xb
+capture noisily quietly predict double y13xb
+quietly summarize y13xb
+display "PIN y13.re.xb " r(N) " " %12.6f r(mean) " " %12.6f r(sd)
+drop y13xb
+foreach o in ue xbu u e {
+    capture drop y13p
+    capture noisily quietly predict double y13p, `o'
+    local zzrc = _rc
+    scalar zzpin = .
+    scalar zzpin2 = .
+    if `zzrc' == 0 {
+        quietly summarize y13p
+        scalar zzpin = r(mean)
+        scalar zzpin2 = r(sd)
+    }
+    display "PROBE y13.re.predict.`o' " `zzrc' " " %12.6f zzpin " " %12.6f zzpin2
+}
+capture drop y13p
+capture noisily quietly xtivreg invest capital (value = L.value)
+display "PIN y13.default " _rc " " %12.8f _b[value] " " %12.6f e(sigma_u)
+capture noisily quietly xtivreg invest capital (value = L.value), re ec2sls
+display "PIN y13.ec.b " _rc " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[_cons]
+display "PIN y13.ec.se " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons] " " %12.4f e(chi2)
+display "PROBE y13.ec.model `e(model)'"
+capture noisily quietly xtivreg invest capital (value = L.value), re nosa
+display "PIN y13.nosa.b " _rc " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[_cons]
+display "PIN y13.nosa.comp " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f e(rho) " " %12.4f e(chi2)
+* a regressor that does not vary within the panels
+generate byte y13big = firm <= 5
+capture noisily quietly xtivreg invest capital y13big (value = L.value), re
+display "PIN y13.inv.b " _rc " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[y13big] " " %12.6f _b[_cons]
+display "PIN y13.inv.comp " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.4f e(chi2) " " e(df_m)
+capture noisily quietly xtivreg invest capital y13big (value = L.value), re ec2sls
+display "PIN y13.inv.ec " _rc " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[y13big] " " %12.8f _se[value]
+drop y13big
+* what is not built for re: the rc and the numbers, for later
+capture noisily quietly xtivreg invest capital (value = L.value), re vce(robust)
+display "PROBE y13.re.robust " _rc " " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons] " " %12.4f e(chi2)
+capture noisily quietly xtivreg invest capital (value = L.value), re small
+display "PROBE y13.re.small " _rc " " %12.8f _se[value] " " %12.6f e(F) " " e(df_m) " " e(df_r) " " e(df_rz)
+capture noisily quietly xtivreg invest capital (value = L.value), re robust
+display "PROBE y13.re.robustword.rc " _rc
+* panels of different lengths
+drop if firm == 3 & year > 1945
+drop if firm == 7 & year < 1940
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re
+display "PIN y13.unb.b " _rc " " e(N) " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[_cons]
+display "PIN y13.unb.se " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons]
+display "PIN y13.unb.comp " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f e(rho) " " %12.4f e(chi2)
+display "PIN y13.unb.r2 " %10.7f e(r2_w) " " %10.7f e(r2_b) " " %10.7f e(r2_o) " " e(g_min) " " %8.4f e(g_avg) " " e(g_max)
+display "PROBE y13.unb.theta " %10.7f e(thta_min) " " %10.7f e(thta_5) " " %10.7f e(thta_50) " " %10.7f e(thta_95) " " %10.7f e(thta_max)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re ec2sls
+display "PIN y13.unb.ec.b " _rc " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[_cons]
+display "PIN y13.unb.ec.se " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons] " " %12.4f e(chi2)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re nosa
+display "PIN y13.unb.nosa " _rc " " %12.8f _b[value] " " %12.6f e(sigma_u) " " %12.6f e(sigma_e)
+* fe: the order of e(b), z by default, t with small
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe
+local zzn : colnames e(b)
+display "PIN y13.fe.names `zzn'"
+capture noisily quietly test capital
+scalar zzpin = .
+capture scalar zzpin = r(chi2)
+display "PIN y13.fe.test " %12.6f zzpin " " r(df)
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y13.fe.e.`s' " %14.8g e(`s')
+}
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe small
+capture noisily quietly test capital
+scalar zzpin = .
+capture scalar zzpin = r(F)
+display "PIN y13.fe.small.test " %12.6f zzpin " " r(df) " " r(df_r)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe vce(robust)
+display "PROBE y13.fe.vcerobust " _rc " " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons]
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe robust
+display "PROBE y13.fe.robustword.rc " _rc
+* estat after ivregress with clustered standard errors: overid is 498
+* in Stata (run 41); what firststage does there is not known yet
+use longley, clear
+quietly tsset year
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(cluster year)
+capture noisily quietly estat overid
+display "PIN y13.cluster.overid.rc " _rc
+capture noisily quietly estat firststage
+local zzrc = _rc
+capture matrix drop y13a
+capture matrix y13a = r(singleresults)
+display "PROBE y13.cluster.first.rc `zzrc'"
+forvalues j = 1/8 {
+    scalar zzpin = .
+    capture scalar zzpin = y13a[1,`j']
+    display "PROBE y13.cluster.first.c`j' " %14.8g zzpin
+}
+capture matrix drop y13a
+
 display "PIN z.done 1"

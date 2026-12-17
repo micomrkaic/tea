@@ -840,6 +840,11 @@ static int iv_load(Cmd *c, const char *what, IVD *V, int robust_ok)
     if(rc) return rc;
     ED *D = &V->D;
     int sk = c->ws->last_est->se_kind;
+    if(sk == SE_CLUSTER && !strcmp(what, "overid")){
+        /* Stata has no test of overidentifying restrictions after
+         * clustered standard errors either, and says so with 498 (run 41) */
+        tea_err("estat overid: no test of overidentifying restrictions after clustered standard errors\n");
+        iv_free(V); return 498; }
     if(sk != SE_CLASSICAL && !(robust_ok && sk == SE_ROBUST) && !(robust_ok >= 2 && sk == SE_CLUSTER)){
         tea_err("estat %s: after %s standard errors Stata gives other tests; they are not built in tea\n", what,
                 sk == SE_ROBUST ? "robust" : "clustered");

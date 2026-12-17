@@ -55,7 +55,7 @@ via `sarima()`), `dfactor` (multi-factor dynamic-factor models with
 optional AR(1) idiosyncratic errors), `sspace` (general linear
 state-space models with stationary or diffuse initialization), and
 Stata's `constraint` language.  The panel tier includes `areg`
-(absorbed fixed effects), `xtivreg, fe` (panel IV), and `xtabond`
+(absorbed fixed effects), `xtivreg` (panel IV, random and fixed effects), and `xtabond`
 (Arellano-Bond dynamic panel GMM).  Still not implemented: GARCH,
 mixed-effects models, survival analysis, structural breaks, VEC
 estimation (beyond `vecrank`), Bayesian inference, or machine
@@ -279,8 +279,10 @@ observation) is missing, `.`.  `_b[name]` or
 functions that read something: `` `: variable label x' ``, `` `: value
 label x' ``, `` `: label lbl 2' ``, `` `: type x' ``, `` `: format x' ``,
 `` `: sortedby' ``, `` `: word count ...' ``, `` `: word 2 of ...' ``,
-`` `: length local m' `` and `` `: display %9.2f expr' `` (also as
-`local name : ...` and `global name : ...`).
+`` `: length local m' ``, `` `: display %9.2f expr' ``, and the names
+of a matrix, `` `: colnames e(b)' `` and `` `: rownames M' ``
+(`colfullnames` and `rowfullnames` keep the equation, `lev:_cons`)
+(also as `local name : ...` and `global name : ...`).
 
     local x = 5
     display "x = `x'"             // x = 5
@@ -1384,26 +1386,69 @@ as `xtreg, fe` reports it: the intercept at which the absorbed effects
 average zero over the sample.  Stored: `e(N)`, `e(r2)`, `e(r2_a)`,
 `e(rmse)`, `e(rss)`, `e(tss)`, `e(df_m)`, `e(df_r)`, `e(df_a)`.
 
-## `xtivreg, fe`: panel instrumental variables
+## `xtivreg`: panel instrumental variables
 
-    xtivreg y [exog] (endog = instruments), fe [robust]
+    xtivreg y [exog] (endog = instruments) [, re ec2sls nosa]
+    xtivreg y [exog] (endog = instruments), fe [vce(robust) small]
 
-Within transform (panel demeaning) of every variable, then 2SLS on
-the demeaned system, with `df = N - K - N_g` for the absorbed means.
-`robust` clusters on the panel variable (Stata's convention for
-`xtivreg, fe`).  Only the fe estimator is implemented; `re` is
-staged.  `e(N)` and `e(N_g)` are stored.  The constant is reported as
-Stata reports it for the fe estimator (the mean of the dependent
-variable less the fitted means).
+Two estimators: random effects, which is the default as in Stata, and
+fixed effects.  The table lists the endogenous regressors first, then
+the exogenous ones, then the constant, and `e(b)` is in that order.
+Both report `z` statistics; `test` after either gives a chi-squared.
+
+**Random effects** (`re`, or no option).  The variance components come
+from two auxiliary fits: `sigma_e` from the residuals of the within
+2SLS regression, `sigma_u` from those of the between 2SLS regression
+(on the panel means, one row a panel, the squares weighted by the
+panel lengths).  The default is the Swamy-Arora estimator with its
+degrees-of-freedom corrections; `nosa` gives the Baltagi-Chang
+estimators without them.  Each variable then has $\theta_i$ times its
+panel mean taken out, $\theta_i = 1 - \sqrt{\sigma_e^2/(T_i\sigma_u^2 +
+\sigma_e^2)}$, and 2SLS is run on the transformed equation:
+
+- G2SLS (Balestra and Varadharajan-Krishnakumar), the default: the
+  instruments are transformed the same way;
+- EC2SLS (Baltagi), with `ec2sls`: the instruments are the
+  within-transformed ones and their panel means.
+
+A regressor or an instrument that does not vary within the panels is
+allowed.  The header gives the three R-squared (squared correlations
+of the prediction with the outcome: within, between and overall) and
+the Wald test of the slopes.  Stored: `e(N)`, `e(N_g)`, `e(g_min)`,
+`e(g_avg)`, `e(g_max)`, `e(sigma_u)`, `e(sigma_e)`, `e(sigma)`,
+`e(rho)`, `e(r2_w)`, `e(r2_b)`, `e(r2_o)`, `e(chi2)`, `e(df_m)`,
+`e(m_p)`, `e(rank)`, `e(thta_min)`, `e(thta_5)`, `e(thta_50)`,
+`e(thta_95)`, `e(thta_max)`, and `e(model)` (`g2sls` or `ec2sls`).
+
+    xtivreg invest capital (value = L.value)
+    xtivreg invest capital (value = L.value L2.value), re ec2sls
+    xtivreg invest capital (value = L.value), re nosa
+
+Not built for `re`: `vce(robust)`, `small`, and `predict`'s `ue`,
+`xbu`, `u` and `e` (`predict` gives `xb`).
+
+**Fixed effects** (`fe`).  Within transform (panel demeaning) of every
+variable, then 2SLS on the demeaned system, with `N - K - N_g` degrees
+of freedom in the variance for the absorbed means.  `vce(robust)` (or
+`robust`) clusters on the panel variable, Stata's convention for
+`xtivreg, fe`.  `small` gives `t` statistics and an F from `test`.
+`e(N)` and `e(N_g)` are stored.  The constant is reported as Stata
+reports it for the fe estimator (the mean of the dependent variable
+less the fitted means).
+
+The `be` and `fd` estimators are not built.
 
 The exogenous regressors may stand before the parentheses or after
 them, and every list takes time-series operators:
 
     xtivreg y (x = L.x L2.x) w L.w, fe
 
-(From v1.6.116.  Until then `L.x` in a list was "not found", and what
-was written after the parentheses was not read: `xtivreg y (x = z) w,
-fe` fitted the model without `w` and said nothing.)
+(Random effects from v1.6.118; until then a bare `xtivreg` was refused,
+the table listed the exogenous regressors first, and the fe table
+reported `t`.  Operators from v1.6.116; until then `L.x` in a list was
+"not found", and what was written after the parentheses was not read:
+`xtivreg y (x = z) w, fe` fitted the model without `w` and said
+nothing.)
 
 ## `xtabond`: Arellano-Bond dynamic panel GMM
 
@@ -4011,7 +4056,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `xtivreg`
 
 ```
-  xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
+  xtivreg y [x..] (endo = inst..) [if] [in] [, re ec2sls nosa | fe vce(robust) small]   panel IV: random effects (G2SLS, the default; EC2SLS) or fixed effects
 ```
 
 ## `table`

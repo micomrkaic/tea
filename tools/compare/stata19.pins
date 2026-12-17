@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Forty runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Forty-one runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -361,6 +361,14 @@
 #     bgodfrey is 4.7024083 and archlm 0.0215338, of the residuals as
 #     they are.  The eighth column of r(singleresults) is missing in
 #     both cases seen.
+#   Run 41, against tea 1.6.117: 2166 agreed, 52 differed, all of them
+#     differences that stand or pins here with a tolerance.  Block y12
+#     agreed whole (13 pins): the robust F of estat firststage, estat
+#     endogenous after clustered standard errors, hettest after
+#     frequency weights, bgodfrey, archlm and durbinalt after analytic
+#     weights, and the six forms of table.  One probe: estat overid
+#     after clustered standard errors is 498 in Stata too, which tea
+#     returns from 1.6.118 (it was 198).
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2576,3 +2584,16 @@ PIN y11.fw.reset 0    1163.77 3 1871
 PIN y11.xtiv.lag.rc 0
 PIN y11.xtiv.lag 190   0.25737138   0.25304510   0.06535768
 PIN y11.xtiv.lag2 0 180   0.23839020   0.27942548   0.04334834
+PIN y12.robust.first    13.805629  0.000689462 8
+PIN y12.cluster.endog 0  1.0313378 0.32707493 1 14
+PIN y12.fw.het 0    287.7967259 1
+PIN y12.fw.het.iid 0     184.380343
+PIN y12.aw.bg    4.7024083    4.7566072
+PIN y12.aw.arch    0.0215338
+PIN y12.aw.durbinalt 0    4.5661081
+PIN y12.table.one.rc 0
+PIN y12.table.two.rc 0
+PIN y12.table.stats.rc 0
+PIN y12.table.paren.rc 0
+PIN y12.table.colonly.rc 0
+PIN y12.table.names.rc 0

@@ -9025,7 +9025,7 @@ Disp TABLE[]={
     {"xtabond",do_xtabond,1,
         "xtabond y [x..], lags(1) noconstant [twostep robust|vce(robust) maxldep(#)] Arellano-Bond GMM; twostep robust: Windmeijer-corrected standard errors"},
     {"xtivreg",do_xtivreg,1,
-        "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
+        "xtivreg y [x..] (endo = inst..) [if] [in] [, re ec2sls nosa | fe vce(robust) small]   panel IV: random effects (G2SLS, the default; EC2SLS) or fixed effects"},
     {"table",do_table,0,"table rowvar [colvar] [if] [in] [, statistic(stat [varlist]).. nformat(%fmt [stat..]) nototals missing]\n"
         "      frequencies, or the statistics asked for, by the levels of one or two variables (Stata 17's table)\n"
         "      stats: frequency percent mean sd variance semean cv median min max range total count p1-p99 q1 q2 q3 iqr\n"

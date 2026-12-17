@@ -678,7 +678,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ## `xtivreg`
 
 ```
-  xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
+  xtivreg y [x..] (endo = inst..) [if] [in] [, re ec2sls nosa | fe vce(robust) small]   panel IV: random effects (G2SLS, the default; EC2SLS) or fixed effects
 ```
 
 ## `table`

@@ -7,11 +7,11 @@ panel id: firm
 Panel IV regression, fixed effects (within)    Observations    =      190
 Panel variable: firm                             Number of panels=       10
 ------------------------------------------------------------------------------
-      invest |   Estimate  Std. error      t p-value     lower 95%   upper 95%
+      invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
 -------------+----------------------------------------------------------------
-     capital |   0.253045   0.0369553    6.85  0.000      0.180118    0.325972
-       value |   0.257371   0.0653577    3.94  0.000      0.128396    0.386347
-       _cons |   -206.342     63.9238   -3.23  0.001      -332.488    -80.1962
+       value |   0.257371   0.0653577    3.94  0.000      0.129273     0.38547
+     capital |   0.253045   0.0369553    6.85  0.000      0.180614    0.325476
+       _cons |   -206.342     63.9238   -3.23  0.001      -331.631    -81.0539
 ------------------------------------------------------------------------------
 Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
 the same as with the lag made by hand: 1 190

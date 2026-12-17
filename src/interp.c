@@ -622,6 +622,39 @@ static int ext_simple(Interp *ip, const char *spec, char **out, char *err, size_
         else { char b[40]; snprintf(b, sizeof b, "%.12g", val); *out = strdup(b); }
         return 1;
     }
+    if(!strcmp(fcn, "colnames") || !strcmp(fcn, "rownames") ||
+       !strcmp(fcn, "colfullnames") || !strcmp(fcn, "rowfullnames")){
+        /* : colnames M   : rownames M   (v1.6.118) the names of a matrix,
+         * one of tea's own or e(b), e(V); the fullnames keep the equation
+         * (lev:_cons), the plain ones leave it out, as Stata's do */
+        char mn[64]; int cols = fcn[0] == 'c', full = strstr(fcn, "full") != NULL;
+        if(!ext_word(&p, mn, sizeof mn)){ snprintf(err, nerr, ": %s must be followed by a matrix name", fcn); return -1; }
+        const char (*nmv)[33] = NULL; int nn = 0;
+        static const char one[1][33] = {"y1"};
+        (void)one;
+        TeaMat *m = tea_mat_get(mn);
+        if(m){ nmv = (const char (*)[33])(cols ? m->cn : m->rn); nn = cols ? m->c : m->r; }
+#ifndef TEA_DECAF
+        else if(!strcmp(mn, "e(b)") || !strcmp(mn, "e(V)")){
+            Estimates *E = ip->ws->last_est;
+            if(E && E->K >= 1 && E->b){
+                if(cols || mn[2] == 'V'){ nmv = (const char (*)[33])E->xnames; nn = E->K; }
+                else { nmv = one; nn = 1; }
+            }
+        }
+#endif
+        if(!nn){ snprintf(err, nerr, ": %s: matrix %s not found", fcn, mn); return -1; }
+        size_t cap2 = (size_t)nn*34 + 8, w = 0; char *b = malloc(cap2); b[0] = 0;
+        for(int k = 0; k < nn; k++){
+            char gen[16]; const char *nm = nmv ? nmv[k] : NULL;
+            if(!nm || !nm[0]){ snprintf(gen, sizeof gen, "%c%d", cols ? 'c' : 'r', k + 1); nm = gen; }
+            if(!full){ const char *cl = strchr(nm, ':'); if(cl) nm = cl + 1; }
+            size_t L = strlen(nm);
+            if(w) b[w++] = ' ';
+            memcpy(b + w, nm, L); w += L; b[w] = 0;
+        }
+        *out = b; return 1;
+    }
     if(!strcmp(fcn, "sortedby")){
         size_t cap2 = 64, w = 0; char *b = malloc(cap2); b[0] = 0;
         for(int k = 0; f && k < f->nsort; k++){
@@ -907,7 +940,7 @@ char *macro_expand(Interp *ip,const char *line){
                     else snprintf(g_expand_err, sizeof g_expand_err,
                         "`%.60s': not an extended macro function tea has inside a line "
                         "(it has: variable label, value label, label, type, format, sortedby, "
-                        "word, length, display)", ix);
+                        "word, length, display, colnames, rownames)", ix);
                 }
             }
             else if(c_whole(ix, &cname, &clen)){
@@ -1495,7 +1528,7 @@ int run_line(Interp *ip,const char *raw){
                 }
             }
             fprintf(stderr,"local %s: extended macro function `%s' not supported (tea has: subinstr, word, variable label,\n"
-                    "    value label, label, type, format, sortedby, length, display)\n",nm,fcn);
+                    "    value label, label, type, format, sortedby, length, display, colnames, rownames)\n",nm,fcn);
             free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
         }
         int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
@@ -1540,7 +1573,7 @@ int run_line(Interp *ip,const char *raw){
             }
             if(xr < 0) ierr("global %s %s\n", nm, xerr);
             else ierr("global %s: that extended macro function is not one tea has for globals\n"
-                      "    (it has: word, variable label, value label, label, type, format, sortedby, length, display)\n", nm);
+                      "    (it has: word, variable label, value label, label, type, format, sortedby, length, display, colnames, rownames)\n", nm);
             free(ex);free(byv);free(sortk); RL_DONE(); g_tea_last_rc=ip->rc=198; return cap?0:198;
         }
         int isexp=0; if(*p=='='){isexp=1;p++;while(*p==' ')p++;}
