@@ -64,17 +64,17 @@ line 29: cross: no options are allowed
 (4 vars, 2 obs)
 line 62: stack: b is numeric and s is not; the two cannot go in one variable
 109 2
-line 64: stack: the data in memory would be lost; add the option clear
-4 2
-line 66: stack: 4 variables and 3 new ones: the first is not a multiple of the second
-198 2
-line 68: stack: give one of into(newvars) and group(#)
+0 4
+(4 vars, 2 obs)
+line 68: stack: 4 variables and 3 new ones: the first is not a multiple of the second
 198 2
 line 70: stack: give one of into(newvars) and group(#)
 198 2
-line 72: stack: variable nosuch not found
+line 72: stack: give one of into(newvars) and group(#)
+198 2
+line 74: stack: variable nosuch not found
 111 2
-line 74: stack: 4 variables do not make 3 groups of equal size
+line 76: stack: 4 variables do not make 3 groups of equal size
 198 2
 === 3. xpose ===
      +          +          +          +          +
@@ -100,11 +100,11 @@ line 74: stack: 4 variables do not make 3 groups of equal size
    1.|      1.00 |     57.20 |     11.30 |     19.50 | .        |
    2.|      2.00 |     12.50 |      8.20 |     28.90 | .        |
    3.|      3.00 |     18.00 |     14.20 |     33.20 | .        |
-line 93: xpose: the data in memory would be lost; the option clear is required
+line 95: xpose: the data in memory would be lost; the option clear is required
 198 3
-line 95: xpose: no variable list; xpose, clear transposes all the data
+line 97: xpose: no variable list; xpose, clear transposes all the data
 101 3
-line 97: xpose: format(%9s) is not a numeric format
+line 99: xpose: format(%9s) is not a numeric format
 120 3
 === 4. xtivreg, fe ===
 (grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
@@ -157,3 +157,4 @@ F test that all u_i = 0:  F(9, 154) = 31.40   Prob > F = 0.0000
 Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
 small ok: 1   chi2: .
 re small robust ok: 1
+fe small robust ok: 1

@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Forty-three runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
+# Forty-four runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -392,6 +392,15 @@
 #     built to in 1.6.120: fe omits what does not vary within the
 #     panels (o.name in e(b)); the chi2 of fe under vce(robust) and its
 #     e(rank); e(F) of fe small; e(df_r) of re small vce(robust).
+#   Run 44, against tea 1.6.120: 2245 agreed, 53 differed: the 52 that
+#     stand or carry a tolerance and y14.inv.unb.factor, which by the
+#     ruling of 2026-12-17 stands too (Stata counts the base level of a
+#     factor variable in the divisor of sigma_e; tea does not).  Block
+#     y15 agreed whole (26 pins): cross, stack, xpose; xtivreg, fe
+#     with a variable that does not vary within the panels.  Probes:
+#     stack without clear runs in batch (tea returned 4; it runs from
+#     1.6.121); e(df_rz) of re small vce(robust) is 10; the variables
+#     xpose made were double, not float.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2673,3 +2682,29 @@ PIN y14.fe.predict.u 0 166    0.00000   123.996518
 PIN y14.fe.predict.e 0 166    0.00000    54.017093
 PIN y14.fe.robust 0   0.02552553   0.03630739    27.207397
 PIN y14.cluster.first 0    13.805629 14  0.00018209855
+PIN y15.cross 0 6 2 20 30 20 male female female
+PIN y15.cross.vars y15age y15sex
+PIN y15.cross.common 0 12 x x
+PIN y15.cross.nofile.rc 601
+PIN y15.stack.1 0 4 112 156 234 278
+PIN y15.stack.1.vars _stack e f
+PIN y15.stack.2 0 4 112 156 213 257
+PIN y15.stack.group 0 4 213 257
+PIN y15.stack.wide 0 4 1212.. 78..78
+PIN y15.stack.wide.vars _stack e f a b c d
+PIN y15.stack.wide2 0 4 122. 13.3
+PIN y15.stack.wide2.vars _stack a bc b c
+PIN y15.stack.if 0 2 156 278
+PIN y15.stack.bad.rc 198 2
+PIN y15.stack.both.rc 198 2
+PIN y15.xpose 0 4 4 1 57.5 8.25 33.25 county year3
+PIN y15.xpose.vars v1 v2 v3 _varname
+PIN y15.xpose.back 0 3 4 3 57.5 28.75
+PIN y15.xpose.back.vars county year1 year2 year3
+PIN y15.xpose.string 0 5 3 19.5 . .
+PIN y15.xpose.noclear.rc 198 3
+PIN y15.fe.inv 0   0.25737138    68.975055 178 value capital o.y15big _cons
+PIN y15.fe.invinst 0   0.25737138
+PIN y15.fe.robust 0    85.717976  2.43544e-19 2    31.396079
+PIN y15.fe.small 0    228.83851  7.53164e-47 154 3
+PIN y15.re.small.robust 0   0.03070639    66.185910 2 10

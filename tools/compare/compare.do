@@ -5311,4 +5311,43 @@ foreach s of local zzs {
     display "PROBE y15.re.small.robust.e.`s' " %14.8g e(`s')
 }
 
+* Y16. (tea from v1.6.121) what run 44 showed: stack runs without
+* clear; e(df_rz) of re with small and vce(robust); fe with the two.
+* And two questions: the storage type xpose gives its variables, and
+* what re leaves with vce(robust) alone.
+use y15_abcd, clear
+capture noisily stack a b c d, into(e f)
+display "PIN y16.stack.noclear " _rc " " _N " " _stack[3] e[3] f[3]
+clear
+input double x1 double x2
+57.2 11.3
+12.4 8.1
+end
+capture noisily xpose, clear
+display "PIN y16.xpose.double " _rc " " %20.15f v1[1] " " %20.15f v2[2]
+display "PROBE y16.xpose.double.type `: type v1'"
+clear
+input x1 x2
+57.2 11.3
+12.4 8.1
+end
+capture noisily xpose, clear
+display "PROBE y16.xpose.float " _rc " " %20.15f v1[1] " `: type v1'"
+capture noisily xpose, clear promote
+display "PROBE y16.xpose.promote " _rc " " %20.15f v1[1] " `: type v1'"
+use grunfeld, clear
+quietly xtset firm year
+drop if firm == 3 & year > 1945
+drop if firm == 7 & year < 1940
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re small vce(robust)
+display "PIN y16.re.small.robust " _rc " " e(df_r) " " e(df_rz) " " %12.6g e(m_p) " " e(rank)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe small vce(robust)
+display "PIN y16.fe.small.robust " _rc " " e(rank) " " %12.5f e(F) " " %12.6g e(F_p) " " e(df_r)
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re vce(robust)
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y16.re.robust.e.`s' " %14.8g e(`s')
+}
+
 display "PIN z.done 1"

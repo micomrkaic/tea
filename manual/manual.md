@@ -941,6 +941,7 @@ does the same within the groups of a key.
     stack a b a c, into(a bc) clear         // a variable may be named twice
     stack a b a c, group(2) clear           // the same, named after the first group
     stack a b c d, into(e f) clear wide     // and a, b, c, d kept
+    stack a b c d, into(e f)                // clear may be left out
 
 The variables of the list are taken in groups of as many as `into()`
 names (or in `group(#)` groups of equal size, the new variables then
@@ -950,8 +951,10 @@ second, and so on; with $N$ rows and $G$ groups the result has $N
 \times G$.  Only `_stack` and the new variables remain; `wide` keeps
 the variables of the list that are not among the new ones, each with
 its values in the rows of its own group and missing in the others.
-`if` and `in` choose the rows that are stacked.  `clear` is required,
-since the data in memory are replaced.  The number of variables must be
+`if` and `in` choose the rows that are stacked.  The data in memory are
+replaced; `clear` says so and is not required (Stata asks first when
+the command is typed, and in a do-file run in batch goes ahead without
+it).  The number of variables must be
 a multiple of the number of new ones, and a string cannot be stacked on
 a number.
 
@@ -969,8 +972,9 @@ old names, and when the data to be transposed have a string variable
 row), so that `xpose` twice gives the data back.  `format` gives the
 new variables the widest numeric format of the old ones, `format(%fmt)`
 the one named.  `promote` is accepted and changes nothing: tea keeps
-every number in full, where Stata's `xpose` stores `float` unless
-`promote` is given.  `clear` is required.
+every number in full.  (Stata's manual has the new variables in the
+default storage type, float, unless `promote` is given; in the one
+case seen so far Stata's were `double`.)  `clear` is required.
 
 ## `append`
 

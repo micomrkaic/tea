@@ -491,7 +491,7 @@ tabulate row col [if] [in] [weight] [, chi2 lrchi2 V row column cell nofreq miss
 ## `stack`
 
 ```
-  stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]
+  stack varlist [if] [in], {into(newvars) | group(#)} [clear wide]
       the variables of varlist in groups, one group under the other; _stack numbers the groups;
       wide keeps the variables of varlist that are not among the new ones
 ```
@@ -540,7 +540,7 @@ Sort, reshape & combine
   joinby [varlist] using FILE [, unmatched(none|both|master|using) _merge(newvar)]
   cross using FILE
   append using FILE [FILE ...] [, generate(newvar) keep(varlist) force]   add the rows of other files below
-  stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]
+  stack varlist [if] [in], {into(newvars) | group(#)} [clear wide]
   xpose, clear [varname format format(%fmt) promote]
   expand [=]exp [if] [in] [, generate(newvar)]   each row becomes exp copies of itself
   fillin varlist                                a row for every combination of the values; _fillin marks the rows added
