@@ -163,6 +163,10 @@ broken by it, and it is not a difference to be removed.  The list:
   the file is what there is to look at.
 - **`arima` leaves `e(se_sigma)`**, the standard error of sigma, which
   in Stata is read from `e(V)`.  (Kept by ruling, 2026-12-16.)
+- **`sspace` fits a model in which constraints fix every parameter**:
+  the filter runs and the log likelihood, `predict` and `estat ic` are
+  there.  Stata returns error 3200 (run 34, pin `y6.fixed.rc`).  (Kept
+  by ruling, 2026-12-16.)
 
 ## Reporting compatibility breaks
 
@@ -3800,7 +3804,7 @@ block used did not run in Stata.
   option ran in Stata in earlier blocks.  Pinned alone in run 35.)
 - **Every parameter fixed by a constraint: Stata returns 3200; tea
   fits the model** (there is nothing to estimate, and the filter runs).
-  Open: see the decisions of this release.
+  Kept by ruling, 2026-12-16; listed under "More than Stata".
 
 Block y6 is rewritten without the two.
 

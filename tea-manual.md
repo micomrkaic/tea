@@ -1916,7 +1916,9 @@ against a regression on the difference).
 `covstate()` and `covobs()` other than `identity`, `noerror` (an
 equation without an error is written without its `e.` term; with the
 option Stata returns 184, and so does tea from v1.6.111, which had
-ignored it), and `smstates()` are not for the error form.  The covariance form above takes no `if` or `in`.
+ignored it), and `smstates()` are not for the error form.  Constraints
+may fix every parameter: tea then runs the filter with nothing to
+estimate (Stata returns error 3200).  The covariance form above takes no `if` or `in`.
 
 ## `dfactor`: dynamic factor models
 

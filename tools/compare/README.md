@@ -115,11 +115,12 @@ A pin that differs is one of three things, and only the log can say which:
 
 `stata19.pins` holds the results confirmed in Stata so far: 2073 of the
 2111 that `compare.do` prints, from thirty-four runs in StataNow 19.5
-between 2026-12-09 and 2026-12-16.  Not there: 30 pins of block y6
-(rewritten in 1.6.111), not yet run in Stata; six differences that
-stand (which collinear regressor is omitted, 2; and, on purpose,
-`display` with a format of the wrong kind, 2, `xtabond` without
-`noconstant`, 1, and a matrix subscript out of range, 1) and the local
+between 2026-12-09 and 2026-12-16.  Not there: 29 pins of block y6
+(rewritten in 1.6.111), not yet run in Stata; seven differences that
+stand (which collinear regressor is omitted, 2; on purpose, `display`
+with a format of the wrong kind, 2, `xtabond` without `noconstant`, 1,
+and a matrix subscript out of range, 1; and `sspace` with every
+parameter fixed, which tea fits and Stata does not, 1) and the local
 linear trend of `ucm`, where Stata stops short of the maximum (2).
 Block v1 needs the estout package in Stata (`ssc install estout`).
 The eleven ARIMA results of block d4 are in the file with a tolerance:
