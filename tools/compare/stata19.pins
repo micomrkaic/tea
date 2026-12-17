@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-three runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-four runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -264,6 +264,15 @@
 #     Probe: Stata's e(b) of the covariance form has the state
 #     equations first, then the observation equations, then
 #     /state:var(lev) and /observable:var(flow).
+#   Run 34, against tea 1.6.110: 2039 agreed, 51 differed, 15 only in
+#     tea: the 20 that stand, the 23 of blocks y2 to y5 that are here
+#     with a tolerance, and 8 of block y6.  Confirmed: the order of e(b)
+#     in the covariance form, and _b[lev:_cons], [lev]_cons,
+#     _b[/state:var(lev)], _b[/observable:var(flow)] (2 pins).  The rest
+#     of block y6 gave nothing: Stata returned 3200 for the model with
+#     every parameter fixed, and 184 for noerror on an equation of a
+#     model written with e. terms, which tea had ignored (tea returns
+#     184 from 1.6.111).  The block is rewritten for run 35.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2360,3 +2369,5 @@ PIN y5.cov.mixed.ll -631.5463
 PIN y5.arima.eb.sigma 145.3621781 tol=1e-3
 PIN y5.arima.se.sigma 10.28095271 tol=1e-3
 PIN y5.arima.se.ar 0.08670758048 tol=1e-3
+PIN y6.cov.order 5
+PIN y6.cov.bracket 0

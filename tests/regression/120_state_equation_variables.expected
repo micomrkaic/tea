@@ -1,0 +1,30 @@
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+=== 1. a random walk whose drift is a variable ===
+e(b): the lagged state, the variable, the error, then the observation: 4 1 1 1 1
+(1 missing value generated)
+the coefficient is the regression's: 1  the log likelihood too: 1
+=== 2. a stationary state ===
+a variable that is 1 = the constant: 1
+(1 missing value generated)
+(1 missing value generated)
+the likelihood by hand, 99 periods and the first: 1
+(1 missing value generated)
+one-step xb is the equation's: 1 over 99; the first is the start: 1
+L.tt: 99 periods
+=== 3. what is refused ===
+sspace: state equation u: u is a state; a state equation takes it lagged, L.u
+198
+sspace: state equation u: nosuch: variable not found
+111
+sspace: equation flow: noerror is for the form without e. terms; here an equation
+        without an error is one written without e.flow
+184
+sspace: state equation u: noerror is for the form without e. terms; here an equation
+        without an error is one written without e.u
+184
+(1 real change made, 1 to missing)
+sspace: state equation u: tt is missing in a period inside the sample;
+        a variable in a state equation must be there in every period
+198

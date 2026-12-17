@@ -96,8 +96,7 @@ capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noc
 display _rc
 capture noisily sspace (lev L.lev e.flow, state noconstant) (flow lev e.flow, noconstant), constraints(1)
 display _rc
-capture noisily sspace (lev L.lev dam e.lev, state noconstant) (flow lev e.flow, noconstant), constraints(1)
-display _rc
+* (a variable in a state equation was refused here until v1.6.110: test 120)
 capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev nosuch e.flow, noconstant), constraints(1)
 display _rc
 capture noisily sspace (lev L.lev e.lev, state noconstant) (flow lev e.flow, noconstant) if mod(year, 2) == 0, constraints(1)

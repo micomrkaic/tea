@@ -1899,8 +1899,26 @@ observation equation the states, the regressors, the constant and the
 error.  `e(ll)`, `e(N)`, `e(rank)` (the parameters estimated) are left
 as well.
 
-`covstate()` and `covobs()` other than `identity`, a variable in a
-state equation, and `smstates()` are not for the error form.  The covariance form above takes no `if` or `in`.
+A state equation takes variables too (from v1.6.111):
+
+    sspace (u L.u x e.u, state) (y u, noconstant), constraints(1)
+
+`x` adds its coefficient times its value to the state of the period,
+as the constant does; `L.x` of a variable is the variable lagged.  In
+`e(b)` the variables stand after the lagged states and before the
+constant.  A variable in a state equation must be there in every
+period of the sample.  Where the state is stationary it starts at the
+mean it would have were the variables at their first values for ever;
+whether Stata starts it so is not yet confirmed (asked in run 35; with
+a unit root the start does not matter, and that case is checked
+against a regression on the difference).
+
+`covstate()` and `covobs()` other than `identity`, `noerror` (an
+equation without an error is written without its `e.` term; with the
+option Stata returns 184, and so does tea from v1.6.111, which had
+ignored it), and `smstates()` are not for the error form.  Constraints
+may fix every parameter: tea then runs the filter with nothing to
+estimate (Stata returns error 3200).  The covariance form above takes no `if` or `in`.
 
 ## `dfactor`: dynamic factor models
 
@@ -3817,7 +3835,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..
       , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]
       linear state-space models; diffuse = nonstationary initialization
-      the error form:  sspace (s L.s.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
+      the error form:  sspace (s L.s.. x.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)
             e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;
             regressors and lags of the dependent variable in the observation equations
             states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it

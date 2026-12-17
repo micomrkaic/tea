@@ -6,7 +6,7 @@ sysuse nile, clear
 tsset year
 display "=== 1. a stationary state with a mean: arima's AR(1) ==="
 constraint 1 [flow]u = 1
-quietly sspace (u L.u e.u, state) (flow u, noerror noconstant), constraints(1)
+quietly sspace (u L.u e.u, state) (flow u, noconstant), constraints(1)
 scalar ll = e(ll)
 predict xb1
 predict r1, residuals rmse(f1)

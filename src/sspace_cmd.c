@@ -288,6 +288,10 @@ typedef struct {
     int serr[SP_MAXS], i_se[SP_MAXS];
     int scons[SP_MAXS], i_sc[SP_MAXS];      /* a constant in a state equation (v1.6.108) */
     int nscons;
+    int nsx[SP_MAXS], i_sx[SP_MAXS][EM_X];  /* variables in a state equation (v1.6.111) */
+    char sxtok[SP_MAXS][EM_X][40];
+    double *sxdat[SP_MAXS][EM_X];           /* Tn values each */
+    int nsxtot;
     int yi[SP_MAXY];
     int nld[SP_MAXY], ld[SP_MAXY][SP_MAXS], i_ld[SP_MAXY][SP_MAXS];
     int nx[SP_MAXY], i_x[SP_MAXY][EM_X];
@@ -547,13 +551,24 @@ static void em_adjust(const EmSpec *sp, const double *th, double *w)
  * without constants.  The filter is run on the remainder: each
  * observation less Z d(t).  dpath, when given, receives d(t), Tn x m,
  * to be added to the states that predict reports. */
-static void em_cvec(const EmSpec *sp, const double *th, double *cvec)
+/* What the constant and the variables of each state equation add to
+ * the state in period t (v1.6.111: the variables; state(t) = T state(t-1)
+ * + c + G x(t) + R e(t)). */
+static void em_cvec(const EmSpec *sp, const double *th, long t, double *cvec)
 {
-    for(int s = 0; s < sp->ns; s++) cvec[s] = sp->scons[s] ? th[sp->i_sc[s]] : 0.0;
+    for(int s = 0; s < sp->ns; s++){
+        double v = sp->scons[s] ? th[sp->i_sc[s]] : 0.0;
+        for(int j = 0; j < sp->nsx[s]; j++) v += th[sp->i_sx[s][j]]*sp->sxdat[s][j][t];
+        cvec[s] = v;
+    }
 }
-static void em_detpath(const EmSpec *sp, const double *Z, const double *T, const double *cvec, const double *d1,
+/* The path without error: d(1) = d1, the mean the stable part of the
+ * state would have were the variables at their first values for ever
+ * (ss_start_roots, from the c of period 1), and d(t) = c(t) + T d(t-1). */
+static void em_detpath(const EmSpec *sp, const double *th, const double *Z, const double *T, const double *d1,
                        double *w, double *dpath)
 {
+    double cvec[SP_MAXS];
     int m = sp->ns, ny = sp->ny; long Tn = sp->Tn;
     double d[SP_MAXS], dn[SP_MAXS];
     memcpy(d, d1, (size_t)m*sizeof(double));
@@ -565,6 +580,7 @@ static void em_detpath(const EmSpec *sp, const double *Z, const double *T, const
             for(int j = 0; j < m; j++) v += Z[(size_t)j*ny + e]*d[j];
             w[(size_t)e*Tn + t] -= v;
         }
+        if(t + 1 < Tn) em_cvec(sp, th, t + 1, cvec);
         for(int i = 0; i < m; i++){
             double v = cvec[i];
             for(int j = 0; j < m; j++) v += T[(size_t)j*m + i]*d[j];
@@ -581,12 +597,13 @@ static double em_negll_u(const EmSpec *sp, const double *u)
     double a1[SP_MAXS] = {0}, Pst[SP_MAXS*SP_MAXS], Pinf[SP_MAXS*SP_MAXS];
     int r = em_system(sp, th, Z, T, R, Q, Hd);
     double cvec[SP_MAXS], d1[SP_MAXS];
-    em_cvec(sp, th, cvec);
-    if(em_start(sp, T, R, r, Pst, Pinf, sp->nscons ? cvec : NULL, d1) < 0) return 1e30;
+    int det = sp->nscons || sp->nsxtot;
+    em_cvec(sp, th, 0, cvec);
+    if(em_start(sp, T, R, r, Pst, Pinf, det ? cvec : NULL, d1) < 0) return 1e30;
     SSModel M = { sp->ns, sp->ny, r, Z, Hd, T, R, Q, a1, Pst, Pinf };
     double *w = malloc((size_t)sp->ny*sp->Tn*sizeof(double));
     em_adjust(sp, th, w);
-    if(sp->nscons) em_detpath(sp, Z, T, cvec, d1, w, NULL);
+    if(det) em_detpath(sp, th, Z, T, d1, w, NULL);
     long nsteps = 0, nval = 0;
     for(long q = 0; q < (long)sp->ny*sp->Tn; q++) if(!isnan(w[q])) nval++;
     double ll = ss_loglik(&M, w, sp->Tn, NULL, &nsteps);
@@ -727,6 +744,7 @@ static int em_opt_word(const char *opts, const char *word)
 static void em_free(EmSpec *sp)
 {
     for(int e = 0; e < sp->ny; e++) for(int j = 0; j < sp->nx[e]; j++) free(sp->xdat[e][j]);
+    for(int q = 0; q < sp->ns; q++) for(int j = 0; j < sp->nsx[q]; j++) free(sp->sxdat[q][j]);
     free(sp->tp); free(sp->Nb); free(sp->y);
 }
 
@@ -777,15 +795,34 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
                 } else if(!strncmp(tok, "L.", 2)){
                     int idx = -1;
                     for(int k = 0; k < sp.ns; k++) if(!strcmp(sp.snames[k], tok+2)) idx = k;
+                    if(idx < 0 && var_find(f, tok+2) >= 0){
+                        /* L.x of a variable x: a variable of the equation, lagged (v1.6.111) */
+                        if(sp.nsx[si] >= EM_X){ tea_err("sspace: too many variables in state equation %s\n", own); EM_FAIL(198); }
+                        if(strlen(tok) > 39){ tea_err("sspace: %s: the term is too long\n", tok); EM_FAIL(198); }
+                        snprintf(sp.sxtok[si][sp.nsx[si]], 40, "%s", tok);
+                        sp.nsx[si]++; sp.nsxtot++;
+                        continue;
+                    }
                     if(idx < 0){ tea_err("sspace: state equation %s: %s: no such state\n", own, tok+2); EM_FAIL(198); }
                     if(sp.ntr[si] >= SP_MAXS){ tea_err("sspace: too many terms\n"); EM_FAIL(198); }
                     sp.tr[si][sp.ntr[si]++] = idx;
                 } else {
-                    tea_err("sspace: state equation %s: %s: a state equation takes lagged states, L.NAME, and its error, e.%s;\n"
-                            "        a variable in a state equation is not available\n", own, tok, own);
-                    EM_FAIL(198);
+                    /* a variable (v1.6.111; refused until 1.6.110).  The name of a
+                     * state without L. is not one: a state equation has lagged states. */
+                    for(int k = 0; k < sp.ns; k++) if(!strcmp(sp.snames[k], tok)){
+                        tea_err("sspace: state equation %s: %s is a state; a state equation takes it lagged, L.%s\n", own, tok, tok);
+                        EM_FAIL(198); }
+                    if(sp.nsx[si] >= EM_X){ tea_err("sspace: too many variables in state equation %s\n", own); EM_FAIL(198); }
+                    if(strlen(tok) > 39){ tea_err("sspace: %s: the term is too long\n", tok); EM_FAIL(198); }
+                    snprintf(sp.sxtok[si][sp.nsx[si]], 40, "%s", tok);
+                    sp.nsx[si]++; sp.nsxtot++;
                 }
             }
+            /* noerror belongs to the covariance form; Stata refuses it here (184, run 34) */
+            if(comma && em_opt_word(comma+1, "noerror")){
+                tea_err("sspace: state equation %s: noerror is for the form without e. terms; here an equation\n"
+                        "        without an error is one written without e.%s\n", own, own);
+                EM_FAIL(184); }
             si++;
         } else {
             if(sp.ny >= SP_MAXY){ tea_err("sspace: too many observation equations\n"); EM_FAIL(198); }
@@ -796,6 +833,10 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             if(f->vars[vi].type != VT_NUM){ tea_err("sspace: %s is a string variable\n", tok); EM_FAIL(109); }
             sp.yi[e2] = vi;
             sp.ycons[e2] = !(comma && (em_opt_word(comma+1, "noconstant") || em_opt_word(comma+1, "nocons")));
+            if(comma && em_opt_word(comma+1, "noerror")){
+                tea_err("sspace: equation %s: noerror is for the form without e. terms; here an equation\n"
+                        "        without an error is one written without e.%s\n", f->vars[vi].name, f->vars[vi].name);
+                EM_FAIL(184); }
             for(tok = strtok(NULL, " \t"); tok; tok = strtok(NULL, " \t")){
                 int idx = -1;
                 for(int k = 0; k < sp.ns; k++) if(!strcmp(sp.snames[k], tok)) idx = k;
@@ -832,6 +873,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
     int Km = 0;
     for(int s = 0; s < sp.ns; s++){
         for(int j = 0; j < sp.ntr[s]; j++) sp.i_tr[s][j] = Km++;
+        for(int j = 0; j < sp.nsx[s]; j++) sp.i_sx[s][j] = Km++;
         sp.i_sc[s] = sp.scons[s] ? Km++ : -1;
         sp.i_se[s] = sp.serr[s] ? Km++ : -1;
     }
@@ -851,6 +893,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             snprintf(mnames[i], 33, "%.32s", nb); } while(0)
         for(int s = 0; s < sp.ns; s++){
             for(int j = 0; j < sp.ntr[s]; j++) EM_NAME(sp.i_tr[s][j], "[%s]L.%s", sp.snames[s], sp.snames[sp.tr[s][j]]);
+            for(int j = 0; j < sp.nsx[s]; j++) EM_NAME(sp.i_sx[s][j], "[%s]%s", sp.snames[s], sp.sxtok[s][j]);
             if(sp.scons[s]) EM_NAME(sp.i_sc[s], "[%s]_cons", sp.snames[s]);
             if(sp.serr[s]) EM_NAME(sp.i_se[s], "[%s]e.%s", sp.snames[s], sp.snames[s]);
         }
@@ -869,7 +912,8 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
     if(f->ts_panel >= 0){ tea_err("sspace: panel data not supported\n"); EM_FAIL(111); }
     size_t nobs = f->nobs;
     /* the regressors, each as a column over all rows */
-    int nxall = 0; for(int e = 0; e < sp.ny; e++) nxall += sp.nx[e];
+    int nxobs = 0; for(int e = 0; e < sp.ny; e++) nxobs += sp.nx[e];
+    int nxall = nxobs + sp.nsxtot;                 /* those of the state equations come after */
     xall = calloc(nxall > 0 ? nxall : 1, sizeof *xall);
     {
         int k = 0, temps = 0, bad = 0;
@@ -880,6 +924,18 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             temps += nt;
             if(n != 1){ tea_err("sspace: %s: one variable to a term\n", sp.xtok[e][j]); free(idx); bad = 198; break; }
             if(f->vars[idx[0]].type != VT_NUM){ tea_err("sspace: %s is a string variable\n", sp.xtok[e][j]); free(idx); bad = 109; break; }
+            xall[k] = malloc((nobs ? nobs : 1)*sizeof(double));
+            memcpy(xall[k], f->vars[idx[0]].num, nobs*sizeof(double));
+            k++;
+            free(idx);
+        }
+        for(int q = 0; q < sp.ns && !bad; q++) for(int j = 0; j < sp.nsx[q] && !bad; j++){
+            int *idx = NULL, nt = 0; const char *err = NULL;
+            int n = tsop_expand_varlist(f, sp.sxtok[q][j], &idx, &nt, &err);
+            if(n < 0){ tea_err("sspace: state equation %s: %s: %s\n", sp.snames[q], sp.sxtok[q][j], err ? err : "not found"); bad = 111; break; }
+            temps += nt;
+            if(n != 1){ tea_err("sspace: %s: one variable to a term\n", sp.sxtok[q][j]); free(idx); bad = 198; break; }
+            if(f->vars[idx[0]].type != VT_NUM){ tea_err("sspace: %s is a string variable\n", sp.sxtok[q][j]); free(idx); bad = 109; break; }
             xall[k] = malloc((nobs ? nobs : 1)*sizeof(double));
             memcpy(xall[k], f->vars[idx[0]].num, nobs*sizeof(double));
             k++;
@@ -929,6 +985,9 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             }
             k0 += sp.nx[e];
         }
+        /* a period is in the sample only with every variable of the state equations */
+        for(size_t r = 0; r < nobs; r++)
+            for(int q = nxobs; q < nxall && any[r]; q++) if(sv_is_miss(xall[q][r])) any[r] = 0;
         for(size_t r = 0; r < nobs; r++) if(any[r]){ if(first < 0) first = (long)r; last = (long)r; }
         free(any);
     }
@@ -941,6 +1000,14 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
                 tea_err("sspace: the sample has a gap in time (a period that is not in the data)\n"); EM_FAIL2(198); }
             if(!sel[r+1]){
                 tea_err("sspace: if and in leave out periods inside the sample; tea fits one stretch of periods\n"); EM_FAIL2(198); }
+        }
+        {
+            int qx = nxobs;
+            for(int s2 = 0; s2 < sp.ns; s2++) for(int j = 0; j < sp.nsx[s2]; j++, qx++)
+                for(long r = first; r <= last; r++) if(sv_is_miss(xall[qx][r])){
+                    tea_err("sspace: state equation %s: %s is missing in a period inside the sample;\n"
+                            "        a variable in a state equation must be there in every period\n", sp.snames[s2], sp.sxtok[s2][j]);
+                    EM_FAIL2(198); }
         }
     }
     long Tn = last - first + 1;
@@ -986,6 +1053,17 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
         for(int j = 0; j < sp.ntr[s]; j++){ sc[sp.i_tr[s][j]] = 1.0; th0[sp.i_tr[s][j]] = sp.tr[s][j] == s ? 0.5 : 0.1; }
         if(sp.serr[s]){ sc[sp.i_se[s]] = dsd[0]; th0[sp.i_se[s]] = 0.5*dsd[0]; }
         if(sp.scons[s]){ sc[sp.i_sc[s]] = dsd[0]; th0[sp.i_sc[s]] = 0.0; }
+    }
+    {
+        int q = nxobs;
+        for(int s = 0; s < sp.ns; s++) for(int j = 0; j < sp.nsx[s]; j++, q++){
+            sp.sxdat[s][j] = malloc((size_t)Tn*sizeof(double));
+            double s1 = 0, s2 = 0;
+            for(long t = 0; t < Tn; t++){ double v = xall[q][first + t]; sp.sxdat[s][j][t] = v; s1 += v; s2 += v*v; }
+            double xsd = Tn > 1 ? sqrt(fmax(0.0, (s2 - s1*s1/Tn)/(Tn - 1))) : 0, xm = fabs(s1/Tn);
+            double xs = xsd > 0 ? xsd : (xm > 0 ? xm : 1.0);
+            sc[sp.i_sx[s][j]] = dsd[0]/xs; th0[sp.i_sx[s][j]] = 0.0;
+        }
     }
     {
         int k0 = 0;
@@ -1161,8 +1239,9 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
         g_em.m = sp.ns; g_em.ny = sp.ny;
         g_em.r = em_system(&sp, th, g_em.Z, g_em.T, g_em.R, g_em.Q, g_em.Hd);
         double cvec[SP_MAXS], d1[SP_MAXS];
-        em_cvec(&sp, th, cvec);
-        em_start(&sp, g_em.T, g_em.R, g_em.r, g_em.Pst, g_em.Pinf, sp.nscons ? cvec : NULL, d1);
+        int det = sp.nscons || sp.nsxtot;
+        em_cvec(&sp, th, 0, cvec);
+        em_start(&sp, g_em.T, g_em.R, g_em.r, g_em.Pst, g_em.Pinf, det ? cvec : NULL, d1);
         for(int s = 0; s < sp.ns; s++) snprintf(g_em.snames[s], 33, "%s", sp.snames[s]);
         g_em.Tn = Tn; g_em.first = (size_t)first; g_em.nobs = nobs;
         g_em.w = malloc((size_t)sp.ny*Tn*sizeof(double));
@@ -1178,9 +1257,9 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
                 g_em.det[(size_t)e*Tn + t] = v;
             }
         }
-        if(sp.nscons){
+        if(det){
             g_em.dpath = malloc((size_t)Tn*sp.ns*sizeof(double));
-            em_detpath(&sp, g_em.Z, g_em.T, cvec, d1, g_em.w, g_em.dpath);
+            em_detpath(&sp, th, g_em.Z, g_em.T, d1, g_em.w, g_em.dpath);
         }
     }
     /* ---- the estimates ---- */
@@ -1921,7 +2000,8 @@ int do_sspace(Cmd *c)
                 double se = V[(size_t)(Km+vi2)*Krep + (Km+vi2)] > 0
                           ? sqrt(V[(size_t)(Km+vi2)*Krep + (Km+vi2)]) : 0;
                 char lab[40];
-                snprintf(lab, sizeof lab, "var(e.%s)", c->f->vars[sp.yi[e]].name);
+                /* Stata's label, var(flow) (v1.6.111, from the column name of run 33); it was var(e.flow) */
+                snprintf(lab, sizeof lab, "var(%s)", c->f->vars[sp.yi[e]].name);
                 printf("%12.12s | %10.6g  %10.6g\n", lab, var_out[vi2], se);
                 vi2++;
             }

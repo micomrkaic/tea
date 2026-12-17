@@ -163,6 +163,10 @@ broken by it, and it is not a difference to be removed.  The list:
   the file is what there is to look at.
 - **`arima` leaves `e(se_sigma)`**, the standard error of sigma, which
   in Stata is read from `e(V)`.  (Kept by ruling, 2026-12-16.)
+- **`sspace` fits a model in which constraints fix every parameter**:
+  the filter runs and the log likelihood, `predict` and `estat ic` are
+  there.  Stata returns error 3200 (run 34, pin `y6.fixed.rc`).  (Kept
+  by ruling, 2026-12-16.)
 
 ## Reporting compatibility breaks
 
@@ -3778,3 +3782,53 @@ name of a do-file.
 A variable in a state equation, not built: the log likelihood and the
 estimates of one such model, from which the start of the state can be
 found before it is built.
+
+## Run 34; a variable in a state equation; noerror with e. terms (v1.6.111)
+
+Run 34 was of 1.6.110: 2039 pins agreed, 51 differed, 15 were only in
+tea's log.  Rulings of 2026-12-16 (third set): the label of an
+observation's variance as Stata's; `tea -h` and `tea -help`; `rmse()`
+of `xb` to follow Stata; next, a variable in a state equation.
+
+### What run 34 gave
+
+Confirmed: the order of `e(b)` in the covariance form, and the names
+`_b[lev:_cons]`, `[lev]_cons`, `_b[/state:var(lev)]` and
+`_b[/observable:var(flow)]`.  Nothing on `predict`: the two models the
+block used did not run in Stata.
+
+- **`noerror` with `e.` terms: Stata returns 184; tea ignored the
+  option.**  An ignored option is a silent failure.  tea returns 184
+  now, with a message that says how to write the equation.  (Two
+  commands of block y6 had it, both 184; the same models without the
+  option ran in Stata in earlier blocks.  Pinned alone in run 35.)
+- **Every parameter fixed by a constraint: Stata returns 3200; tea
+  fits the model** (there is nothing to estimate, and the filter runs).
+  Kept by ruling, 2026-12-16; listed under "More than Stata".
+
+Block y6 is rewritten without the two.
+
+### A variable in a state equation of the error form
+
+`(u L.u x e.u, state)`: the state of period t has the coefficient
+times x(t) added, as the constant is.  Checks: a random walk whose
+drift is a variable is the regression of the difference on it (the
+coefficient, and the log likelihood less the diffuse period's term, to
+1e-5); a variable that is 1 is the constant; for a stationary state
+the likelihood computed by hand, and apart in numpy, to ten digits.
+**Not yet confirmed in Stata**: where a stationary state starts when
+its equation has a variable.  tea starts it at the mean it would have
+were the variable at its first value for ever.  Run 35 has the log
+likelihood and Stata's estimates, from which the start Stata uses can
+be told (the candidates differ by 0.8 and by 28 in the log likelihood
+of the test model).
+
+### Changed to what Stata does
+
+- The variance of an observation is labelled `var(flow)` in the table
+  of the covariance form, as Stata's column name has it; it was
+  `var(e.flow)`.  `_b[var_eflow]` stays.
+
+### The command line
+
+`tea -h` and `tea -help` print the help.

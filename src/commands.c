@@ -9032,7 +9032,7 @@ Disp TABLE[]={
         "sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..\n"
         "      , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]\n"
         "      linear state-space models; diffuse = nonstationary initialization\n"
-        "      the error form:  sspace (s L.s.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
+        "      the error form:  sspace (s L.s.. x.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)\n"
         "            e.NAME is the error of an equation, with a coefficient (a standard deviation) that constraints can tie;\n"
         "            regressors and lags of the dependent variable in the observation equations\n"
         "            states start stationary where the transition's roots are inside the unit circle, diffuse where they are on it\n"
