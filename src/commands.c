@@ -4803,7 +4803,7 @@ static int do_cross(Cmd *c){
     dm_swap_in(c,R,U);
     return 0;
 }
-/* stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]
+/* stack varlist [if] [in], {into(newvars) | group(#)} [clear wide]
  *     the variables of varlist, taken in groups of as many as there are
  *     new variables, one group under the other; _stack numbers the
  *     groups.  A variable may be named more than once.  wide keeps the
@@ -4850,7 +4850,11 @@ static int do_stack(Cmd *c){
             tea_err("stack: %s is %s and %s is not; the two cannot go in one variable\n", c->f->vars[vv[p]].name,
                     c->f->vars[vv[p]].type==VT_STR?"a string":"numeric", c->f->vars[vv[q*nnew+p]].name);
             free(vv); free(nn); return 109; }
-    if(!clr){ tea_err("stack: the data in memory would be lost; add the option clear\n"); free(vv); free(nn); return 4; }
+    /* clear is taken and not needed: Stata asks before it replaces the
+     * data when the command is typed, and in a do-file run in batch it
+     * goes ahead without the option (run 44: return code 0).  tea has no
+     * way to ask, and until v1.6.120 returned 4. */
+    (void)clr;
     unsigned char *sel=NULL;
     int rc=dc_rows_selected(c,"stack",&sel); if(rc){ free(vv); free(nn); return rc; }
     size_t n=c->f->nobs, m=0;
@@ -9166,7 +9170,7 @@ Disp TABLE[]={
         "      unmatched() keeps the rows only one side has, and _merge then tells 1 master, 2 using, 3 both"},
     {"cross",do_cross,0,"cross using FILE\n"
         "      every row of the data with every row of the file (N1 x N2 rows); a variable both have keeps the values in memory"},
-    {"stack",do_stack,1,"stack varlist [if] [in], {into(newvars) | group(#)} clear [wide]\n"
+    {"stack",do_stack,1,"stack varlist [if] [in], {into(newvars) | group(#)} [clear wide]\n"
         "      the variables of varlist in groups, one group under the other; _stack numbers the groups;\n"
         "      wide keeps the variables of varlist that are not among the new ones"},
     {"xpose",do_xpose,1,"xpose, clear [varname format format(%fmt) promote]\n"

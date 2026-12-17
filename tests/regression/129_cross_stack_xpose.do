@@ -61,8 +61,10 @@ use /tmp/tea_t129_abcd, clear
 generate str2 s = "xy"
 capture noisily stack a b c s, into(e f) clear
 display _rc " " _N
+* without clear it runs, as in Stata's batch mode (v1.6.121)
 capture noisily stack a b c d, into(e f)
 display _rc " " _N
+use /tmp/tea_t129_abcd, clear
 capture noisily stack a b c d, into(e f g) clear
 display _rc " " _N
 capture noisily stack a b c d, into(e f) group(2) clear
@@ -115,7 +117,9 @@ display "robust ok: " (abs(e(chi2) - 85.717976) < 1e-5) * (e(rank) == 2) * (abs(
 xtivreg invest capital (value = L.value L2.value), fe small
 display "small ok: " (abs(e(F) - 228.83851) < 1e-4) * (e(df_r) == 154) * (abs(e(F_p)/7.5316350e-47 - 1) < 1e-6) "   chi2: " e(chi2)
 quietly xtivreg invest capital (value = L.value L2.value), re small vce(robust)
-display "re small robust ok: " (abs(_se[value] - .03070639) < 1e-7) * (abs(e(F) - 66.185910) < 1e-5) * (e(df_r) == 10)
+display "re small robust ok: " (abs(_se[value] - .03070639) < 1e-7) * (abs(e(F) - 66.185910) < 1e-5) * (e(df_r) == 10) * (e(df_rz) == 10) * (abs(e(m_p)/1.7095421e-06 - 1) < 1e-6)
+quietly xtivreg invest capital (value = L.value L2.value), fe small vce(robust)
+display "fe small robust ok: " (abs(e(F) - 82.21886) < 1e-5) * (e(rank) == 2) * (e(df_r) == 154) * (abs(e(F_p)/5.0840349e-25 - 1) < 1e-6)
 erase /tmp/tea_t129_sex.dta
 erase /tmp/tea_t129_m.dta
 erase /tmp/tea_t129_abcd.dta

@@ -4319,3 +4319,43 @@ run in Stata.
 
 Not built, each with a message: `xtivreg, be` and `fd`; `vce()` other
 than conventional and robust.
+
+## Run 44 (v1.6.121)
+
+Run 44 was of 1.6.120: 2245 pins agreed, 53 differed: the 52 that stand
+or carry a tolerance, and `y14.inv.unb.factor`.  Block y15 agreed whole
+(26 pins): `cross`, `stack` and `xpose` on the examples of Stata's
+manual, and `xtivreg, fe` with a variable that does not vary within the
+panels, under `vce(robust)` and with `small`.  Rulings of 2026-12-17
+(seventh set): the divisor with a factor variable is not imitated;
+`xpose` keeps every value in full; `program define` waits.
+
+### A difference that stands: sigma_e with a factor variable
+
+`xtivreg, re` on panels of different lengths: the divisor of sigma_e
+squared is N - n - K + 1.  When a regressor is written as a factor
+variable (`i.big`), Stata's K counts the base level too, so the same
+model has two values of sigma_e in Stata, 56.095428 written `big` and
+56.279650 written `i.big`.  tea has the first for both.  (Ruling,
+2026-12-17; pin `y14.inv.unb.factor`, the thirteenth difference that
+stands.)
+
+### Three things the probes showed
+
+- **`stack` without `clear` runs** in Stata when a do-file is run in
+  batch (return code 0); the confirmation the manual describes is for
+  the command typed at the keyboard.  tea returned 4; it now runs, and
+  `clear` is accepted and not needed.
+- **`xtivreg, re small vce(robust)`**: `e(df_rz)` is 10 as `e(df_r)`
+  is; tea had 164.
+- **`xpose` and float.**  1.6.120 recorded that Stata's `xpose` stores
+  float unless `promote` is given, from the manual.  The one probe of
+  run 44 came back `double`.  Whether a value that a float does not
+  hold exactly differs between the two programs is therefore not
+  known; block y16 asks.  The ruling holds either way: tea keeps the
+  value in full.
+
+`xtivreg, fe small vce(robust)` was probed as well (F 82.21886, rank 2)
+and tea 1.6.120 already had Stata's numbers.
+
+Block y16 (4 pins and probes) is not yet run in Stata.
