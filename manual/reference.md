@@ -686,7 +686,8 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 ```
   estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))
   after regress:  estat vif [, uncentered]   estat hettest [varlist] [, rhs iid fstat]   estat ovtest [, rhs]
-                  estat imtest, white
+                  estat imtest [, white]   estat durbinalt [, lags(numlist) small]
+  after ivregress 2sls:  estat firststage   estat endogenous   estat overid
                   estat dwatson   estat bgodfrey [, lags(numlist) nomiss0]   estat archlm [, lags(numlist)]
   after any fit:  estat summarize   estat vce [, correlation]
 ```

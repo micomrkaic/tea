@@ -4351,6 +4351,26 @@ int do_ivregress(Cmd *c)
         snprintf(bb,sizeof bb,"%.17g",min_fstat); mac_set(&c->ip->rret,"e(F_first)",bb);
     }
     if(small){ snprintf(bb,sizeof bb,"%ld",df_r); mac_set(&c->ip->rret,"e(df_r)",bb); }
+    {
+        /* as Stata leaves them (v1.6.115; estat asks): the instrumented
+         * variables, the exogenous regressors, and all the instruments
+         * (the excluded ones, then the exogenous regressors) */
+        char l1[2000] = "", l2[2000] = "", l3[4000] = "";
+        for(int k = 0; k < n_en; k++) snprintf(l1 + strlen(l1), sizeof l1 - strlen(l1), "%s%s", k ? " " : "", c->f->vars[eni[k]].name);
+        for(int k = 0; k < n_ex; k++) snprintf(l2 + strlen(l2), sizeof l2 - strlen(l2), "%s%s", k ? " " : "", c->f->vars[exi[k]].name);
+        for(int k = 0; k < n_z;  k++) snprintf(l3 + strlen(l3), sizeof l3 - strlen(l3), "%s%s", k ? " " : "", c->f->vars[zi[k]].name);
+        mac_set(&c->ip->rret, "e(exclinst)", l3);              /* tea's: the excluded instruments alone */
+        if(l2[0]) snprintf(l3 + strlen(l3), sizeof l3 - strlen(l3), " %s", l2);
+        mac_set(&c->ip->rret, "e(instd)", l1);
+        mac_set(&c->ip->rret, "e(exogr)", l2);
+        mac_set(&c->ip->rret, "e(insts)", l3);
+        mac_set(&c->ip->rret, "e(estimator)", "2sls");
+        if(c->wexp[0]){
+            char wx[300]; snprintf(wx, sizeof wx, "= %s", c->wexp);
+            mac_set(&c->ip->rret, "e(wtype)", c->wtype == 1 ? "fweight" : (c->wtype == 3 ? "pweight" : (c->wtype == 4 ? "iweight" : "aweight")));
+            mac_set(&c->ip->rret, "e(wexp)", wx);
+        }
+    }
     store_coef_macros(e, &c->ip->rret);
 
     free(X_orig); free(W); free(XtX); free(A); free(b); free(resid);

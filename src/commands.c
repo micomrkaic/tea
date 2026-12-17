@@ -9027,7 +9027,8 @@ Disp TABLE[]={
         "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
     {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))\n"
         "  after regress:  estat vif [, uncentered]   estat hettest [varlist] [, rhs iid fstat]   estat ovtest [, rhs]\n"
-        "                  estat imtest, white\n"
+        "                  estat imtest [, white]   estat durbinalt [, lags(numlist) small]\n"
+        "  after ivregress 2sls:  estat firststage   estat endogenous   estat overid\n"
         "                  estat dwatson   estat bgodfrey [, lags(numlist) nomiss0]   estat archlm [, lags(numlist)]\n"
         "  after any fit:  estat summarize   estat vce [, correlation]",1},
     {"sspace",do_sspace,1,
