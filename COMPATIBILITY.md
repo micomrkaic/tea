@@ -4030,3 +4030,48 @@ and `e(exclinst)`, tea's own: the excluded instruments.
 After frequency weights Stata runs `vif` and `ovtest` (probed in run
 38: 3.11183, and F(3, 1871) = 1163.77); tea refuses every `estat` test
 after weights other than analytic ones.
+
+## Run 39; robust IV tests; xtivreg reads all it is given (v1.6.116)
+
+Run 39 was of 1.6.115: 2142 pins agreed, 52 differed, every one a
+difference that stands or a pin recorded with a tolerance.  Block y10
+agreed whole (22 pins): `estat firststage`, `endogenous`, `overid`
+after `ivregress 2sls`; the decomposition of `estat imtest`;
+`durbinalt`; `hettest` and `dwatson` after analytic weights.  Rulings
+of 2026-12-17 (second set): the IV tests after robust standard errors
+once Stata's numbers are there; `vif` and `ovtest` after frequency
+weights; no Stock-Yogo table; then `xtivreg` with lagged instruments,
+then `table`.
+
+### xtivreg: a silent failure, and the operators
+
+- **What stood after the parentheses was not read.**  `xtivreg y (x =
+  z) w, fe` fitted the model without `w`, with a table that did not
+  show it and return code 0.  Stata reads the exogenous regressors on
+  either side.  tea does now.  Any do-file that wrote them after the
+  parentheses got another model than in Stata until this release.
+- `L.x`, `D.x` and the like in any of the lists were "not found"; they
+  are read now.  Checked against the lag made by hand.
+
+### After vce(robust), to Stata's numbers of run 39
+
+- `estat endogenous`: the robust score test and the robust regression
+  F.  Stata 1.1230072 and 1.0313378; tea the same.
+- `estat overid`: Wooldridge's score test.  Stata 6.2729783; tea the
+  same.
+Still refused with a message: `estat firststage` after `vce(robust)`,
+and all three after clustered standard errors.
+
+### Changed to what Stata does
+
+- `estat overid` with as many instruments as instrumented variables:
+  error 498; tea returned 0 with a note.
+- `estat overid` leaves Sargan's statistic as `r(score)`, `r(p_score)`
+  too.
+
+### After frequency weights
+
+`estat vif` and `estat ovtest`: Stata 3.11183 and F(3, 1871) =
+1163.7706; tea 3.11183 and 1163.7688 (the digits of this test: see
+v1.6.114).  Checked also against the same regression with the rows
+written out by `expand`.

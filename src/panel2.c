@@ -19,6 +19,7 @@
 #include "dataset.h"
 #include "value.h"
 #include "estimates.h"
+#include "tsop.h"
 #include "interp.h"
 #include "linalg.h"
 
@@ -369,7 +370,31 @@ int do_areg(Cmd *c)
 
 /* ================= xtivreg, fe ================= */
 int do_xtivreg(Cmd *c);
+static int xtivreg_core(Cmd *c, int *ntemps);
+/* One name of a list of xtivreg, which may carry time-series operators
+ * (v1.6.116: L.value as an instrument was "not found").  The lags are
+ * made as temporary variables, counted in *ntemps and dropped by the
+ * caller when the command is done. */
+static int xtiv_var(Cmd *c, const char *tok, int *ntemps)
+{
+    int *idx = NULL, nt = 0; const char *err = NULL;
+    int n = tsop_expand_varlist(c->f, tok, &idx, &nt, &err);
+    if(n < 0){ tea_err("xtivreg: %s: %s\n", tok, err ? err : "not found"); return -1; }
+    *ntemps += nt;
+    if(n != 1){ tea_err("xtivreg: %s: one variable to a name\n", tok); free(idx); return -1; }
+    int vi = idx[0];
+    free(idx);
+    if(c->f->vars[vi].type != VT_NUM){ tea_err("xtivreg: %s is a string variable\n", tok); return -1; }
+    return vi;
+}
 int do_xtivreg(Cmd *c)
+{
+    int ntemps = 0;
+    int rc = xtivreg_core(c, &ntemps);
+    tsop_drop_temps(c->f, ntemps);
+    return rc;
+}
+static int xtivreg_core(Cmd *c, int *ntemps)
 {
     if(!opt_present(c->options, "fe")){
         tea_err("xtivreg: only the fe estimator is implemented (specify , fe)\n");
@@ -385,25 +410,32 @@ int do_xtivreg(Cmd *c)
     char *eq = strchr(inside, '=');
     if(!eq){ tea_err("xtivreg: need = inside parentheses\n"); return 198; }
     *eq = 0;
+    if(strchr(rp + 1, '(')){ tea_err("xtivreg: one (endog = instruments) group\n"); return 198; }
     int vy_exog[64]; int n_head = 0;
-    for(char *t = strtok(vb, " \t"); t; t = strtok(NULL, " \t")){
-        int vi = var_find(c->f, t);
-        if(vi < 0){ tea_err("xtivreg: %s not found\n", t); return 111; }
-        if(n_head >= 64){ tea_err("xtivreg: more than 63 exogenous regressors\n"); return 198; }
-        vy_exog[n_head++] = vi;
+    /* the dependent variable and the exogenous regressors: before the
+     * parentheses and after them.  (Until 1.6.115 what stood after the
+     * parentheses was not read: xtivreg y (x = z) w fitted the model
+     * without w, and said nothing.) */
+    for(int part = 0; part < 2; part++){
+        for(char *t = strtok(part ? rp + 1 : vb, " \t"); t; t = strtok(NULL, " \t")){
+            int vi = xtiv_var(c, t, ntemps);
+            if(vi < 0) return 111;
+            if(n_head >= 64){ tea_err("xtivreg: more than 63 exogenous regressors\n"); return 198; }
+            vy_exog[n_head++] = vi;
+        }
+        if(part == 0 && n_head < 1){ tea_err("xtivreg: depvar required\n"); return 198; }
     }
-    if(n_head < 1){ tea_err("xtivreg: depvar required\n"); return 198; }
     int yi = vy_exog[0], Kx = n_head - 1;
     int endo[16], nend = 0, inst[32], nin = 0;
     for(char *t = strtok(inside, " \t"); t; t = strtok(NULL, " \t")){
-        int vi = var_find(c->f, t);
-        if(vi < 0){ tea_err("xtivreg: %s not found\n", t); return 111; }
+        int vi = xtiv_var(c, t, ntemps);
+        if(vi < 0) return 111;
         if(nend >= 16){ tea_err("xtivreg: more than 16 endogenous regressors\n"); return 198; }
         endo[nend++] = vi;
     }
     for(char *t = strtok(eq+1, " \t"); t; t = strtok(NULL, " \t")){
-        int vi = var_find(c->f, t);
-        if(vi < 0){ tea_err("xtivreg: %s not found\n", t); return 111; }
+        int vi = xtiv_var(c, t, ntemps);
+        if(vi < 0) return 111;
         if(nin >= 32){ tea_err("xtivreg: more than 32 instruments\n"); return 198; }
         inst[nin++] = vi;
     }

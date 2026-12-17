@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-eight runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-nine runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -337,6 +337,17 @@
 #     hettest is 2.4466946 (iid 1.5680566), dwatson 0.90199533, imtest
 #     101; the r() of estat imtest (chi2_h, chi2_s, chi2_k, chi2_t and
 #     their df); durbinalt 0.6197889 for the Nile regression.
+#   Run 39, against tea 1.6.115: 2142 agreed, 52 differed, all of them
+#     differences that stand or pins here with a tolerance.  Block y10
+#     agreed whole (22 pins): estat firststage, endogenous and overid
+#     after ivregress 2sls; the decomposition of estat imtest;
+#     durbinalt; hettest and dwatson after analytic weights.  Probes:
+#     estat overid with nothing to test is 498 in Stata (tea returned
+#     0; 498 from 1.6.116) and leaves Sargan's statistic as r(score)
+#     too; after vce(robust) Stata gives a robust score test and a
+#     robust regression F for endogenous (1.1230072, 1.0313378) and a
+#     score test for overid (6.2729783): built to these in 1.6.116;
+#     r(singleresults) of firststage has an eighth column in Stata.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2519,3 +2530,25 @@ PIN y9.aw.reset 0      5.596 3 9
 PIN y9.white.rc 0
 PIN y9.white 6.8020 9   0.6577
 PIN y9.nile.white 6.6214 5   0.2504
+PIN y10.first.rc 0
+PIN y10.first.mineig 9.474677
+PIN y10.first 0.9949861  0.9929806  0.7397462     9.474677
+PIN y10.endog.rc 0
+PIN y10.endog 0.6178031 0.4318648  0.4725171 0.5060664
+PIN y10.overid.rc 0
+PIN y10.overid 7.0303357 0.0297428  8.8213699 0.0121469 2
+PIN y10.two.mineig 9.395870
+PIN y10.two.endog 2.0326572  0.7837601 2
+PIN y10.two.overid 5.6884717  6.7199697 1
+PIN y10.imtest.rc 0
+PIN y10.imtest 6.80197 9    1.68634 3    2.08122 1    10.5695 13
+PIN y10.aw.het 0   2.446695 1
+PIN y10.aw.het.iid 0   1.568057
+PIN y10.aw.het.f 0    1.10816 3 12
+PIN y10.aw.dw 0   0.90199533
+PIN y10.aw.imtest.rc 101
+PIN y10.robust.arch.rc 198
+PIN y10.nile.imtest 6.62142    2.19717 2    1.44365    10.2622 8    6.62142
+PIN y10.durbinalt.rc 0
+PIN y10.durbinalt 0.6197889  2.2282915
+PIN y10.durbinalt.small 0.6197889  1.1141458

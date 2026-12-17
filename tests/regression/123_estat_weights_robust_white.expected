@@ -26,8 +26,15 @@ Breusch-Pagan / Cook-Weisberg test for heteroskedasticity
 
 Durbin-Watson d-statistic(4, 16) =  0.901995
 0
-estat vif: after weights it is built for aweights only (the regression had fweights)
-198
+
+    Variable |       VIF       1/VIF
+-------------+----------------------
+         gnp |      3.11    0.321354
+  unemployed |      2.63    0.379700
+ armedforces |      2.00    0.500669
+-------------+----------------------
+    Mean VIF |      2.58
+0
 === after robust and clustered standard errors ===
 estat hettest: not appropriate after robust or clustered standard errors
 498

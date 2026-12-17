@@ -4797,4 +4797,87 @@ capture scalar zzpin = y10a[1,1]
 capture scalar zzpin2 = y10a[1,2]
 display "PIN y10.durbinalt.small " %10.7f zzpin " " %10.7f zzpin2
 
+* Y11. (tea from v1.6.116) estat endogenous and overid after ivregress
+* with vce(robust); estat overid with nothing to test; estat vif and
+* ovtest after frequency weights; xtivreg with time-series operators
+* and with exogenous regressors after the parentheses.
+use longley, clear
+quietly tsset year
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat endogenous
+display "PIN y11.robust.endog " _rc " " %10.7f r(r_score) " " %9.7f r(p_r_score) " " %10.7f r(regF) " " %9.7f r(p_regF) " " r(regFdf_n) " " r(regFdf_d)
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat overid
+display "PIN y11.robust.overid " _rc " " %10.7f r(score) " " %9.7f r(p_score) " " r(df)
+quietly ivregress 2sls employed (gnp population = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat endogenous
+display "PIN y11.robust.two.endog " _rc " " %10.6f r(r_score) " " %10.6f r(regF) " " r(regFdf_n) " " r(regFdf_d)
+quietly ivregress 2sls employed (gnp population = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat overid
+display "PIN y11.robust.two.overid " _rc " " %10.6f r(score) " " r(df)
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp)
+capture noisily quietly estat overid
+display "PIN y11.overid.score " %10.7f r(score) " " %9.7f r(p_score)
+quietly ivregress 2sls employed population (gnp = unemployed)
+capture noisily quietly estat overid
+display "PIN y11.exact.overid.rc " _rc
+* asked of Stata: firststage after robust, the eighth column, and the clustered tests
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp)
+capture noisily quietly estat firststage
+capture matrix drop y11a
+capture matrix y11a = r(singleresults)
+scalar zzpin = .
+capture scalar zzpin = y11a[1,8]
+display "PROBE y11.first.col8 " %14.8g zzpin
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(robust)
+capture noisily quietly estat firststage
+capture matrix drop y11a
+capture matrix y11a = r(singleresults)
+forvalues j = 1/8 {
+    scalar zzpin = .
+    capture scalar zzpin = y11a[1,`j']
+    display "PROBE y11.robust.first.c`j' " %14.8g zzpin
+}
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(cluster year)
+capture noisily quietly estat endogenous
+display "PROBE y11.cluster.endog.rc " _rc
+local zzs ""
+capture local zzs : r(scalars)
+foreach s of local zzs {
+    display "PROBE y11.cluster.endog.r.`s' " %14.8g r(`s')
+}
+* frequency weights
+generate int y11fw = round(population)
+quietly regress employed gnp unemployed armedforces [fweight = y11fw]
+capture noisily quietly estat vif
+display "PIN y11.fw.vif " _rc " " %10.5f r(vif_1) " " %10.5f r(vif_2) " " %10.5f r(vif_3)
+quietly regress employed gnp unemployed armedforces [fweight = y11fw]
+capture noisily quietly estat ovtest
+display "PIN y11.fw.reset " _rc " " %10.2f r(F) " " r(df) " " r(df_r)
+capture noisily quietly estat hettest
+display "PROBE y11.fw.het " _rc " " %12.7f r(chi2) " " r(df)
+drop y11fw
+* asked of Stata: bgodfrey and archlm after analytic weights
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat bgodfrey
+capture matrix drop y11a
+capture matrix y11a = r(chi2)
+scalar zzpin = .
+capture scalar zzpin = y11a[1,1]
+display "PROBE y11.aw.bg " %12.7f zzpin
+capture noisily quietly estat archlm
+capture matrix drop y11a
+capture matrix y11a = r(arch)
+scalar zzpin = .
+capture scalar zzpin = y11a[1,1]
+display "PROBE y11.aw.arch " %12.7f zzpin
+* xtivreg
+use grunfeld, clear
+quietly xtset firm year
+capture noisily quietly xtivreg invest (value = L.value) capital, fe
+display "PIN y11.xtiv.lag.rc " _rc
+display "PIN y11.xtiv.lag " e(N) " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.8f _se[value]
+capture noisily quietly xtivreg invest L.capital (value = L.value L2.value), fe
+display "PIN y11.xtiv.lag2 " _rc " " e(N) " " %12.8f _b[value] " " %12.8f _b[L.capital] " " %12.8f _se[value]
+
 display "PIN z.done 1"

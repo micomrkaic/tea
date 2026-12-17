@@ -24,18 +24,24 @@ display %9.7f r(durbin) " " %9.7f r(wu) " " r(df) " " r(wudf_r)
 quietly estat overid
 display %9.7f r(sargan) " " %9.7f r(basmann) " " r(df)
 display "=== what is not there ==="
-* as many instruments as instrumented variables: nothing to test
+* as many instruments as instrumented variables: nothing to test (Stata's 498, from v1.6.116)
 quietly ivregress 2sls employed population (gnp = unemployed)
-estat overid
-display r(df)
+capture noisily estat overid
+display _rc
 * small changes the standard errors, not these tests
 quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), small
 quietly estat endogenous
 display %9.7f r(durbin) " " %9.7f r(wu)
+* after vce(robust): Stata's robust tests (v1.6.116; its numbers: 1.1230072, 1.0313378, 6.2729783)
 quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(robust)
-capture noisily estat endogenous
+estat endogenous
+display %9.7f r(r_score) " " %9.7f r(p_r_score) " " %9.7f r(regF) " " %9.7f r(p_regF) " " r(regFdf_n) " " r(regFdf_d)
+estat overid
+display %9.7f r(score) " " %9.7f r(p_score) " " r(df)
+capture noisily estat firststage
 display _rc
-capture noisily estat overid
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(cluster year)
+capture noisily estat endogenous
 display _rc
 quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp)
 capture noisily estat endogenous gnp
