@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Forty-one runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
+# Forty-two runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -369,6 +369,18 @@
 #     weights, and the six forms of table.  One probe: estat overid
 #     after clustered standard errors is 498 in Stata too, which tea
 #     returns from 1.6.118 (it was 198).
+#   Run 42, against tea 1.6.118: 2188 agreed, 57 differed: the 52 that
+#     stand or carry a tolerance and five of block y13 (xtivreg, re),
+#     which tea 1.6.119 reproduces and which are here at Stata's values.
+#     Three were one thing: on a balanced panel with a regressor that
+#     does not vary within the panels, sigma_e is over N - n less the
+#     regressors the within regression keeps.  Two were another: the
+#     EC2SLS instruments are the within transforms with the overall
+#     mean put back, the panel means and 1 - theta, with no constant
+#     of their own.  Probes, each built to in 1.6.119: vce(robust) and
+#     small with re; e(theta); predict's u, e, ue, xbu; what fe leaves
+#     in e(), and its robust standard errors (tea's were 2.8 per cent
+#     too large); estat firststage after clustered standard errors.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2597,3 +2609,30 @@ PIN y12.table.stats.rc 0
 PIN y12.table.paren.rc 0
 PIN y12.table.colonly.rc 0
 PIN y12.table.names.rc 0
+PIN y13.re.rc 0
+PIN y13.re.b 190 10   0.15748790   0.28987853  -106.913855
+PIN y13.re.se   0.02148344   0.02116192    30.658488
+PIN y13.re.comp    85.924478    68.975055   0.60812741
+PIN y13.re.fit     515.7127 2  0.7541204  0.8392864  0.8110734
+PIN y13.re.names value capital _cons
+PIN y13.re.test   187.638567 1
+PIN y13.re.xb 200   143.449280   261.023996
+PIN y13.default 0   0.15748790    85.924478
+PIN y13.ec.b 0   0.12387755   0.30842466   -75.223861
+PIN y13.ec.se   0.01663797   0.01911374    27.027590     560.5558
+PIN y13.nosa.b 0   0.14701955   0.29257156   -96.157871
+PIN y13.nosa.comp    71.384690    68.590790   0.51995198     538.1828
+PIN y13.inv.b 0   0.18097166   0.28231530  -123.278455   -68.966433
+PIN y13.inv.comp    92.906933    68.975055     474.3150 3
+PIN y13.inv.ec 0   0.13943427   0.30284349   -64.700639   0.02121933
+PIN y13.unb.b 0 166   0.16113505   0.31478303  -117.670939
+PIN y13.unb.se   0.02381139   0.02404513    34.150387
+PIN y13.unb.comp    81.964568    55.913003   0.68243401     533.1007
+PIN y13.unb.r2  0.7862197  0.8472604  0.8552502 9  16.6000 18
+PIN y13.unb.ec.b 0   0.12869411   0.33906923   -88.768966
+PIN y13.unb.ec.se   0.01792095   0.02124814    29.995954     582.9939
+PIN y13.unb.nosa 0   0.14850185    67.634637    55.553430
+PIN y13.fe.names value capital _cons
+PIN y13.fe.test   102.323324 1
+PIN y13.fe.small.test   102.323324 1 154
+PIN y13.cluster.overid.rc 498

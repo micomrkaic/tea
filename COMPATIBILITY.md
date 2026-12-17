@@ -4190,3 +4190,66 @@ within the panels; not yet run in Stata.
 Not built, each with a message: `xtivreg, be` and `fd`; with `re`,
 `vce(robust)` and `small`; `predict` after `xtivreg` with `ue`, `xbu`,
 `u`, `e`; `estat firststage` after clustered standard errors.
+
+## Run 42; the rest of xtivreg (v1.6.119)
+
+Run 42 was of 1.6.118: 2188 pins agreed, 57 differed: the 52 that stand
+or carry a tolerance, and five of block y13.  Rulings of 2026-12-17
+(fifth set): the three changes to `xtivreg` of 1.6.118 stay; the rest
+of `xtivreg, re` to Stata's numbers; then `cross`, `stack`, `xpose`.
+
+### The five pins that differed, and what they showed
+
+- **sigma_e with a regressor that does not vary within the panels**
+  (three pins).  On the balanced Grunfeld panel Stata's sigma_e with
+  such a regressor is the one without it: the divisor is N - n less
+  the regressors the within regression keeps.  Stata's manual gives N
+  - n - K + 1 with K counting every regressor, and its example (panels
+  of different lengths) is reproduced only with that.  tea takes the
+  first on a balanced panel and the second otherwise.  The two cases
+  differ in two ways, balance and the regressor being a factor
+  variable; block y14 separates them.
+- **The EC2SLS instruments** (two pins).  They are the within
+  transforms with the overall mean put back, the panel means, and 1 -
+  theta.  1.6.118 had a constant among them besides.  In the manual's
+  example two instruments do not vary within the panels, their first
+  form is a constant, and the two sets span the same space; on panels
+  of different lengths without such an instrument they do not.  tea
+  now reproduces both.
+
+### Built to the probes of run 42
+
+| | Stata | tea 1.6.119 |
+|---|---|---|
+| `re vce(robust)`: s.e. of value, capital, _cons; chi2 | .02523559 .04395845 58.226254; 48.4741 | the same |
+| `re small`: F, df | 257.856352, (2, 188) | the same |
+| `predict` after `re`: sd of ue, xbu, u, e | 114.622890 216.438924 103.712801 52.505732 | the same |
+| `fe`: sigma_u, corr, F_f, chi2 | 137.44604 -.78397049 31.396079 1757.4926 | the same |
+| `fe vce(robust)`: s.e. | .02552553 .03630739 27.207397 | the same |
+| `estat firststage` after cluster: F(3, 14) | 13.805629 | the same |
+
+- `re`: `e(theta)` on a balanced panel and `e(thta_*)` otherwise, as
+  Stata; `e(df_rz)`, `e(N_clust)`, `e(Tcon)`, `e(vce)`.  The bare word
+  `robust` is refused with `re`, as in Stata (198).
+- `fe`: every scalar Stata's `e()` showed (24), and the header of the
+  table.  With them the fe example of Stata's manual is reproduced:
+  sigma_u .70661941, sigma_e .63029359, rho .55690561, corr -0.6843,
+  R-squared between .1304 and overall .0897, within missing, Wald
+  chi2(4) 147926.58.
+- **The robust standard errors of `xtivreg, fe` were too large**, by
+  2.8 per cent on the Grunfeld panel.  The factor was G/(G-1) times
+  (N-1)/(N-K-G); Stata's is G/(G-1) times (N-1)/(N-K).  Never compared
+  before: tea wrote the option `robust`, which Stata refuses for
+  `xtivreg`, and `vce(robust)` came in 1.6.118.
+- `predict` after `xtivreg`: `u`, `e`, `ue`, `xbu`.  After `fe` they
+  are built the same way and not yet seen in Stata (block y14).
+
+### Not known yet, probed in block y14
+
+The Wald statistic of `fe` under `vce(robust)` (tea leaves it out: the
+clustered variance is singular over the constant); what `fe small`
+leaves in `e()`; `re` with `small` and `vce(robust)` together.
+
+Not built, each with a message: `xtivreg, be` and `fd`; `vce()` other
+than conventional and robust.  `xtivreg, fe` stops on a regressor or
+instrument that does not vary within the panels, where Stata omits it.

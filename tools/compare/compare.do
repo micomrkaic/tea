@@ -5074,4 +5074,120 @@ forvalues j = 1/8 {
 }
 capture matrix drop y13a
 
+* Y14. (tea from v1.6.119) the rest of xtivreg, to Stata's numbers of
+* run 42: vce(robust) and small with re, theta, predict's u, e, ue and
+* xbu, the stored results and the robust standard errors of fe; estat
+* firststage after clustered standard errors.  Then what run 42 left
+* open: which divisor sigma_e has when a regressor does not vary within
+* panels of different lengths, or is a factor variable.
+use grunfeld, clear
+quietly xtset firm year
+capture noisily quietly xtivreg invest capital (value = L.value), re vce(robust)
+display "PIN y14.re.robust " _rc " " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons] " " %12.4f e(chi2)
+display "PIN y14.re.robust.vce `e(vce)' " e(N_clust)
+capture noisily quietly xtivreg invest capital (value = L.value), re small
+display "PIN y14.re.small " _rc " " %12.8f _se[value] " " %12.6f e(F) " " e(df_m) " " e(df_r) " " e(df_rz)
+capture noisily quietly test capital
+scalar zzpin = .
+capture scalar zzpin = r(F)
+display "PIN y14.re.small.test " %12.6f zzpin " " r(df) " " r(df_r)
+capture noisily quietly xtivreg invest capital (value = L.value), re robust
+display "PIN y14.re.robustword.rc " _rc
+capture noisily quietly xtivreg invest capital (value = L.value), re
+display "PIN y14.re.extra " %10.7f e(theta) " " e(Tcon) " " e(df_rz) " " e(N_clust) " `e(vce)'"
+foreach o in ue xbu u e {
+    capture drop y14p
+    capture noisily quietly predict double y14p, `o'
+    local zzrc = _rc
+    scalar zzpin = .
+    scalar zzpin2 = .
+    scalar zzpin3 = .
+    if `zzrc' == 0 {
+        quietly summarize y14p
+        scalar zzpin = r(N)
+        scalar zzpin2 = round(r(mean), 1e-5)
+        scalar zzpin3 = r(sd)
+    }
+    display "PIN y14.re.predict.`o' " `zzrc' " " zzpin " " %10.5f abs(zzpin2) " " %12.6f zzpin3
+}
+capture drop y14p
+* a regressor that does not vary within the panels: balanced, as a
+* factor variable, with nosa; then on panels of different lengths
+generate byte y14big = firm <= 5
+capture noisily quietly xtivreg invest capital i.y14big (value = L.value), re
+display "PIN y14.inv.factor " _rc " " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f _b[value]
+capture noisily quietly xtivreg invest capital y14big (value = L.value), re nosa
+display "PIN y14.inv.nosa " _rc " " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f _b[value]
+capture noisily quietly xtivreg invest capital y14big (value = L.value), fe
+local zzrc = _rc
+local zzn ""
+capture local zzn : colnames e(b)
+display "PROBE y14.inv.fe `zzrc' " %12.8f _b[value] " " %12.6f e(sigma_e) " " e(df_rz) " names: `zzn'"
+drop if firm == 3 & year > 1945
+drop if firm == 7 & year < 1940
+capture noisily quietly xtivreg invest capital y14big (value = L.value L2.value), re
+display "PIN y14.inv.unb " _rc " " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f _b[value] " " %12.6f _b[y14big]
+capture noisily quietly xtivreg invest capital i.y14big (value = L.value L2.value), re
+display "PIN y14.inv.unb.factor " _rc " " %12.6f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f _b[value]
+capture noisily quietly xtivreg invest capital y14big (value = L.value L2.value), re ec2sls
+display "PIN y14.inv.unb.ec " _rc " " %12.8f _b[value] " " %12.8f _b[capital] " " %12.6f _b[y14big] " " %12.8f _se[value]
+drop y14big
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re vce(robust)
+display "PIN y14.unb.robust " _rc " " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons] " " %12.4f e(chi2)
+display "PIN y14.unb.theta " %10.7f e(thta_min) " " %10.7f e(thta_5) " " %10.7f e(thta_50) " " %10.7f e(thta_95) " " %10.7f e(thta_max) " " e(Tcon)
+* fe: what it leaves, its robust standard errors, predict
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe
+display "PIN y14.fe.comp " _rc " " %12.5f e(sigma_u) " " %12.6f e(sigma_e) " " %12.8f e(rho) " " %12.8f e(corr) " " %12.5f e(sigma)
+display "PIN y14.fe.r2 " %12.8f e(r2_w) " " %12.8f e(r2_b) " " %12.8f e(r2_o) " " %12.2f e(rss)
+display "PIN y14.fe.chi2 " %12.4f e(chi2) " " e(df_b) " " e(df_m) " " e(df_a) " " e(df_rz) " " e(rank) " " e(N_clust)
+display "PIN y14.fe.F " %12.6f e(F_f) " " %12.6g e(F_fp) " " e(g_min) " " %6.2f e(g_avg) " " e(g_max)
+display "PROBE y14.fe.model `e(model)' `e(vce)' `e(chi2type)'"
+foreach o in ue xbu u e {
+    capture drop y14p
+    capture noisily quietly predict double y14p, `o'
+    local zzrc = _rc
+    scalar zzpin = .
+    scalar zzpin2 = .
+    scalar zzpin3 = .
+    if `zzrc' == 0 {
+        quietly summarize y14p
+        scalar zzpin = r(N)
+        scalar zzpin2 = round(r(mean), 1e-5)
+        scalar zzpin3 = r(sd)
+    }
+    display "PIN y14.fe.predict.`o' " `zzrc' " " zzpin " " %10.5f abs(zzpin2) " " %12.6f zzpin3
+}
+capture drop y14p
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe vce(robust)
+display "PIN y14.fe.robust " _rc " " %12.8f _se[value] " " %12.8f _se[capital] " " %12.6f _se[_cons]
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y14.fe.robust.e.`s' " %14.8g e(`s')
+}
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), fe small
+local zzs ""
+capture local zzs : e(scalars)
+foreach s of local zzs {
+    display "PROBE y14.fe.small.e.`s' " %14.8g e(`s')
+}
+capture noisily quietly xtivreg invest capital (value = L.value L2.value), re small vce(robust)
+display "PROBE y14.re.small.robust " _rc " " %12.8f _se[value] " " %12.6f e(F) " " e(df_m) " " e(df_r)
+* estat firststage after clustered standard errors
+use longley, clear
+quietly tsset year
+quietly ivregress 2sls employed population (gnp = unemployed armedforces L.gnp), vce(cluster year)
+capture noisily quietly estat firststage
+local zzrc = _rc
+capture matrix drop y14a
+capture matrix y14a = r(singleresults)
+scalar zzpin = .
+scalar zzpin2 = .
+scalar zzpin3 = .
+capture scalar zzpin = y14a[1,4]
+capture scalar zzpin2 = y14a[1,6]
+capture scalar zzpin3 = y14a[1,7]
+display "PIN y14.cluster.first `zzrc' " %12.6f zzpin " " zzpin2 " " %14.11f zzpin3
+capture matrix drop y14a
+
 display "PIN z.done 1"

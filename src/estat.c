@@ -879,12 +879,19 @@ static int iv_load(Cmd *c, const char *what, IVD *V, int robust_ok)
 }
 
 static double robust_wald(const double *A0, const double *y, long N, int K1, int p, const int *grp, int G);
+static int *cluster_ids(Cmd *c, const char *what, const ED *D, int *G);
 static int estat_firststage(Cmd *c)
 {
-    IVD V; int rc = iv_load(c, "firststage", &V, 1);
+    IVD V; int rc = iv_load(c, "firststage", &V, 2);
     if(rc) return rc;
     ED *D = &V.D; long N = D->N; int p = V.p;
-    int robust = c->ws->last_est->se_kind == SE_ROBUST;
+    /* after clustered standard errors the F is the one robust to the
+     * clusters, with clusters - 1 degrees of freedom below (Stata's of
+     * run 42: 13.805629, F(3, 14)) */
+    int clus = c->ws->last_est->se_kind == SE_CLUSTER, G = 0;
+    int *grp = clus ? cluster_ids(c, "firststage", D, &G) : NULL;
+    if(clus && !grp){ iv_free(&V); return 111; }
+    int robust = c->ws->last_est->se_kind == SE_ROBUST || clus;
     double *E = malloc((size_t)N*p*sizeof(double)), *Yp = malloc((size_t)N*p*sizeof(double));
     double st[64*8]; int qz = 0; long dfr = 0;
     for(int k = 0; k < p; k++){
@@ -896,10 +903,11 @@ static int estat_firststage(Cmd *c)
         qz = kf - kr; dfr = N - kf;
         double r2 = 1.0 - rf/tf, F = qz > 0 && dfr > 0 ? ((rr - rf)/qz)/(rf/dfr) : NAN;
         /* after vce(robust) the F is the robust one (v1.6.117, Stata's of run 40): the excluded instruments lead in W */
-        if(robust) F = (qz == V.nz && kf == V.Kw) ? robust_wald(V.W, yk, N, V.Kw, V.nz, NULL, 0) : NAN;
+        if(robust) F = (qz == V.nz && kf == V.Kw) ? robust_wald(V.W, yk, N, V.Kw, V.nz, grp, G) : NAN;
+        long dfF = clus ? G - 1 : dfr;
         st[k*8+0] = r2; st[k*8+1] = dfr > 0 ? 1.0 - (1.0 - r2)*(double)(N - D->has_cons)/dfr : NAN;
-        st[k*8+2] = rr > 0 ? 1.0 - rf/rr : NAN; st[k*8+3] = F; st[k*8+4] = qz; st[k*8+5] = (double)dfr;
-        st[k*8+6] = isnan(F) ? NAN : gsl_cdf_fdist_Q(F, qz, (double)dfr);
+        st[k*8+2] = rr > 0 ? 1.0 - rf/rr : NAN; st[k*8+3] = F; st[k*8+4] = qz; st[k*8+5] = (double)dfF;
+        st[k*8+6] = isnan(F) || dfF < 1 ? NAN : gsl_cdf_fdist_Q(F, qz, (double)dfF);
         st[k*8+7] = NAN;        /* Stata's matrix has an eighth column, missing in every case seen (runs 39 and 40) */
     }
     /* Cragg and Donald: the smallest eigenvalue of S^-1/2 (Yp'Yp - E'E) S^-1/2 / qz, S = E'E/dfr */
@@ -936,7 +944,7 @@ static int estat_firststage(Cmd *c)
     if(!c->quiet){
         printf("\nFirst-stage regressions: each instrumented variable on the instruments\n\n");
         printf("             |            Adjusted     Partial\n");
-        printf("    Variable |     R-sq.     R-sq.       R-sq.  %sF(%d,%ld)   Prob > F\n", robust ? "Robust " : "  ", qz, dfr);
+        printf("    Variable |     R-sq.     R-sq.       R-sq.  %sF(%d,%ld)   Prob > F\n", robust ? "Robust " : "  ", qz, clus ? (long)G - 1 : dfr);
         printf("-------------+-------------------------------------------------------\n");
         for(int k = 0; k < p; k++)
             printf("%12.12s | %9.4f %9.4f   %9.4f  %9.4f     %6.4f\n", D->names[V.en[k]], st[k*8], st[k*8+1], st[k*8+2], st[k*8+3], st[k*8+6]);
@@ -948,9 +956,9 @@ static int estat_firststage(Cmd *c)
     }
     char rn[64][33], cn[8][33] = { "rsq", "adjrsq", "pr2", "F", "df", "df_r", "pF", "c8" };
     for(int k = 0; k < p; k++) snprintf(rn[k], 33, "%s", D->names[V.en[k]]);
-    if(!robust) rset(c, "r(mineig)", mineig); else rset(c, "r(df_r)", (double)dfr);
+    if(!robust) rset(c, "r(mineig)", mineig); else rset(c, "r(df_r)", clus ? (double)(G - 1) : (double)dfr);
     tea_mat_set("r(singleresults)", p, 8, st, (const char (*)[33])rn, (const char (*)[33])cn);
-    free(E); free(Yp); iv_free(&V);
+    free(E); free(Yp); free(grp); iv_free(&V);
     return 0;
 }
 

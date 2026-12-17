@@ -859,7 +859,8 @@ static int predict_resolve_kind(const Estimates *e, const char *options)
     bool xbu      = opt_present(options, "xbu");
 
     bool is_glm   = (!strcmp(e->cmd,"logit") || !strcmp(e->cmd,"probit"));
-    bool is_xtreg = !strcmp(e->cmd, "xtreg");
+    /* u, e, ue, xbu after xtivreg too (v1.6.119) */
+    bool is_xtreg = !strcmp(e->cmd, "xtreg") || !strcmp(e->cmd, "xtivreg");
 
     /* Default depends on estimator. */
     int requested = 0;
@@ -879,7 +880,7 @@ static int predict_resolve_kind(const Estimates *e, const char *options)
         return PK_XB;
     }
     if(xb)    return PK_XB;
-    if(resid) return is_xtreg ? -2 : PK_RESID;     /* regress only */
+    if(resid) return !strcmp(e->cmd, "xtreg") ? -2 : PK_RESID;     /* regress only */
     if(stdp)  return PK_STDP;
     if(pr){
         if(!is_glm) return -3;                      /* pr only for logit/probit */
@@ -955,7 +956,7 @@ static int predict_core(Cmd *c)
     if(kind == -1){ fprintf(stderr,"predict: at most one option may be specified\n"); return 198; }
     if(kind == -2){ fprintf(stderr,"predict: residuals not supported after xtreg; use ,e or ,ue\n"); return 198; }
     if(kind == -3){ fprintf(stderr,"predict: pr is only valid after logit or probit\n"); return 198; }
-    if(kind == -4){ fprintf(stderr,"predict: u, e, ue, xbu are only valid after xtreg\n"); return 198; }
+    if(kind == -4){ fprintf(stderr,"predict: u, e, ue, xbu are only valid after xtreg and xtivreg\n"); return 198; }
 
     /* Resolve each regressor name to a column index in the *current*
      * frame.  TS-op names like "L.growth" need to be materialized via
@@ -1011,7 +1012,7 @@ static int predict_core(Cmd *c)
     }
 
     /* For xtreg u/e/ue/xbu: need per-panel α̂_i = ȳ_i - x̄_i'β. */
-    bool need_alpha = (!strcmp(e->cmd,"xtreg") &&
+    bool need_alpha = ((!strcmp(e->cmd,"xtreg") || !strcmp(e->cmd,"xtivreg")) &&
                        (kind == PK_U || kind == PK_E || kind == PK_UE || kind == PK_XBU));
     long G = 0;
     double *alpha = NULL;
@@ -1173,7 +1174,10 @@ static int predict_core(Cmd *c)
             }
             case PK_UE: {
                 long g = (i < c->f->nobs) ? panel_of_row[i] : -1;
-                if(g < 0){ out = SV_MISS; break; }
+                /* after xtivreg Stata gives y - xb wherever it can be
+                 * had, outside the sample too (run 42: 200 values on
+                 * the Grunfeld panel, 190 of them in the sample) */
+                if(g < 0 && strcmp(e->cmd, "xtivreg")){ out = SV_MISS; break; }
                 double y_val = c->f->vars[yi].num[i];
                 out = sv_is_miss(y_val) ? SV_MISS : (y_val - xb);
                 break;
