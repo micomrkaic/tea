@@ -1,0 +1,204 @@
+(longley: 16 obs loaded — Longley (1967) US macro, 16 obs: famously ill-conditioned (regress))
+    time: year
+    step: 1 unit
+
+      Source |       SS           df       MS      Observations    =         16
+-------------+----------------------------------   F(3, 12)        =     264.45
+       Model |     182.252          3     60.7507  p-value (F)     =     0.0000
+    Residual |     2.75671         12     .229726  R-squared       =     0.9851
+-------------+----------------------------------   Adjusted R-sq   =     0.9814
+       Total |     185.009         15     12.3339  Root MSE        =     0.4793
+
+------------------------------------------------------------------------------
+    employed |   Estimate  Std. error      t p-value   lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+         gnp |    .040788   .00220658   18.48 0.000     .0359803    .0455957
+  unemployed |  -.0079682   .00213403   -3.73 0.003    -.0126178   -.0033185
+ armedforces |  -.0048277    .0025516   -1.89 0.083    -.0103871    .0007318
+       _cons |    53.3065     .716342   74.41 0.000      51.7457     54.8672
+------------------------------------------------------------------------------
+=== vif ===
+
+    Variable |       VIF       1/VIF
+-------------+----------------------
+         gnp |      3.14    0.318383
+  unemployed |      2.60    0.385117
+ armedforces |      2.06    0.485709
+-------------+----------------------
+    Mean VIF |      2.60
+ 3.140867  2.058847 gnp armedforces
+
+    Variable |       VIF       1/VIF
+-------------+----------------------
+         gnp |     54.11    0.018480
+   intercept |     35.74    0.027980
+  unemployed |     34.94    0.028620
+ armedforces |     32.87    0.030423
+-------------+----------------------
+    Mean VIF |     39.42
+=== hettest ===
+
+Breusch-Pagan / Cook-Weisberg test for heteroskedasticity
+  H0: constant variance
+  Errors: normal
+  Variable: fitted values of employed
+
+       chi2(1) =      2.80
+   Prob > chi2 =    0.0942
+ 2.8009247 1 0.0942100
+
+Breusch-Pagan / Cook-Weisberg test for heteroskedasticity
+  H0: constant variance
+  Errors: normal
+  Variables: gnp unemployed armedforces
+
+       chi2(3) =      5.61
+   Prob > chi2 =    0.1324
+
+Breusch-Pagan / Cook-Weisberg test for heteroskedasticity
+  H0: constant variance
+  Errors: i.i.d.
+  Variables: gnp
+
+       chi2(1) =      1.27
+   Prob > chi2 =    0.2592
+ 1.2729315 1 0.2592174
+
+Breusch-Pagan / Cook-Weisberg test for heteroskedasticity
+  H0: constant variance
+  Errors: i.i.d. (F test)
+  Variable: fitted values of employed
+
+     F(1, 14) =      1.69
+      Prob > F =    0.2142
+ 1.6932674 1 14 0.2141791
+=== ovtest ===
+
+Ramsey RESET test for omitted variables
+  H0: the model has no omitted variables
+  Added: the powers 2, 3, 4 of the fitted values of employed
+
+     F(3, 9) =      5.46
+      Prob > F =    0.0206
+ 5.4550030 3 9 0.0205612
+
+Ramsey RESET test for omitted variables
+  H0: the model has no omitted variables
+  Added: the powers 2, 3, 4 of the regressors
+
+     F(9, 3) =      1.45
+      Prob > F =    0.4184
+=== dwatson, bgodfrey, archlm ===
+
+Durbin-Watson d-statistic(4, 16) =  0.904085
+0.90408479 4 16
+
+Breusch-Godfrey LM test for autocorrelation
+  H0: no serial correlation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |           4.714               1                   0.0299
+       2     |           4.753               2                   0.0929
+---------------------------------------------------------------------------
+ 4.7140841  4.7529056 0.0928795 2
+
+Breusch-Godfrey LM test for autocorrelation
+  H0: no serial correlation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       2     |           4.446               2                   0.1083
+---------------------------------------------------------------------------
+
+LM test for autoregressive conditional heteroskedasticity (ARCH)
+  H0: no ARCH effects
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |           0.018               1                   0.8946
+       2     |           0.808               2                   0.6676
+---------------------------------------------------------------------------
+0.01756377 0.80814551
+=== summarize, vce ===
+
+  Estimation sample regress                 Number of obs =         16
+
+    Variable |       Mean   Std. dev.         Min         Max
+-------------+------------------------------------------------
+    employed |     65.317     3.51197      60.171      70.551
+         gnp |    387.698     99.3949     234.289     554.894
+  unemployed |    319.331     93.4464         187       480.6
+ armedforces |    260.669      69.592       145.6       359.4
+-------------+------------------------------------------------
+4 4  387.6984   99.3949 234.289 554.894
+
+Covariance matrix of the coefficients of the regress model
+
+             |         gnp  unemployed armedforces       _cons
+-------------+------------------------------------------------
+         gnp |   4.869e-06
+  unemployed | -3.6547e-06  4.5541e-06
+ armedforces | -3.9753e-06  3.4153e-06  6.5107e-06
+       _cons |  0.00031558 -0.00092759  -0.0012465     0.51315
+
+Correlation matrix of the coefficients of the regress model
+
+             |         gnp  unemployed armedforces       _cons
+-------------+------------------------------------------------
+         gnp |      1.0000
+  unemployed |     -0.7761      1.0000
+ armedforces |     -0.7060      0.6272      1.0000
+       _cons |      0.1997     -0.6068     -0.6820      1.0000
+-0.7761223
+=== after other estimates, and what is refused ===
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+
+Durbin-Watson d-statistic(3, 98) =  2.030743
+ 0.641930  2.406494
+ 0.181046
+
+  Estimation sample regress                 Number of obs =         98
+
+    Variable |       Mean   Std. dev.         Min         Max
+-------------+------------------------------------------------
+        flow |    914.847     167.916         456        1370
+      L.flow |    919.133     168.765         456        1370
+     L2.flow |    923.276     168.661         456        1370
+-------------+------------------------------------------------
+estat hettest: for the estimates of regress; the last are of arima
+321
+
+Covariance matrix of the coefficients of the arima model
+
+             |       _cons         ar1
+-------------+------------------------
+       _cons |      858.18
+         ar1 |   -0.092607   0.0073713
+estat hettest: not built after a regression with weights
+198
+(1 real change made)
+estat ovtest: the data have changed since the regression was fitted (its residuals are not those of the data now)
+459
+estat vif: the regression has no constant; the factors about the mean are not defined (estat vif, uncentered)
+198
+estat vif: with one regressor there is nothing to inflate its variance
+198
+estat hettest: nosuch: variable not found
+111
+estat vif: takes no variables (got flow)
+198
+estat imtest: not available; tea has  estat ic, vif, hettest, ovtest, dwatson, bgodfrey, archlm, summarize, vce
+198
+estat bgodfrey: lags(0): positive whole numbers
+198
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+panel id: firm
+    time: year
+    step: 1 unit
+estat dwatson: for one time series; the data are a panel
+198
+139.30024 1
+ 1.313773

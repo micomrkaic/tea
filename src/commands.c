@@ -8573,13 +8573,11 @@ static int do_dofile(Cmd *c){
  * r(bic), and r(ll0) when the estimates have a log likelihood of the
  * model without regressors.  The other subcommands of estat are not
  * there. */
+int estat_more(Cmd *c, const char *sub);
 static int do_estat(Cmd *c){
     char sub[32] = ""; sscanf(c->args, "%31s", sub);
     { char *cm = strchr(sub, ','); if(cm) *cm = 0; }
-    if(strcmp(sub, "ic")){
-        tea_err("estat %s: not available; tea has  estat ic\n", sub[0] ? sub : "(nothing)");
-        return 198;
-    }
+    if(strcmp(sub, "ic")) return estat_more(c, sub);        /* src/estat.c (v1.6.113) */
     Estimates *e = c->ws->last_est;
     if(!e){ tea_err("estat ic: no estimates available\n"); return 301; }
     const char *sll = mac_get(c->ip->rret, "e(ll)");
@@ -9027,7 +9025,10 @@ Disp TABLE[]={
         "xtabond y [x..], lags(1) noconstant [twostep robust|vce(robust) maxldep(#)] Arellano-Bond GMM; twostep robust: Windmeijer-corrected standard errors"},
     {"xtivreg",do_xtivreg,1,
         "xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)"},
-    {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))",1},
+    {"estat",do_estat,0,"estat ic                                     AIC and BIC of the last estimates (needs e(ll) and e(rank))\n"
+        "  after regress:  estat vif [, uncentered]   estat hettest [varlist] [, rhs iid fstat]   estat ovtest [, rhs]\n"
+        "                  estat dwatson   estat bgodfrey [, lags(numlist) nomiss0]   estat archlm [, lags(numlist)]\n"
+        "  after any fit:  estat summarize   estat vce [, correlation]",1},
     {"sspace",do_sspace,1,
         "sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..\n"
         "      constraints may name the variances: [/state]var(s) = 0.25, [/state]var(s) = 0.1*[/observable]var(y)\n"

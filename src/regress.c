@@ -268,6 +268,10 @@ static int ols_solve_drop(double *X, double *y, long N, long K,
     }
     return ols_solve_drop_p(X, y, N, K, b, resid, omitted, rank, prio, 0);
 }
+int tea_ols(double *X, double *y, long N, long K, double *b, double *resid, int *omitted, int *rank)
+{
+    return ols_solve_drop(X, y, N, K, b, resid, omitted, rank);
+}
 /* by_y (the name is from v1.6.71, when the rule looked at y; it does
  * not): which of several collinear columns goes is decided the way
  * regress decides it, largest first (tea_collinear_omit, mode 1);
@@ -768,6 +772,12 @@ int do_regress(Cmd *c){
     snprintf(bb,sizeof bb,"%.17g",e->rss); mac_set(&c->ip->rret,"e(rss)",bb);
     if(e->se_kind == SE_CLUSTER){
         snprintf(bb,sizeof bb,"%ld",e->n_clusters); mac_set(&c->ip->rret,"e(N_clust)",bb); }
+    if(c->wexp[0]){
+        /* as Stata leaves them (v1.6.113); estat's tests ask */
+        char wx[300]; snprintf(wx, sizeof wx, "= %s", c->wexp);
+        mac_set(&c->ip->rret, "e(wtype)", c->wtype == 1 ? "fweight" : (c->wtype == 3 ? "pweight" : (c->wtype == 4 ? "iweight" : "aweight")));
+        mac_set(&c->ip->rret, "e(wexp)", wx);
+    }
     /* Gaussian log likelihoods of the fit and of the constant-only
      * model: -N/2 (1 + ln 2 pi + ln(RSS/N)) */
     if(!c->wexp[0] && e->N > 0){

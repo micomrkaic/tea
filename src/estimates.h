@@ -59,6 +59,9 @@ Estimates *tea_last_estimates(void);   /* last estimation result via the interp 
 Estimates *est_clone(const Estimates *src);
 void       est_free(Estimates *e);
 int        est_idx_of(const Estimates *e, const char *name);  /* coefficient index by name, -1 if none */
+/* Least squares as regress does it: X column-major N x K (the constant,
+ * if any, last), collinear columns dropped and flagged in omitted[]. */
+int        tea_ols(double *X, double *y, long N, long K, double *b, double *resid, int *omitted, int *rank);
 
 
 /* Stata %#.0g emulation for estimation tables: the largest number of

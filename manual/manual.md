@@ -2003,8 +2003,8 @@ prediction or a residual:
     predict ue, ue                         // u_i + e_it
 
 After `arima`: `xb`, `y`, `residuals`, `yresiduals` (see ARIMA).  After
-`sspace` in the error form: `states smethod(smooth)` with `equation()`
-and `rmse()` (see `sspace`).
+`sspace` in the error form: `xb`, `states`, `residuals`, `rstandard`
+with `smethod()`, `equation()` and `rmse()` (see `sspace`).
 
 ## `estat ic`: information criteria
 
@@ -2020,7 +2020,67 @@ missing.  As in Stata the results are in the matrix `r(S)`, one row of
 six: $N$, the log likelihood of the model without regressors (missing
 where there is none), the log likelihood, $k$, AIC, BIC.  tea leaves
 the scalars `r(aic)`, `r(bic)`, `r(ll)`, `r(df)` and `r(N)` beside it.
-The other subcommands of `estat` are not there.
+
+## `estat` after `regress`: tests of the regression
+
+    regress y x1 x2
+    estat vif                       // variance inflation factors
+    estat hettest                   // Breusch-Pagan / Cook-Weisberg
+    estat hettest x1, iid           // on a variable; Koenker's N R2
+    estat hettest, rhs fstat        // on the regressors; the F form
+    estat ovtest                    // Ramsey's RESET
+    estat ovtest, rhs               // with powers of the regressors
+    estat dwatson                   // Durbin-Watson          (tsset)
+    estat bgodfrey, lags(1/4)       // Breusch-Godfrey        (tsset)
+    estat archlm, lags(1 4)         // Engle's test for ARCH  (tsset)
+
+(From v1.6.113.)  Each rebuilds the regression from the data in
+memory, over the rows the fit used; if the residuals so found are not
+the fit's -- the data have changed since -- it says so and stops.
+They are for `regress` without weights; robust or clustered standard
+errors do not change them.
+
+- **`estat vif`**: for each regressor $1/(1-R_j^2)$, $R_j^2$ from its
+  regression on the others, largest first, and their mean; in
+  `r(vif_1)`, `r(name_1)`, ... in that order.  `uncentered` takes the
+  sums of squares about zero and lists the constant too; a regression
+  through the origin needs it.
+- **`estat hettest`**: with $e^2$ the squared residuals, half the
+  explained sum of squares of the regression of $e^2/(RSS/N)$ on the
+  fitted values, $\chi^2(1)$ under normal errors.  `rhs` puts the
+  regressors in place of the fitted values, a varlist the variables
+  named ($\chi^2$ with as many degrees of freedom).  `iid` is $N R^2$
+  of $e^2$ on them, which does not need normality; `fstat` the $F$ test
+  of that regression.  Results: `r(chi2)`, `r(df)`, `r(p)`; with
+  `fstat`, `r(F)`, `r(df_m)`, `r(df_r)`, `r(p)`.
+- **`estat ovtest`**: the $F$ test of the squares, cubes and fourth
+  powers of the fitted values added to the regression; with `rhs`, of
+  those of every regressor (the ones that add nothing, as the powers of
+  a dummy, are dropped).  Results: `r(F)`, `r(df)`, `r(df_r)`, `r(p)`.
+- **`estat dwatson`**: $\sum (e_t - e_{t-1})^2 / \sum e_t^2$, in `r(dw)`,
+  with `r(k)` and `r(N)`.
+- **`estat bgodfrey`**: $N R^2$ of the regression of $e_t$ on the
+  regressors and $e_{t-1},\ldots,e_{t-p}$, $\chi^2(p)$, for each $p$ of
+  `lags()` (1 without it).  The lags before the sample are taken as
+  zero; `nomiss0` leaves those periods out.
+- **`estat archlm`**: $n R^2$ of the regression of $e_t^2$ on its $p$
+  lags, over the $n$ periods that have them, $\chi^2(p)$.
+
+The last two leave matrices with a column to a lag, as Stata does:
+`r(chi2)` (`r(arch)` for `archlm`), `r(df)`, `r(p)`, `r(lags)`.
+
+    estat summarize                 // the variables of the model, over the sample
+    estat vce                       // the covariance matrix of the estimates
+    estat vce, correlation
+
+These two work after any estimates.  `estat summarize` leaves
+`r(stats)`, a row to a variable with its mean, standard deviation,
+minimum and maximum; `estat vce` leaves `r(V)`.
+
+Not built: `estat imtest`, `estat durbinalt`, `estat szroeter`, and the
+subcommands of the other estimators (`estat endogenous`, `estat
+overid`, `estat classification`, ...).  `small` of `bgodfrey` and
+`mtest()` of `hettest` are refused.
 
 ## Hypothesis tests
 

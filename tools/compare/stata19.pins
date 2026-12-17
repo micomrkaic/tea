@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Thirty-five runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
+# Thirty-six runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-15, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -298,6 +298,17 @@
 #       198; 184 from 1.6.112); rmse() of smoothed residuals is that of
 #       smoothed xb; e(b) of the model with a variable is
 #       u:L.u u:y6t u:_cons u:e.u flow:u, as tea has it.
+#   Run 36, against tea 1.6.112: 2082 agreed, 49 differed: the 20 that
+#     stand, the 23 of blocks y2 to y5 here with a tolerance, and 6 of
+#     block y6.  Confirmed: rmse() of xb and of the residuals; 184 for
+#     rstandard with smethod(smooth|filter); the start of a stationary
+#     state with variables in its equation, on a second model too (two
+#     variables, a later sample) and in the estimates; constraints on
+#     the variances of the covariance form (block y7, 8 pins).  The 6:
+#     y6.fixed.rc, which stands; and xb and residuals with
+#     smethod(filter), which Stata refuses (184) and tea makes (2 return
+#     codes, 3 results): they stand, by ruling of 2026-12-16 ("More than
+#     Stata").
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2422,3 +2433,20 @@ PIN y6.statex.rc 0
 PIN y6.ll.y6xs 99         3.7297       143.5265       143.5265
 PIN y6.ll.y6xms 100         1.0307       132.0049       138.3137
 PIN y6.statex.ll -635.00071
+PIN y6.ll.res.smooth.rc 0
+PIN y6.ll.y6rms 100         1.0307       132.0049       138.3137
+PIN y6.rstd.smooth.rc 184
+PIN y6.rstd.filter.rc 184
+PIN y6.statex.b 0.3676      -87.370      582.046      138.427
+PIN y6.statex.xb1 1005.472
+PIN y6.statex2.rc 0
+PIN y6.statex2.ll -565.14312
+PIN y6.statex2.n 91
+PIN y7.fix.rc 0
+PIN y7.fix.ll -633.46476
+PIN y7.fix.var 1444
+PIN y7.fix.varobs 15136.5
+PIN y7.ratio.rc 0
+PIN y7.ratio.ll -633.46493
+PIN y7.ratio.ratio 0.100000
+PIN y7.ratio.varobs 15036.3

@@ -167,6 +167,10 @@ broken by it, and it is not a difference to be removed.  The list:
   the filter runs and the log likelihood, `predict` and `estat ic` are
   there.  Stata returns error 3200 (run 34, pin `y6.fixed.rc`).  (Kept
   by ruling, 2026-12-16.)
+- **`predict` after `sspace` gives `xb` and `residuals` with
+  `smethod(filter)`**: from the states given the data up to each
+  period.  Stata returns error 184 (run 36); it has `filter` for the
+  states only.  (Kept by ruling, 2026-12-16.)
 
 ## Reporting compatibility breaks
 
@@ -3885,3 +3889,49 @@ fixed, for a ratio, and for both fixed.  With every parameter fixed
 the filter runs, as in the error form.  Not built, and said so: a
 constraint that mixes a variance with a coefficient, or three
 variances.
+
+## Run 36; estat after regress (v1.6.113)
+
+Run 36 was of 1.6.112: 2082 pins agreed, 49 differed.  Rulings of
+2026-12-16 (fifth set): `xb` and `residuals` with `smethod(filter)`
+stay; a constraint that mixes a variance with a coefficient stays
+refused; next, the subcommands of `estat`.
+
+### Confirmed by run 36
+
+- `rmse()` of `xb` and of the residuals after `sspace`, and 184 for
+  `rstandard` with `smethod(smooth)` or `(filter)`.
+- The start of a stationary state whose equation has variables: the
+  log likelihood and the estimates of the first model, the first
+  one-step prediction, and a second model with two variables and a
+  sample that starts later.
+- Constraints on the variances of the covariance form: one fixed, and
+  two tied by a ratio (8 pins).
+
+Six pins of block y6 differ and stand: every parameter fixed (1), and
+`xb` and `residuals` with `smethod(filter)`, which Stata refuses with
+184 and tea makes (5).  Both are under "More than Stata".
+
+### estat: eight subcommands
+
+After `regress`: `vif` (and `uncentered`), `hettest` (fitted values,
+`rhs`, a varlist; `normal`, `iid`, `fstat`), `ovtest` (and `rhs`),
+`dwatson`, `bgodfrey` (`lags()`, `nomiss0`), `archlm` (`lags()`).
+After any estimates: `summarize`, `vce` (and `correlation`).
+
+Each of the six tests was checked against the same statistic computed
+apart in numpy from the data, to the digits printed (Longley's data,
+16 observations: every statistic and p-value).  Block y8 asks Stata
+for the same 31 numbers, and for what it does after robust standard
+errors and after weights.
+
+What they do that is tea's own way:
+- they rebuild the regression from the data in memory, and stop with
+  error 459 if the residuals are no longer the fit's;
+- after a regression with weights they are refused ("not built"),
+  until Stata's numbers there are known;
+- `regress` leaves `e(wtype)` and `e(wexp)` now, as Stata does.
+
+Not built: `estat imtest`, `estat durbinalt`, `estat szroeter`; `small`
+of `bgodfrey`; `mtest()` of `hettest`; the `estat` subcommands of the
+other estimators.

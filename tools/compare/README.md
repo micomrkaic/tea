@@ -84,6 +84,7 @@ From an empty working folder (the commands write a few files there):
 | y2 | `sspace` in the error form: a local level, the Hodrick-Prescott filter by a constraint on a ratio held in a scalar, a regressor, a lag of the dependent variable, a stationary state; `predict, states smethod(smooth) rmse()`; `estat ic` |
 | y3 | `sspace` with roots on the unit circle and inside it together; `predict, states` with `smethod(onestep)`, `filter`, `smooth`, and `if` |
 | y4 | a constant in a state equation of `sspace`; the diffuse periods of `predict`; `arima` with a gap in the list of lags |
+| y8 | `estat` after `regress`: `vif`, `hettest`, `ovtest`, `dwatson`, `bgodfrey`, `archlm`; `estat summarize`, `estat vce` |
 | y7 | constraints on the variances of the covariance form of `sspace`: one fixed, two tied by a ratio |
 | y6 | `predict` after `sspace` for the observed variables (`xb`, `residuals`, `rstandard`); Stata's names of the coefficients; the order of `e(b)` in the covariance form; `noerror` with `e.` terms; a variable in a state equation |
 | y5 | `e(b)` and `e(V)` of `arima` with sigma; the covariance form of `sspace`: a constant in a state equation, a random walk and a level beside a stationary state without `diffuse` |
@@ -114,16 +115,15 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 2099 of the
-2130 that `compare.do` prints, from thirty-five runs in StataNow 19.5
-between 2026-12-09 and 2026-12-16.  Not there: 11 pins of block y6 and
-block y7 (8 pins), added in 1.6.112 and not yet run in Stata; 3 pins
-of block y6 for `xb` and `residuals` with `smethod(filter)`, which
-Stata does not make (they await a ruling); seven differences that
-stand (which collinear regressor is omitted, 2; on purpose, `display`
-with a format of the wrong kind, 2, `xtabond` without `noconstant`, 1,
-and a matrix subscript out of range, 1; and `sspace` with every
-parameter fixed, which tea fits and Stata does not, 1) and the local
+`stata19.pins` holds the results confirmed in Stata so far: 2116 of the
+2161 that `compare.do` prints, from thirty-six runs in StataNow 19.5
+between 2026-12-09 and 2026-12-16.  Not there: block y8 (31 pins, added
+in 1.6.113), not yet run in Stata; twelve differences that stand
+(which collinear regressor is omitted, 2; on purpose, `display` with a
+format of the wrong kind, 2, `xtabond` without `noconstant`, 1, and a
+matrix subscript out of range, 1; and what tea does and Stata does
+not: `sspace` with every parameter fixed, 1, and `predict`'s `xb` and
+`residuals` with `smethod(filter)` after `sspace`, 5) and the local
 linear trend of `ucm`, where Stata stops short of the maximum (2).
 Block v1 needs the estout package in Stata (`ssc install estout`).
 The eleven ARIMA results of block d4 are in the file with a tolerance:
