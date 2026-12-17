@@ -115,8 +115,8 @@ table: variable nosuch not found
     step: 1 unit
 8 13.805629 0.000689462 .
 1.0313378 0.32707493 1 14
-estat overid: after clustered standard errors Stata gives other tests; they are not built in tea
-198
+estat overid: no test of overidentifying restrictions after clustered standard errors
+498
 287.7967259 1
 4.7024083
 0.0215338

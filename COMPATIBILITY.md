@@ -4117,3 +4117,76 @@ a third dimension, `result`/`var`/`statistic` as a dimension,
 
 Still refused with a message: `estat firststage` and `estat overid`
 after clustered standard errors.
+
+## Run 41; xtivreg, re (v1.6.118)
+
+Run 41 was of 1.6.117: 2166 pins agreed, 52 differed, every one a
+difference that stands or a pin recorded with a tolerance.  Block y12
+agreed whole (13 pins): the robust F of `estat firststage`, `estat
+endogenous` after clustered standard errors, `hettest` after frequency
+weights, `bgodfrey`, `archlm` and `durbinalt` after analytic weights,
+and the six forms of `table`.  Rulings of 2026-12-17 (fourth set):
+nothing more of `table` until a do-file needs it; its layout stays;
+next, `xtivreg, re`.
+
+### xtivreg, re
+
+`xtivreg y [exog] (endog = instruments) [, re ec2sls nosa]`: the
+random-effects estimator, G2SLS by default and EC2SLS with `ec2sls`;
+`nosa` for the Baltagi-Chang variance components.
+
+Checked against the example in Stata's manual ([XT] xtivreg: wages on
+tenure, 19,007 observations in 4,134 panels of 1 to 12 years; the
+data here from the copy in R's sampleSelection package).  tea
+reproduces the numbers printed for the three fits (the variance
+components, the coefficients and standard errors, the Wald statistics
+and the R-squared; of the nosa fit, four of the six coefficients were
+compared):
+
+| | sigma_u | sigma_e | tenure | its s.e. | Wald chi2(5) |
+|---|---|---|---|---|---|
+| G2SLS | .36582493 | .63031479 | .1391798 | .0078756 | 1446.37 |
+| EC2SLS | .36582493 | .63031479 | .064822 | .0025647 | 2721.92 |
+| G2SLS, nosa | .36535633 | .63020883 | .1391859 | .007873 | 1446.93 |
+
+and the three R-squared of each (.0664, .2098, .1463; .0898, .2608,
+.1926).  What the example settles, beyond what the manual says in
+words:
+
+- the between regression that gives sigma_u is the unweighted one, on
+  the panel means, one row a panel; its squared residuals are then
+  weighted by the panel lengths;
+- the trace in the Swamy-Arora denominator is taken over the panel
+  means of the regressors, with weights T and T squared;
+- the EC2SLS instruments are the within-transformed ones, their panel
+  means, the constant and 1 - theta;
+- the variance uses the residual mean square of the transformed
+  equation over N - K; the between R-squared is over the panels.
+
+Block y13 (27 pins) puts the same on the Grunfeld panel, balanced, with
+panels of different lengths, and with a regressor that does not vary
+within the panels; not yet run in Stata.
+
+### Three differences from Stata in xtivreg, now gone
+
+- **`xtivreg` with no option was refused** ("only the fe estimator is
+  implemented").  Stata's default is `re`; tea's is now too.
+- **The order of the coefficients.**  Stata lists the endogenous
+  regressors first; tea listed the exogenous ones first, in the table
+  and in `e(b)`.  Nothing that reads `_b[name]` saw it.
+- **`xtivreg, fe` reported t statistics.**  Stata reports z unless
+  `small` is given.  The coefficients and standard errors are as they
+  were; the p-values and the confidence limits of the table move
+  slightly, and `test` after it gives a chi-squared.  `small` gives
+  the t table and an F.  `vce(robust)` is accepted as `robust` was.
+
+### Also
+
+- `: colnames M` and `: rownames M` (and the `fullnames`), for a matrix
+  of tea's and for `e(b)`, `e(V)`.  They were "not supported".
+- `estat overid` after clustered standard errors returns 498, as Stata
+  does (run 41); it was 198.
+
+Not built, each with a message: `xtivreg, be` and `fd`; with `re`,
+`vce(robust)` and `small`; `predict` after `xtivreg` with `ue`, `xbu`,
+`u`, `e`; `estat firststage` after clustered standard errors.

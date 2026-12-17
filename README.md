@@ -60,7 +60,7 @@ Stata's, and tea follows Stata's documented conventions for missing values,
 | `ivregress 2sls`        | Two-stage least squares with first-stage F diagnostic |
 | `areg`                  | OLS with one absorbed fixed effect, `absorb(v)` |
 | `xtabond`               | Arellano-Bond dynamic-panel GMM (`twostep`, `robust`) |
-| `xtivreg, fe`           | Panel IV (within) |
+| `xtivreg`               | Panel IV: random effects (G2SLS, EC2SLS) and fixed effects |
 | `newey`                 | OLS with Newey-West (HAC) standard errors |
 | `arima`                 | ARIMA/ARMAX with `sarima()` seasonal terms; exact ML via the Kalman filter |
 | `var`, `vargranger`, `irf` | Reduced-form VAR, Granger Wald tests, impulse responses |
@@ -511,7 +511,7 @@ ignores a qualifier: `make qual-test` checks that.
 
 `tools/compare/` has a do-file that runs unchanged in tea and in Stata and
 a script that compares the two logs, result by result.  It needs your own
-copy of Stata.  The do-file prints 2217 results; the 2190 confirmed in
+copy of Stata.  The do-file prints 2244 results; the 2203 confirmed in
 StataNow 19.5 so far are kept in `tools/compare/stata19.pins`, and
 `make compare-test` checks tea against them on every build.  They cover
 data management, linear and panel models (balanced and not), factor

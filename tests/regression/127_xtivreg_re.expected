@@ -1,0 +1,103 @@
+(grunfeld: 200 obs loaded — Grunfeld (1958) investment panel: 10 US firms x 1935-1954 (xtreg, hausman))
+=== 1. G2SLS, balanced ===
+Panel IV regression, random effects (G2SLS)     Observations     =      190
+Panel variable: firm                            Number of panels =       10
+R-squared:  within  = 0.7541                    Obs per panel: min =       19
+            between = 0.8393                                   avg =     19.0
+            overall = 0.8111                                   max =       19
+Wald chi2(2) = 515.71                           Prob > chi2      =   0.0000
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |   0.157488   0.0214834    7.33  0.000      0.115381    0.199595
+     capital |   0.289879   0.0211619   13.70  0.000      0.248402    0.331355
+       _cons |   -106.914     30.6585   -3.49  0.000      -167.003    -46.8243
+------------------------------------------------------------------------------
+     sigma_u |  85.924478
+     sigma_e |  68.975055
+         rho | 0.60812741   (fraction of variance due to u_i)
+       theta |  0.8188844
+Endogenous: value
+Variance components: Swamy-Arora
+b ok: 1
+se ok: 1
+components ok: 1
+chi2    515.71  df_m 2  model g2sls  rank 3
+theta 0.8188844 0.8188844
+e(b): value capital _cons  |  rows: y1  |  e(V) rows: value capital _cons
+test of both slopes is the Wald chi2: 1  df 2
+=== 2. re is the default ===
+default ok: 1  g2sls
+=== 3. EC2SLS and nosa ===
+ec2sls ok: 1  chi2    560.56  ec2sls
+nosa ok: 1  chi2    538.18
+=== 4. a regressor that does not vary within the panels ===
+g2sls ok: 1  chi2  474.7712  df_m 3
+ec2sls ok: 1
+=== 5. panels of different lengths ===
+(observations now 191)
+(observations now 186)
+Panel IV regression, random effects (G2SLS)     Observations     =      166
+Panel variable: firm                            Number of panels =       10
+R-squared:  within  = 0.7862                    Obs per panel: min =        9
+            between = 0.8473                                   avg =     16.6
+            overall = 0.8553                                   max =       18
+Wald chi2(2) = 533.10                           Prob > chi2      =   0.0000
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |   0.161135   0.0238114    6.77  0.000      0.114466    0.207805
+     capital |   0.314783   0.0240451   13.09  0.000      0.267655    0.361911
+       _cons |   -117.671     34.1504   -3.45  0.001      -184.604    -50.7374
+------------------------------------------------------------------------------
+     sigma_u |  81.964568
+     sigma_e |  55.913003
+         rho | 0.68243401   (fraction of variance due to u_i)
+       theta | min 0.7783   5% 0.7783   median 0.8413   95% 0.8413   max 0.8413
+Endogenous: value
+Variance components: Swamy-Arora
+g2sls ok: 1
+obs per panel 9  16.6 18   theta 0.7783 0.8413 0.8413
+ec2sls ok: 1  chi2    584.38
+=== 6. fe: Stata's order, z by default, t with small ===
+Panel IV regression, fixed effects (within)    Observations    =      166
+Panel variable: firm                             Number of panels=       10
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |    0.19015   0.0415575    4.58  0.000      0.108699    0.271601
+     capital |   0.305354   0.0301868   10.12  0.000      0.246189    0.364519
+       _cons |   -136.638      39.223   -3.48  0.000      -213.514    -59.7621
+------------------------------------------------------------------------------
+Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
+e(b): value capital _cons
+test after fe: chi2  102.3233  df 1
+Panel IV regression, fixed effects (within)    Observations    =      166
+Panel variable: firm                             Number of panels=       10
+------------------------------------------------------------------------------
+      invest |   Estimate  Std. error      t p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+       value |    0.19015   0.0415575    4.58  0.000      0.108054    0.272246
+     capital |   0.305354   0.0301868   10.12  0.000      0.245721    0.364988
+       _cons |   -136.638      39.223   -3.48  0.001      -214.123    -59.1532
+------------------------------------------------------------------------------
+Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
+test after fe small: F  102.3233  df 1 154
+vce(robust) is robust: 1
+=== 7. what is refused ===
+xtivreg: the be and fd estimators are not built; fe and re are
+198
+xtivreg: the be and fd estimators are not built; fe and re are
+198
+xtivreg, re: small is not built; the conventional variance and z statistics are
+198
+xtivreg: vce(robust) is not built; with re only vce(conventional) is
+198
+xtivreg: vce(cluster firm) is not built; with fe vce(conventional) and vce(robust) are
+198
+xtivreg: nosa goes with re, not fe
+198
+xtivreg: choose one of fe and re
+198
+line 70: local n : colnames: matrix nosuch not found
+198
