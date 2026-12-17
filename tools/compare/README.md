@@ -123,10 +123,10 @@ A pin that differs is one of three things, and only the log can say which:
 
 ## What has been confirmed
 
-`stata19.pins` holds the results confirmed in Stata so far: 2282 of the
-2301 that `compare.do` prints, from forty-four runs in StataNow 19.5
-between 2026-12-09 and 2026-12-17.  Not there: block y16 (4 pins, added
-in 1.6.121), not yet run in Stata; thirteen differences that stand
+`stata19.pins` holds the results confirmed in Stata so far: 2287 of the
+2302 that `compare.do` prints, from forty-five runs in StataNow 19.5
+between 2026-12-09 and 2026-12-17.  Not there: thirteen differences
+that stand
 (which collinear regressor is omitted, 2; the divisor of sigma_e in
 `xtivreg, re` when a regressor is a factor variable, 1; on purpose, `display` with a
 format of the wrong kind, 2, `xtabond` without `noconstant`, 1, and a

@@ -972,9 +972,9 @@ old names, and when the data to be transposed have a string variable
 row), so that `xpose` twice gives the data back.  `format` gives the
 new variables the widest numeric format of the old ones, `format(%fmt)`
 the one named.  `promote` is accepted and changes nothing: tea keeps
-every number in full.  (Stata's manual has the new variables in the
-default storage type, float, unless `promote` is given; in the one
-case seen so far Stata's were `double`.)  `clear` is required.
+every number in full, and so does Stata in every case tried: its new
+variables came out `double` with or without `promote` (run 45), though
+its manual names the default storage type.  `clear` is required.
 
 ## `append`
 

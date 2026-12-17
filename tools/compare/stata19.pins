@@ -1,6 +1,6 @@
 # stata19.pins - results of tools/compare/compare.do confirmed in Stata.
 #
-# Forty-four runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
+# Forty-five runs in StataNow 19.5 SE, 2026-12-09 to 2026-12-17, on the datasets written
 # by make_data.do.
 #
 #   Run 1, against tea 1.6.65: 390 results, 341 agreed to seven digits.
@@ -401,6 +401,14 @@
 #     stack without clear runs in batch (tea returned 4; it runs from
 #     1.6.121); e(df_rz) of re small vce(robust) is 10; the variables
 #     xpose made were double, not float.
+#   Run 45, against tea 1.6.121: 2249 agreed, 53 differed, every one a
+#     difference that stands or a pin here with a tolerance.  Block y16
+#     agreed whole (4 pins).  Probes: xpose gives double variables and
+#     tea's values in the three cases tried, so there is no difference
+#     there; e(df_rz) of re vce(robust) is 10 without small too, which
+#     tea has from 1.6.122.  The pin y16.re.robust.dfrz, added then, is
+#     here at the values of that probe (10, rank 3, chi2 132.37182).
+#   After run 45 nothing compare.do prints is waiting for a run.
 #
 # A pin on which the two programs agreed is recorded at tea's value.  A
 # pin on which they differed, and which tea was then changed to
@@ -2708,3 +2716,8 @@ PIN y15.fe.invinst 0   0.25737138
 PIN y15.fe.robust 0    85.717976  2.43544e-19 2    31.396079
 PIN y15.fe.small 0    228.83851  7.53164e-47 154 3
 PIN y15.re.small.robust 0   0.03070639    66.185910 2 10
+PIN y16.stack.noclear 0 4 234
+PIN y16.xpose.double 0   57.200000000000003    8.100000000000000
+PIN y16.re.small.robust 0 10 10  1.70954e-06 3
+PIN y16.fe.small.robust 0 2     82.21886  5.08403e-25 154
+PIN y16.re.robust.dfrz 0 10 3    132.37182
