@@ -43,10 +43,11 @@ predict zl, rstandard
 predict xf, xb smethod(filter) rmse(sxf)
 predict xm, xb smethod(smooth) rmse(sxm)
 predict rm, residuals smethod(smooth)
-generate double d1 = abs(xl - sl) + abs(sxl - ssl)
+generate double d1 = abs(xl - sl)
 quietly summarize d1
-display "xb is the predicted level, with its rmse: " (r(max) < 1e-9) " over " r(N)
-display "rmse of the residual^2 = rmse of xb^2 + 123^2: " (abs(fl[50]^2 - sxl[50]^2 - 123^2) < 1e-6)
+display "xb is the predicted level: " (r(max) < 1e-9) " over " r(N)
+* rmse(): Stata's has the observation's error in it, for xb as for the residuals (run 35; v1.6.112)
+display "rmse of xb^2 = rmse of the level^2 + 123^2: " (abs(sxl[50]^2 - ssl[50]^2 - 123^2) < 1e-6) "; the residual's is the same: " (abs(fl[50] - sxl[50]) < 1e-9)
 generate double t2 = -0.5*(ln(2*_pi) + 2*ln(fl) + zl^2)
 quietly summarize t2
 * the diffuse period adds -ln(2 pi)/2 (the convention confirmed in run 30)
@@ -58,8 +59,10 @@ list year xf sxf xm sxm rm in 49/51
 display "=== 3. what is not there says so ==="
 capture noisily predict q1, rstandard smethod(smooth)
 display _rc
+* rmse() of smoothed residuals: that of smoothed xb (Stata's, run 35; refused until v1.6.111)
 capture noisily predict q1, residuals smethod(smooth) rmse(q2)
-display _rc
+display _rc " " (abs(q2[50] - sxm[50]) < 1e-9)
+drop q1 q2
 capture noisily predict q1, xb equation(lev)
 display _rc
 capture noisily predict q1, xb equation(nosuch)

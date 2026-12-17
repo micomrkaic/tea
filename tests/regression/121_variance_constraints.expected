@@ -1,0 +1,44 @@
+(nile: 100 obs loaded — Nile annual flow at Aswan 1871-1970 - the Durbin-Koopman example (ucm))
+    time: year
+    step: 1 unit
+=== 1. a variance fixed at a number ===
+fixed: 1444  its standard error: 0  estimated: 1
+the error form with e.lev at 38: 1 1
+=== 2. two variances tied by a ratio ===
+the ratio holds: 1  estimated: 1  both have a standard error: 1 1
+the error form with the same ratio: 1
+=== 3. together ===
+State-space model
+States: 1 (1 stochastic)   Observation equations: 1
+
+Sample: 100 periods (100 scalar obs)          Log-likelihood = -633.50600
+Constraints imposed: 4 (rank)
+------------------------------------------------------------------------------
+             |   Estimate  Std. error      z p-value     lower 95%   upper 95%
+-------------+----------------------------------------------------------------
+lev          |
+       L.lev |          1  (constrained)
+-------------+----------------------------------------------------------------
+flow         |
+         lev |          1  (constrained)
+-------------+----------------------------------------------------------------
+Variance     |
+    var(lev) |       1444  (constrained)
+   var(flow) |      14440  (constrained)
+------------------------------------------------------------------------------
+(smoothed states saved as sm_*)
+estimated: 0  var(flow): 14440
+both fixed, the two forms: 1
+the same ratio twice: 1
+=== 4. what is refused ===
+sspace: the constraints give [/state]var(lev) two values, 1444 and 1500
+198
+sspace: [/state]var(lev) is fixed at 0; a variance is positive (an equation without an error has noerror)
+198
+sspace: a constraint on a variance fixes it at a number or ties it to one other variance by a ratio;
+        one that mixes variances with coefficients, or three variances, is not built
+198
+sspace: a constraint ties [/state]var(lev) to [/observable]var(flow) with a negative ratio
+198
+constraint 3: `[/state]var(lev)' is not a parameter of this model
+198

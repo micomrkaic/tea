@@ -29,25 +29,24 @@ Note: the errors have variance 1; the coefficient of an error is its standard de
 (1 missing value generated)
 (1 missing value generated)
 (1 missing value generated)
-xb is the predicted level, with its rmse: 1 over 99
-rmse of the residual^2 = rmse of xb^2 + 123^2: 1
+xb is the predicted level: 1 over 99
+rmse of xb^2 = rmse of the level^2 + 123^2: 1; the residual's is the same: 1
 (1 missing value generated)
 ll from the 99 standardized residuals: 1
      +          +           +           +           +           +           +
      | year     | xl        | sxl       | rl        | fl        | zl        |
    1.| 1871     | .         | .         | .         | .         | .         |
-   2.| 1872     |  1120.000 |   128.736 |    40.000 |   178.051 |     0.225 |
-   3.| 1873     |  1140.911 |    96.711 |  -177.911 |   156.467 |    -1.137 |
+   2.| 1872     |  1120.000 |   178.051 |    40.000 |   178.051 |     0.225 |
+   3.| 1873     |  1140.911 |   156.467 |  -177.911 |   156.467 |    -1.137 |
      +          +           +           +           +           +           +
      | year     | xf        | sxf       | xm        | sxm       | rm        |
-  49.| 1919     |   859.290 |    63.304 |   841.311 |    48.058 |   -77.311 |
-  50.| 1920     |   849.147 |    63.304 |   834.833 |    48.058 |   -13.833 |
-  51.| 1921     |   827.653 |    63.304 |   829.676 |    48.058 |   -61.676 |
+  49.| 1919     |   859.290 |   138.335 |   841.311 |   132.055 |   -77.311 |
+  50.| 1920     |   849.147 |   138.335 |   834.833 |   132.055 |   -13.833 |
+  51.| 1921     |   827.653 |   138.335 |   829.676 |   132.055 |   -61.676 |
 === 3. what is not there says so ===
-predict: rstandard is from the one-step residuals; with smethod(smooth) it is not built in tea
-198
-predict: rmse() of the residuals with smethod(smooth) is not built in tea (it is with onestep, and for xb with all three)
-198
+predict: rstandard is from the one-step residuals; it may not be combined with smethod(smooth)
+184
+0 1
 predict: equation(lev): lev is a state; xb is for the observed variables (predict NAME, states equation(lev))
 303
 predict: equation(nosuch): no such observation equation

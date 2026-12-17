@@ -1789,7 +1789,17 @@ Stata: in the example the constant of `u` gives `y` its mean.  (Until
 v1.6.108 a state equation of this form had no constant, with or
 without the option; a do-file that left `noconstant` out fitted another
 model in tea than in Stata.  A constant in both the state and the
-observation equation is not identified.)  Identification is
+observation equation is not identified.)  With `covstate(diagonal)` the variances
+are parameters that a constraint can name, under Stata's names (from
+v1.6.112):
+
+    constraint 3 [/state]var(u) = 0.25
+    constraint 4 [/state]var(u) = 0.1*[/observable]var(y)
+
+The first fixes a variance at a number, the second ties two by a
+ratio; several may be given, and ones that contradict each other are
+refused.  A constraint that mixes a variance with a coefficient, or
+three variances, is not built.  Identification is
 the user's job through the `constraint` subsystem, as in
 Stata.  `covstate(identity)` (the default) fixes state disturbance
 variances at 1; `covstate(diagonal)` frees them.  The filter starts
@@ -1878,12 +1888,16 @@ times their coefficients; `residuals` is the variable less `xb`;
 `rstandard` is the one-step residual made to have unit variance (with
 several observed variables, through the Cholesky factor of their joint
 variance).  `equation()` names observed variables here, and one name
-without it is the first equation.  `rmse()` gives for `xb` the standard
-error from the uncertainty of the states, and for the one-step
-residuals the root of that variance plus the observation error's.  The
-diffuse periods are missing as for the states.  Not built:
-`rstandard` and the `rmse()` of residuals with `filter` or `smooth`,
-and `dynamic()`.
+without it is the first equation.  `rmse()` is Stata's: the root of
+the variance that the uncertainty of the states (by the `smethod()`)
+gives the prediction, plus the variance of the observation's error;
+the same number for `xb` and for the residuals.  (v1.6.110 and 1.6.111
+left the observation's error out of the `rmse()` of `xb`.)  The
+diffuse periods are missing as for the states.  `rstandard` is from
+the one-step residuals and may not be combined with another
+`smethod()` (error 184, as in Stata).  `xb` and `residuals` with
+`smethod(filter)` are tea's: Stata makes neither.  Not built:
+`dynamic()`.
 
 The coefficients have Stata's names: `_b[s1:L.s1]`, `_b[lgdp:e.lgdp]`,
 `_b[s1:_cons]`, and the same written `[s1]L.s1` in an expression (in a
@@ -1907,11 +1921,14 @@ A state equation takes variables too (from v1.6.111):
 as the constant does; `L.x` of a variable is the variable lagged.  In
 `e(b)` the variables stand after the lagged states and before the
 constant.  A variable in a state equation must be there in every
-period of the sample.  Where the state is stationary it starts at the
-mean it would have were the variables at their first values for ever;
-whether Stata starts it so is not yet confirmed (asked in run 35; with
-a unit root the start does not matter, and that case is checked
-against a regression on the difference).
+period of the sample.  Where the state is stationary it starts as in
+Stata (from v1.6.112): the period before the sample it is at the mean
+it has with the variables at their means over the sample, and the
+first period is one step from there, with the variables' first
+values.  (v1.6.111 started it at the mean with the variables at their
+first values, which is another likelihood: on the test model -634.795
+against Stata's -635.001.)  With a unit root the start does not
+matter.
 
 `covstate()` and `covobs()` other than `identity`, `noerror` (an
 equation without an error is written without its `e.` term; with the
@@ -3833,6 +3850,7 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
 
 ```
   sspace (s L.s.., state [noerror noconstant]).. (y s.. [, noerror noconstant])..
+      constraints may name the variances: [/state]var(s) = 0.25, [/state]var(s) = 0.1*[/observable]var(y)
       , constraints(#) covstate(identity|diagonal) [diffuse smstates(stub)]
       linear state-space models; diffuse = nonstationary initialization
       the error form:  sspace (s L.s.. x.. e.s, state [noconstant]).. (y s.. x.. L.y e.y [, noconstant]).. [if] [in], constraints(#)

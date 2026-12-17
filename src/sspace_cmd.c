@@ -69,6 +69,11 @@ typedef struct {
     int i_c[SP_MAXY];
     int i_tr[SP_MAXS][SP_MAXS];
     int v_s[SP_MAXS], v_y[SP_MAXY];     /* psi index offsets (into var tail), -1 */
+    /* Constraints on the variances (v1.6.112).  Variance i has the log
+     * standard deviation vbase[i] + x[nfree + vslot[i]], or vbase[i] alone
+     * where vslot[i] is -1 (fixed at a number).  Two variances tied by a
+     * ratio share a slot.  Without constraints vslot[i] = i, vbase[i] = 0. */
+    int  vslot[SP_MAXPAR]; double vbase[SP_MAXPAR]; int nvo;
     /* constraints reparam */
     double *tp, *Nb; int nfree, ncns;
     /* data */
@@ -90,6 +95,10 @@ static int sp_state_idx(const SpSpec *sp, const char *nm){
  * along the directions that start diffuse (ss_start_roots). */
 static int ss_start_roots(int m, int force_diffuse, const double *T, const double *R, int r, double *Pst, double *Pinf,
                     const double *cvec, double *d1);
+static double sp_varval(const SpSpec *sp, const gsl_vector *x, int vi)
+{
+    return exp(2.0*(sp->vbase[vi] + (sp->vslot[vi] >= 0 ? gsl_vector_get(x, (size_t)(sp->nfree + sp->vslot[vi])) : 0.0)));
+}
 static int sp_detpath(int m, int ny, long Tn, const double *Z, const double *T, const double *cvec,
                       const double *d1, double *w, double *dpath)
 {
@@ -158,8 +167,7 @@ static double sp_negll(const gsl_vector *x, void *params)
     int r = 0;
     for(int s = 0; s < m; s++) if(sp->serr[s]){
         R[(size_t)r*m + s] = 1.0;
-        double q = sp->covstate_diag
-                 ? exp(2.0*gsl_vector_get(x, sp->nfree + sp->v_s[s])) : 1.0;
+        double q = sp->covstate_diag ? sp_varval(sp, x, sp->v_s[s]) : 1.0;
         Q[(size_t)r*(r+1) + 0] = 0;      /* placeholder; set below with true r */
         RQR[(size_t)s*m + s] = q;
         r++;
@@ -169,15 +177,13 @@ static double sp_negll(const gsl_vector *x, void *params)
         int rr = 0;
         memset(Q, 0, sizeof Q);
         for(int s = 0; s < m; s++) if(sp->serr[s]){
-            double q = sp->covstate_diag
-                     ? exp(2.0*gsl_vector_get(x, sp->nfree + sp->v_s[s])) : 1.0;
+            double q = sp->covstate_diag ? sp_varval(sp, x, sp->v_s[s]) : 1.0;
             Q[(size_t)rr*r + rr] = q;
             rr++;
         }
     }
     for(int e = 0; e < ny; e++)
-        Hd[e] = sp->yerr[e]
-              ? exp(2.0*gsl_vector_get(x, sp->nfree + sp->v_y[e])) : 0.0;
+        Hd[e] = sp->yerr[e] ? sp_varval(sp, x, sp->v_y[e]) : 0.0;
     /* The start (v1.6.109: as in the error form, and as in Stata).  Where
      * the transition has all its roots inside the circle, the stationary
      * covariance; where some are on it or outside, those directions start
@@ -291,6 +297,7 @@ typedef struct {
     int nsx[SP_MAXS], i_sx[SP_MAXS][EM_X];  /* variables in a state equation (v1.6.111) */
     char sxtok[SP_MAXS][EM_X][40];
     double *sxdat[SP_MAXS][EM_X];           /* Tn values each */
+    double sxbar[SP_MAXS][EM_X];            /* the mean of each over the sample */
     int nsxtot;
     int yi[SP_MAXY];
     int nld[SP_MAXY], ld[SP_MAXY][SP_MAXS], i_ld[SP_MAXY][SP_MAXS];
@@ -558,13 +565,17 @@ static void em_cvec(const EmSpec *sp, const double *th, long t, double *cvec)
 {
     for(int s = 0; s < sp->ns; s++){
         double v = sp->scons[s] ? th[sp->i_sc[s]] : 0.0;
-        for(int j = 0; j < sp->nsx[s]; j++) v += th[sp->i_sx[s][j]]*sp->sxdat[s][j][t];
+        for(int j = 0; j < sp->nsx[s]; j++) v += th[sp->i_sx[s][j]]*(t < 0 ? sp->sxbar[s][j] : sp->sxdat[s][j][t]);
         cvec[s] = v;
     }
 }
-/* The path without error: d(1) = d1, the mean the stable part of the
- * state would have were the variables at their first values for ever
- * (ss_start_roots, from the c of period 1), and d(t) = c(t) + T d(t-1). */
+/* The path without error.  Without variables in the state equations
+ * d(1) = d1, the mean of the stable part of the state.  With them
+ * (v1.6.112, Stata's start, found from run 35): d1 is the mean the
+ * state would have were the variables at their means over the sample;
+ * that is the state of the period before the sample, and d(1) = c(1) +
+ * T d1.  (1.6.111 took the variables at their first values and no
+ * step.)  Then d(t) = c(t) + T d(t-1). */
 static void em_detpath(const EmSpec *sp, const double *th, const double *Z, const double *T, const double *d1,
                        double *w, double *dpath)
 {
@@ -572,6 +583,14 @@ static void em_detpath(const EmSpec *sp, const double *th, const double *Z, cons
     int m = sp->ns, ny = sp->ny; long Tn = sp->Tn;
     double d[SP_MAXS], dn[SP_MAXS];
     memcpy(d, d1, (size_t)m*sizeof(double));
+    if(sp->nsxtot){
+        em_cvec(sp, th, 0, cvec);
+        for(int i = 0; i < m; i++){
+            double v = cvec[i];
+            for(int j = 0; j < m; j++) v += T[(size_t)j*m + i]*d1[j];
+            d[i] = v;
+        }
+    }
     for(long t = 0; t < Tn; t++){
         if(dpath) memcpy(dpath + (size_t)t*m, d, (size_t)m*sizeof(double));
         for(int e = 0; e < ny; e++){
@@ -598,7 +617,7 @@ static double em_negll_u(const EmSpec *sp, const double *u)
     int r = em_system(sp, th, Z, T, R, Q, Hd);
     double cvec[SP_MAXS], d1[SP_MAXS];
     int det = sp->nscons || sp->nsxtot;
-    em_cvec(sp, th, 0, cvec);
+    em_cvec(sp, th, -1, cvec);                      /* the variables at their means */
     if(em_start(sp, T, R, r, Pst, Pinf, det ? cvec : NULL, d1) < 0) return 1e30;
     SSModel M = { sp->ns, sp->ny, r, Z, Hd, T, R, Q, a1, Pst, Pinf };
     double *w = malloc((size_t)sp->ny*sp->Tn*sizeof(double));
@@ -1060,6 +1079,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
             sp.sxdat[s][j] = malloc((size_t)Tn*sizeof(double));
             double s1 = 0, s2 = 0;
             for(long t = 0; t < Tn; t++){ double v = xall[q][first + t]; sp.sxdat[s][j][t] = v; s1 += v; s2 += v*v; }
+            sp.sxbar[s][j] = s1/Tn;
             double xsd = Tn > 1 ? sqrt(fmax(0.0, (s2 - s1*s1/Tn)/(Tn - 1))) : 0, xm = fabs(s1/Tn);
             double xs = xsd > 0 ? xsd : (xm > 0 ? xm : 1.0);
             sc[sp.i_sx[s][j]] = dsd[0]/xs; th0[sp.i_sx[s][j]] = 0.0;
@@ -1240,7 +1260,7 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
         g_em.r = em_system(&sp, th, g_em.Z, g_em.T, g_em.R, g_em.Q, g_em.Hd);
         double cvec[SP_MAXS], d1[SP_MAXS];
         int det = sp.nscons || sp.nsxtot;
-        em_cvec(&sp, th, 0, cvec);
+        em_cvec(&sp, th, -1, cvec);
         em_start(&sp, g_em.T, g_em.R, g_em.r, g_em.Pst, g_em.Pinf, det ? cvec : NULL, d1);
         for(int s = 0; s < sp.ns; s++) snprintf(g_em.snames[s], 33, "%s", sp.snames[s]);
         g_em.Tn = Tn; g_em.first = (size_t)first; g_em.nobs = nobs;
@@ -1329,8 +1349,9 @@ static int sspace_errform(Cmd *c, char (*eqs)[256], int neq)
  * each from the states of smethod(): given the periods before (onestep),
  * up to (filter) or all (smooth).  As for the states, the periods in
  * which a state is still diffuse have no value under onestep and filter.
- * rmse(): for xb the root of Z P Z', P the variance of the state; for
- * the one-step residuals the root of Z P Z' + H.  Takes keep, and frees it. */
+ * rmse(): the root of Z P Z' + H, P the variance of the state by the
+ * method, for xb and the residuals alike (Stata's, run 35).  Takes keep,
+ * and frees it. */
 static int sspace_predict_obs(Cmd *c, int stat, int method, char *keep)
 {
     Frame *f = c->f;
@@ -1338,8 +1359,9 @@ static int sspace_predict_obs(Cmd *c, int stat, int method, char *keep)
     static const char *const sname[] = { "states", "xb", "residuals", "rstandard" };
     #define PO_FAIL(code) do { free(keep); return (code); } while(0)
     if(stat == 3 && method != 0){
-        tea_err("predict: rstandard is from the one-step residuals; with smethod(%s) it is not built in tea\n",
-                method == 1 ? "filter" : "smooth"); PO_FAIL(198); }
+        /* Stata's 184 (run 35); tea said 198 */
+        tea_err("predict: rstandard is from the one-step residuals; it may not be combined with smethod(%s)\n",
+                method == 1 ? "filter" : "smooth"); PO_FAIL(184); }
     int which[SP_MAXY], nw = 0;
     char eqa[300] = "";
     if(opt_value(c->options, "equation", eqa, sizeof eqa) && eqa[0]){
@@ -1383,9 +1405,6 @@ static int sspace_predict_obs(Cmd *c, int stat, int method, char *keep)
             } else if(nr < SP_MAXY) snprintf(rnames[nr++], 33, "%.32s", t);
         }
         if(nr != nw){ tea_err("predict: rmse(): %d name%s for %d equation%s\n", nr, nr == 1 ? "" : "s", nw, nw == 1 ? "" : "s"); PO_FAIL(nr < nw ? 102 : 103); }
-        if(stat == 2 && method != 0){
-            tea_err("predict: rmse() of the residuals with smethod(%s) is not built in tea (it is with onestep, and for xb with all three)\n",
-                    method == 1 ? "filter" : "smooth"); PO_FAIL(198); }
     }
     for(int j = 0; j < nn; j++) if(var_find(f, names[j]) >= 0){ tea_err("predict: %s already exists\n", names[j]); PO_FAIL(110); }
     for(int j = 0; j < nr; j++) if(var_find(f, rnames[j]) >= 0){ tea_err("predict: %s already exists\n", rnames[j]); PO_FAIL(110); }
@@ -1432,10 +1451,15 @@ static int sspace_predict_obs(Cmd *c, int stat, int method, char *keep)
             double yv = g_em.y[at], zpz = F[(size_t)e*ny + e];
             out[at] = se[at] = NAN;
             if(dif[t]) continue;
-            if(stat == 1){ out[at] = xb[e]; se[at] = zpz > 0 ? sqrt(zpz) : 0.0; }
+            /* rmse(): Stata's, for xb and for the residuals alike and with
+             * every smethod(), is the root of Z P Z' + H, P the variance of
+             * the state by that method (run 35).  Until 1.6.111 tea gave
+             * Z P Z' alone for xb, and nothing for the residuals but one-step. */
+            double v = zpz + g_em.Hd[e];
+            if(stat == 1){ out[at] = xb[e]; se[at] = v > 0 ? sqrt(v) : 0.0; }
             else if(stat == 2){
                 if(!isnan(yv)) out[at] = yv - xb[e];
-                if(method == 0){ double v = zpz + g_em.Hd[e]; se[at] = v > 0 ? sqrt(v) : 0.0; }
+                se[at] = v > 0 ? sqrt(v) : 0.0;
             }
         }
         if(stat == 3 && !dif[t]){
@@ -1785,24 +1809,123 @@ int do_sspace(Cmd *c)
     /* ---- constraints ---- */
     char cnl[256] = "";
     sp.ncns = 0;
+    for(int i = 0; i < nvar; i++){ sp.vslot[i] = i; sp.vbase[i] = 0.0; }
+    sp.nvo = nvar;
     if(opt_value(c->options, "constraints", cnl, sizeof cnl) && cnl[0]){
+        /* The variances are parameters a constraint can name, under Stata's
+         * names (v1.6.112): [/state]var(lev) = 1444 fixes one, and
+         * [/state]var(lev) = 0.01*[/observable]var(flow) ties two.  The
+         * constraints are read over the coefficients and the variances
+         * together, then split: those on the coefficients as before. */
+        int Kx = Km + nvar;
+        char (*xn)[33] = calloc(Kx > 0 ? Kx : 1, 33);
+        memcpy(xn, mnames, (size_t)Km*33);
+        for(int s = 0; s < sp.ns; s++) if(sp.v_s[s] >= 0) snprintf(xn[Km + sp.v_s[s]], 33, "[/state]var(%.20s)", sp.snames[s]);
+        for(int e = 0; e < sp.ny; e++) if(sp.v_y[e] >= 0) snprintf(xn[Km + sp.v_y[e]], 33, "[/observable]var(%.16s)", c->f->vars[sp.yi[e]].name);
         double *R = NULL, *r = NULL; int nc = 0;
-        if(cns_build(c->ws, cnl, (const char (*)[33])mnames, Km, &R, &r, &nc)){
-            free(mnames); return 198;
+        if(cns_build(c->ws, cnl, (const char (*)[33])xn, Kx, &R, &r, &nc)){
+            free(xn); free(mnames); return 198;
         }
-        sp.tp = calloc(Km, sizeof(double));
-        int rk = cns_nullspace(R, r, nc, Km, sp.tp, &sp.Nb, &sp.nfree);
-        free(R); free(r);
-        if(rk < 0){ tea_err("sspace: constraint decomposition failed\n");
-            free(sp.tp); free(mnames); return 198; }
-        sp.ncns = rk;
+        double *Rt = calloc((size_t)(nc > 0 ? nc : 1)*(Km > 0 ? Km : 1), sizeof(double)), *rt = calloc(nc > 0 ? nc : 1, sizeof(double));
+        int nct = 0, bad = 0;
+        /* The constraints on the variances are relations between their
+         * logarithms: one fixed, or two a fixed distance apart.  Kept as a
+         * forest: log v[i] = log v[par[i]] + off[i]; a root is free or has
+         * its logarithm in fixl[].  A constraint that says again what the
+         * others say is taken; one that contradicts them is an error. */
+        int par[SP_MAXPAR]; double off[SP_MAXPAR], fixl[SP_MAXPAR];
+        for(int i = 0; i < nvar; i++){ par[i] = i; off[i] = 0.0; fixl[i] = NAN; }
+        #define VC_FIND(i, root, acc) do { (root) = (i); (acc) = 0.0; \
+            while(par[(root)] != (root)){ (acc) += off[(root)]; (root) = par[(root)]; } } while(0)
+        for(int i = 0; i < nc && !bad; i++){
+            int nzt = 0, nzv = 0, v1 = -1, v2 = -1;
+            for(int k = 0; k < Km; k++) if(R[(size_t)k*nc + i] != 0) nzt++;
+            for(int k = 0; k < nvar; k++) if(R[(size_t)(Km + k)*nc + i] != 0){ if(nzv == 0) v1 = k; else v2 = k; nzv++; }
+            if(nzv == 0){ nct++; continue; }
+            double a1 = R[(size_t)(Km + v1)*nc + i];
+            if(nzt == 0 && nzv == 1){
+                double val = r[i]/a1;
+                if(!(val > 0) || !isfinite(val)){
+                    tea_err("sspace: %s is fixed at %g; a variance is positive (an equation without an error has noerror)\n", xn[Km + v1], val + 0.0);
+                    bad = 1; break; }
+                int r1; double o1; VC_FIND(v1, r1, o1);
+                double want = log(val) - o1;
+                if(!isnan(fixl[r1]) && fabs(fixl[r1] - want) > 1e-9){
+                    tea_err("sspace: the constraints give %s two values, %g and %g\n", xn[Km + v1], exp(fixl[r1] + o1), val); bad = 1; break; }
+                fixl[r1] = want;
+            } else if(nzt == 0 && nzv == 2 && r[i] == 0){
+                double a2 = R[(size_t)(Km + v2)*nc + i];
+                if(!(-a2/a1 > 0)){
+                    tea_err("sspace: a constraint ties %s to %s with a negative ratio\n", xn[Km + v1], xn[Km + v2]); bad = 1; break; }
+                double lr = log(-a2/a1);                      /* log v1 = lr + log v2 */
+                int r1, r2; double o1, o2; VC_FIND(v1, r1, o1); VC_FIND(v2, r2, o2);
+                if(r1 == r2){
+                    if(fabs(o1 - (lr + o2)) > 1e-9){
+                        tea_err("sspace: the constraints give two ratios of %s to %s\n", xn[Km + v1], xn[Km + v2]); bad = 1; break; }
+                } else {
+                    double d = lr + o2 - o1;                  /* log v[r1] = log v[r2] + d */
+                    if(!isnan(fixl[r1])){
+                        double want = fixl[r1] - d;
+                        if(!isnan(fixl[r2]) && fabs(fixl[r2] - want) > 1e-9){
+                            tea_err("sspace: the constraints fix %s and %s and give them another ratio\n", xn[Km + v1], xn[Km + v2]); bad = 1; break; }
+                        fixl[r2] = want; fixl[r1] = NAN;
+                    }
+                    par[r1] = r2; off[r1] = d;
+                }
+            } else {
+                tea_err("sspace: a constraint on a variance fixes it at a number or ties it to one other variance by a ratio;\n"
+                        "        one that mixes variances with coefficients, or three variances, is not built\n");
+                bad = 1; break;
+            }
+        }
+        /* the rows on the coefficients */
+        if(!bad){
+            int q = 0;
+            for(int i = 0; i < nc; i++){
+                int nzv = 0;
+                for(int k = 0; k < nvar; k++) if(R[(size_t)(Km + k)*nc + i] != 0) nzv++;
+                if(nzv) continue;
+                for(int k = 0; k < Km; k++) Rt[(size_t)k*nct + q] = R[(size_t)k*nc + i];
+                rt[q] = r[i]; q++;
+            }
+        }
+        free(R); free(r); free(xn);
+        if(bad){ free(Rt); free(rt); free(mnames); return 198; }
+        {
+            int slot_of[SP_MAXPAR], ns2 = 0;
+            for(int i = 0; i < nvar; i++) slot_of[i] = -1;
+            for(int i = 0; i < nvar; i++){
+                int r1; double o1; VC_FIND(i, r1, o1);
+                if(!isnan(fixl[r1])){ sp.vslot[i] = -1; sp.vbase[i] = 0.5*(fixl[r1] + o1); }
+                else {
+                    if(slot_of[r1] < 0) slot_of[r1] = ns2++;
+                    sp.vslot[i] = slot_of[r1]; sp.vbase[i] = 0.5*o1;
+                }
+            }
+            sp.nvo = ns2;
+        }
+        #undef VC_FIND
+        int nvc = nvar - sp.nvo;
+        sp.tp = calloc(Km > 0 ? Km : 1, sizeof(double));
+        if(nct > 0){
+            int rk = cns_nullspace(Rt, rt, nct, Km, sp.tp, &sp.Nb, &sp.nfree);
+            if(rk < 0){ tea_err("sspace: constraint decomposition failed\n");
+                free(Rt); free(rt); free(sp.tp); free(mnames); return 198; }
+            sp.ncns = rk;
+        } else {
+            sp.Nb = calloc((size_t)(Km > 0 ? Km : 1)*(Km > 0 ? Km : 1), sizeof(double));
+            for(int i = 0; i < Km; i++) sp.Nb[(size_t)i*Km + i] = 1.0;
+            sp.nfree = Km;
+        }
+        free(Rt); free(rt);
+        sp.ncns += nvc;
     } else {
         sp.tp = calloc(Km, sizeof(double));
         sp.Nb = calloc((size_t)Km*Km, sizeof(double));
         for(int i = 0; i < Km; i++) sp.Nb[(size_t)i*Km + i] = 1.0;
         sp.nfree = Km;
     }
-    int Kp = sp.nfree + nvar;
+    int Kp = sp.nfree + sp.nvo;
     /* ---- sample ---- */
     if(c->f->ts_time < 0){ tea_err("sspace: data not tsset\n");
         free(sp.tp); free(sp.Nb); free(mnames); return 111; }
@@ -1855,7 +1978,12 @@ int do_sspace(Cmd *c)
         lv0[sp.v_y[e]] = log(0.5*(ysd[e] > 0 ? ysd[e] : 1.0));
     /* ---- BFGS2 multistart ---- */
     double psi[SP_MAXPAR]; double ll = -1e300;
-    {
+    memset(psi, 0, sizeof psi);
+    if(Kp == 0){
+        /* constraints fix everything: the filter runs once (as the error form does; Stata returns 3200) */
+        gsl_vector_view v0 = gsl_vector_view_array(psi, 1);
+        ll = -sp_negll(&v0.vector, &sp);
+    } else {
         double s0[SP_MAXPAR];
         sp_theta_to_psi(&sp, th0, s0);
         gsl_multimin_function_fdf F =
@@ -1867,8 +1995,8 @@ int do_sspace(Cmd *c)
             gsl_vector *x0 = gsl_vector_alloc(Kp);
             double scal = st2 == 0 ? 1.0 : (st2 == 1 ? 0.5 : 1.5);
             for(int j = 0; j < sp.nfree; j++) gsl_vector_set(x0, j, s0[j]*scal);
-            for(int i = 0; i < nvar; i++)
-                gsl_vector_set(x0, sp.nfree + i, lv0[i] + (st2 == 2 ? -1.0 : 0.0));
+            for(int i = 0; i < nvar; i++) if(sp.vslot[i] >= 0)
+                gsl_vector_set(x0, (size_t)(sp.nfree + sp.vslot[i]), lv0[i] - sp.vbase[i] + (st2 == 2 ? -1.0 : 0.0));
             gsl_multimin_fdfminimizer_set(mz, &F, x0, 0.1, 1e-4);
             int status = GSL_CONTINUE, it = 0;
             double f_prev = 1e300;
@@ -1900,11 +2028,11 @@ int do_sspace(Cmd *c)
         for(int j = 0; j < sp.nfree; j++) th[i] += sp.Nb[(size_t)j*Km + i]*psi[j];
     }
     double var_out[SP_MAXPAR];
-    for(int i = 0; i < nvar; i++) var_out[i] = exp(2.0*psi[sp.nfree + i]);
+    for(int i = 0; i < nvar; i++) var_out[i] = exp(2.0*(sp.vbase[i] + (sp.vslot[i] >= 0 ? psi[sp.nfree + sp.vslot[i]] : 0.0)));
     /* ---- OIM ---- */
     int Krep = Km + nvar;
     double *V = calloc((size_t)Krep*Krep, sizeof(double));
-    {
+    if(Kp > 0){
         double *Hp = malloc((size_t)Kp*Kp*sizeof(double));
         double h = 1e-4;
         for(int i = 0; i < Kp; i++) for(int j = 0; j <= i; j++){
@@ -1934,8 +2062,8 @@ int do_sspace(Cmd *c)
             for(int i = 0; i < Km; i++)
                 for(int j = 0; j < sp.nfree; j++)
                     J[(size_t)j*Krep + i] = sp.Nb[(size_t)j*Km + i];
-            for(int i = 0; i < nvar; i++)
-                J[(size_t)(sp.nfree + i)*Krep + (Km + i)] = 2.0*var_out[i];
+            for(int i = 0; i < nvar; i++) if(sp.vslot[i] >= 0)
+                J[(size_t)(sp.nfree + sp.vslot[i])*Krep + (Km + i)] = 2.0*var_out[i];
             double *JH = malloc((size_t)Krep*Kp*sizeof(double));
             cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, Krep, Kp, Kp,
                         1.0, J, Krep, Hp, Kp, 0.0, JH, Krep);
@@ -1993,7 +2121,8 @@ int do_sspace(Cmd *c)
                 double se = V[(size_t)(Km+vi2)*Krep + (Km+vi2)] > 0
                           ? sqrt(V[(size_t)(Km+vi2)*Krep + (Km+vi2)]) : 0;
                 char lab[40]; snprintf(lab, sizeof lab, "var(%s)", sp.snames[s]);
-                printf("%12.12s | %10.6g  %10.6g\n", lab, var_out[vi2], se);
+                if(sp.vslot[vi2] < 0) printf("%12.12s | %10.6g  (constrained)\n", lab, var_out[vi2]);
+                else printf("%12.12s | %10.6g  %10.6g\n", lab, var_out[vi2], se);
                 vi2++;
             }
             for(int e = 0; e < sp.ny; e++) if(sp.v_y[e] >= 0){
@@ -2002,7 +2131,8 @@ int do_sspace(Cmd *c)
                 char lab[40];
                 /* Stata's label, var(flow) (v1.6.111, from the column name of run 33); it was var(e.flow) */
                 snprintf(lab, sizeof lab, "var(%s)", c->f->vars[sp.yi[e]].name);
-                printf("%12.12s | %10.6g  %10.6g\n", lab, var_out[vi2], se);
+                if(sp.vslot[vi2] < 0) printf("%12.12s | %10.6g  (constrained)\n", lab, var_out[vi2]);
+                else printf("%12.12s | %10.6g  %10.6g\n", lab, var_out[vi2], se);
                 vi2++;
             }
         }
@@ -2013,7 +2143,7 @@ int do_sspace(Cmd *c)
     /* ---- smstates(stub) ---- */
     char stub[33] = "";
     if(opt_value(c->options, "smstates", stub, sizeof stub) && stub[0]){
-        gsl_vector_view pv = gsl_vector_view_array(psi, Kp);
+        gsl_vector_view pv = gsl_vector_view_array(psi, Kp > 0 ? Kp : 1);
         (void)pv;
         /* rebuild system at optimum (reuse sp_negll's construction inline) */
         int m = sp.ns, ny = sp.ny;
