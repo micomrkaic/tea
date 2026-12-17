@@ -86,7 +86,7 @@ Panel variable: firm                            Number of panels =       10
 R-squared:  within  = 0.7594                    Obs per panel: min =        9
             between = 0.8481                                   avg =     16.6
             overall = 0.8509                                   max =       18
-Wald chi2(2) = 1757.49                          Prob > chi2      =   0.0000
+F(2, 154) = 228.84                              Prob > F         =   0.0000
 corr(u_i, Xb) = -0.7840
 ------------------------------------------------------------------------------
       invest |   Estimate  Std. error      t p-value     lower 95%   upper 95%

@@ -83,6 +83,7 @@ Panel variable: firm                            Number of panels =       10
 R-squared:  within  = 0.7594                    Obs per panel: min =        9
             between = 0.8481                                   avg =     16.6
             overall = 0.8509                                   max =       18
+Wald chi2(2) = 85.72                            Prob > chi2      =   0.0000
 corr(u_i, Xb) = -0.7840
 ------------------------------------------------------------------------------
       invest |   Estimate  Std. error      z p-value     lower 95%   upper 95%
@@ -94,6 +95,7 @@ corr(u_i, Xb) = -0.7840
      sigma_u |  137.44604
      sigma_e |  55.913003
          rho | 0.85801119   (fraction of variance due to u_i)
+F test that all u_i = 0:  F(9, 154) = 31.40   Prob > F = 0.0000
 Standard errors: robust, clustered on firm
 Endogenous: value...   Instruments: within-demeaned exogenous regressors plus the excluded ones
 robust ok: 1  robust

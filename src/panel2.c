@@ -82,6 +82,10 @@ static void p2_table(const char *dep, char (*names)[33], const double *b,
     double crit = use_t ? gsl_cdf_tdist_Pinv(0.975, dfr)
                         : gsl_cdf_ugaussian_Pinv(0.975);
     for(int k=0;k<K;k++){
+        if(b[k] == 0 && V[(size_t)k*K+k] == 0){
+            printf("%12.12s |          0  (omitted)\n", names[k]);
+            continue;
+        }
         double se = V[(size_t)k*K+k] > 0 ? sqrt(V[(size_t)k*K+k]) : 0;
         double z = se > 0 ? b[k]/se : 0;
         double pv = se > 0 ? (use_t ? 2.0*(1.0 - gsl_cdf_tdist_P(fabs(z), dfr))
@@ -391,6 +395,50 @@ static int xtiv_var(Cmd *c, const char *tok, int *ntemps)
     if(c->f->vars[vi].type != VT_NUM){ tea_err("xtivreg: %s is a string variable\n", tok); return -1; }
     return vi;
 }
+/* b_s' V_ss^-1 b_s over the m coefficients idx[] of a K x K variance */
+static double xtiv_wald(const double *V, const double *b, int K, const int *idx, int m)
+{
+    if(m < 1) return 0;
+    double *S = malloc((size_t)m*m*sizeof(double)), *rhs = malloc((size_t)m*sizeof(double)), w = NAN;
+    int *ip = malloc((size_t)m*sizeof(int));
+    for(int a = 0; a < m; a++){
+        rhs[a] = b[idx[a]];
+        for(int d = 0; d < m; d++) S[(size_t)d*m + a] = V[(size_t)idx[d]*K + idx[a]];
+    }
+    if(!LAPACKE_dgesv(LAPACK_COL_MAJOR, m, 1, S, m, ip, rhs, m)){
+        w = 0;
+        for(int a = 0; a < m; a++) w += b[idx[a]]*rhs[a];
+    }
+    free(S); free(rhs); free(ip);
+    return w;
+}
+/* The coefficients a Wald test of all of them keeps when the variance
+ * is singular: taken from the last to the first, one is left out when
+ * its variance given those already kept is nil.  (Stata's chi2 after
+ * xtivreg, fe vce(robust), where the variance is singular over the
+ * constant: of value, capital and _cons it keeps the last two, run 43.) */
+static int xtiv_wald_keep(const double *V, int K, int *idx)
+{
+    int m = 0, *tmp = malloc((size_t)K*sizeof(int));
+    double *S = malloc((size_t)K*K*sizeof(double)), *rhs = malloc((size_t)K*sizeof(double));
+    int *ip = malloc((size_t)K*sizeof(int));
+    for(int k = K - 1; k >= 0; k--){
+        double vkk = V[(size_t)k*K + k], sc = vkk;
+        if(!(vkk > 0)) continue;
+        if(m > 0){
+            for(int a = 0; a < m; a++){
+                rhs[a] = V[(size_t)k*K + tmp[a]];
+                for(int d = 0; d < m; d++) S[(size_t)d*m + a] = V[(size_t)tmp[d]*K + tmp[a]];
+            }
+            if(LAPACKE_dgesv(LAPACK_COL_MAJOR, m, 1, S, m, ip, rhs, m)) continue;
+            for(int a = 0; a < m; a++) sc -= V[(size_t)k*K + tmp[a]]*rhs[a];
+        }
+        if(sc > 1e-9*vkk) tmp[m++] = k;
+    }
+    for(int a = 0; a < m; a++) idx[a] = tmp[m - 1 - a];
+    free(tmp); free(S); free(rhs); free(ip);
+    return m;
+}
 /* ---------------- xtivreg, re (v1.6.118) ----------------
  * The random-effects instrumental-variables estimator, G2SLS (Balestra
  * and Varadharajan-Krishnakumar) by default and EC2SLS (Baltagi) with
@@ -663,7 +711,9 @@ static int xtiv_re(Cmd *c, const char *dep, const char *pname, const char *endl,
     }
     /* small: the same variance, t with N less the slopes and F = chi2/df
      * (Stata's e(F) 257.856352 and e(df_r) 188 of run 42) */
-    long dfr = n - dfm;
+    /* with small and vce(robust) together Stata's e(df_r) is the number
+     * of panels (10 on the Grunfeld panel, run 43) */
+    long dfrz = n - dfm, dfr = small && robust ? Ng : n - dfm;
     double Fst = dfm > 0 ? chi2/dfm : 0;
     double pchi = dfm > 0 ? (small ? gsl_cdf_fdist_Q(Fst, (double)dfm, (double)dfr)
                                    : gsl_cdf_chisq_Q(chi2, (double)dfm)) : 1.0;
@@ -756,7 +806,7 @@ static int xtiv_re(Cmd *c, const char *dep, const char *pname, const char *endl,
         if(small){ RSET("e(F)", "%.17g", Fst); RSET("e(df_r)", "%ld", dfr); }
         else RSET("e(chi2)", "%.17g", chi2);
         RSET("e(m_p)", "%.17g", pchi);
-        RSET("e(df_rz)", "%ld", dfr);
+        RSET("e(df_rz)", "%ld", dfrz);
         RSET("e(N_clust)", "%d", Ng);
         RSET("e(Tcon)", "%d", Tmin == Tmax ? 1 : 0);
         /* theta: one number when the panels are balanced, e(theta); its
@@ -924,6 +974,47 @@ static int xtivreg_core(Cmd *c, int *ntemps)
         free(names); free(y); free(X); free(Z); free(pv); free(g); free(used);
         return rc;
     }
+    /* A regressor or an instrument that does not vary within the panels
+     * is nothing after the within transform.  Stata omits it and goes
+     * on, the regressor staying in e(b) as o.name with a zero (run 43);
+     * until v1.6.119 tea stopped ("Z'Z singular").  They are taken out
+     * here and the regressors put back, with zeros, for the table and
+     * e(b). */
+    int Kfull = K, *omx = calloc((size_t)K + 1, sizeof(int));
+    char (*names_full)[33] = names;
+    {
+        double *gmn = malloc((size_t)Ng*sizeof(double)), *gct = calloc((size_t)Ng, sizeof(double));
+        for(long i2 = 0; i2 < n; i2++) gct[g[i2]] += 1.0;
+        int kk = 0, lk = 0;
+        for(int pass = 0; pass < 2; pass++){
+            double *M = pass ? Z : X; int nc = pass ? L : K;
+            for(int k = 0; k < nc; k++){
+                double *col = M + (size_t)k*n, ss = 0, sr = 0;
+                for(int j = 0; j < Ng; j++) gmn[j] = 0;
+                for(long i2 = 0; i2 < n; i2++) gmn[g[i2]] += col[i2];
+                for(long i2 = 0; i2 < n; i2++){
+                    double w = col[i2] - gmn[g[i2]]/gct[g[i2]]; ss += w*w; sr += col[i2]*col[i2]; }
+                int flat = !(ss > 1e-18*(sr + 1.0));
+                if(pass){ if(!flat){ if(lk != k) memmove(Z + (size_t)lk*n, col, (size_t)n*sizeof(double)); lk++; } }
+                else { omx[k] = flat; if(!flat){ if(kk != k) memmove(X + (size_t)kk*n, col, (size_t)n*sizeof(double)); kk++; } }
+            }
+        }
+        free(gmn); free(gct);
+        if(kk != K){
+            names = calloc((size_t)kk + 1, 33);
+            int j = 0;
+            for(int k = 0; k < K; k++) if(!omx[k]) snprintf(names[j++], 33, "%s", names_full[k]);
+            snprintf(names[kk], 33, "_cons");
+        }
+        K = kk; L = lk;
+        if(K < 1 || L < K){
+            tea_err("xtivreg, fe: %s\n", K < 1 ? "no regressor varies within the panels"
+                    : "fewer instruments than regressors vary within the panels: the equation is not identified");
+            if(names != names_full) free(names);
+            free(names_full); free(omx); free(y); free(X); free(Z); free(pv); free(g); free(used);
+            return K < 1 ? 2000 : 481;
+        }
+    }
     /* the data as they stand, for the results beside the coefficients */
     double *yraw = malloc((size_t)n*sizeof(double)), *Xraw = malloc((size_t)n*K*sizeof(double));
     memcpy(yraw, y, (size_t)n*sizeof(double)); memcpy(Xraw, X, (size_t)n*K*sizeof(double));
@@ -943,7 +1034,9 @@ static int xtivreg_core(Cmd *c, int *ntemps)
     double *Xhat = malloc((size_t)n*(K+1)*sizeof(double));
     for(int k = 0; k < K; k++){
         if(p2_ols(Z, X + (size_t)k*n, n, L, bz, NULL)){
-            tea_err("xtivreg, fe: an instrument or exogenous regressor does not vary within the panels, or the instruments are collinear (Z'Z singular)\n");
+            tea_err("xtivreg, fe: the instruments are collinear within the panels (Z'Z singular)\n");
+            if(names != names_full) free(names_full);
+            free(omx);
             free(names); free(y); free(X); free(Z); free(pv); free(g); free(bz); free(Xhat);
             free(yraw); free(Xraw); free(xbar); free(used);
             return 2000; }
@@ -1043,7 +1136,8 @@ static int xtivreg_core(Cmd *c, int *ntemps)
      *             with the dummies, P projecting on the instruments and
      *             the dummies. */
     double tssw = 0, r2w, r2b, r2o, sig_u = 0, sig_e = sqrt(ssr/(double)dfr), corr_uxb = 0;
-    double chi2 = 0, F_f = NAN, F_fp = NAN, Tmin = 1e300, Tmax = 0;
+    double chi2 = 0, Fsm = NAN, F_f = NAN, F_fp = NAN, Tmin = 1e300, Tmax = 0;
+    int vrank = K1;
     {
         for(long i2 = 0; i2 < n; i2++) tssw += (y[i2] - ybar)*(y[i2] - ybar);
         r2w = tssw > 0 ? 1.0 - ssr/tssw : NAN;
@@ -1072,20 +1166,22 @@ static int xtivreg_core(Cmd *c, int *ntemps)
             corr_uxb = sxy < 0 ? -sqrt(c2) : sqrt(c2);
         }
         r2b = xtiv_corr2(xm, ymn, Ng); r2o = xtiv_corr2(xb, yraw, n);
-        /* chi2: with the conventional variance only.  The robust one,
-         * clustered on the panels, is singular over the constant (the
-         * within residuals sum to zero in every panel), and what Stata
-         * reports then is not known yet (probed in run 43). */
-        if(o_robust) chi2 = NAN;
-        else {   double *S = malloc((size_t)K1*K1*sizeof(double)), *rhs = malloc((size_t)K1*sizeof(double));
-            int *ip2 = malloc((size_t)K1*sizeof(int));
-            memcpy(S, V, (size_t)K1*K1*sizeof(double)); memcpy(rhs, b, (size_t)K1*sizeof(double));
-            if(!LAPACKE_dgesv(LAPACK_COL_MAJOR, K1, 1, S, K1, ip2, rhs, K1))
-                for(int k = 0; k < K1; k++) chi2 += b[k]*rhs[k];
-            free(S); free(rhs); free(ip2);
+        /* chi2 over the coefficients the variance allows: all of them
+         * with the conventional one; the robust one, clustered on the
+         * panels, is singular over the constant (the within residuals
+         * sum to zero in every panel) and one coefficient is left out,
+         * as Stata leaves it (85.717976 and e(rank) 2 in run 43).  With
+         * small, F: the Wald statistic of the slopes over their number
+         * (228.83851, F(2, 154)). */
+        {   int *idx = malloc((size_t)K1*sizeof(int));
+            vrank = xtiv_wald_keep(V, K1, idx);
+            chi2 = xtiv_wald(V, b, K1, idx, vrank);
+            for(int k = 0; k < K; k++) idx[k] = k;
+            Fsm = xtiv_wald(V, b, K1, idx, K)/(double)K;
+            free(idx);
         }
         /* F_f */
-        if(Ng > 1 && dfr > 0 && !o_robust){
+        if(Ng > 1 && dfr > 0){
             double *H = malloc((size_t)n*K1*sizeof(double)), *R = malloc((size_t)n*K1*sizeof(double));
             double *A2 = malloc((size_t)K1*K1*sizeof(double)), *br = malloc((size_t)K1*sizeof(double));
             double *er = malloc((size_t)n*sizeof(double)), *fit = malloc((size_t)n*sizeof(double));
@@ -1127,6 +1223,21 @@ static int xtivreg_core(Cmd *c, int *ntemps)
     }
     double rho = sig_u*sig_u + sig_e*sig_e > 0 ? sig_u*sig_u/(sig_u*sig_u + sig_e*sig_e) : 0;
     double chi2p = isfinite(chi2) ? gsl_cdf_chisq_Q(chi2, (double)K) : NAN;
+    double Fsmp = isfinite(Fsm) ? gsl_cdf_fdist_Q(Fsm, (double)K, (double)dfr) : NAN;
+    /* the omitted regressors back in their places */
+    int K1T = Kfull + 1;
+    double *bT = b, *VT = V;
+    if(Kfull != K){
+        bT = calloc((size_t)K1T, sizeof(double)); VT = calloc((size_t)K1T*K1T, sizeof(double));
+        int *pos = malloc((size_t)K1*sizeof(int)), j = 0;
+        for(int k = 0; k < Kfull; k++) if(!omx[k]) pos[j++] = k;
+        pos[K] = Kfull;
+        for(int a = 0; a < K1; a++){
+            bT[pos[a]] = b[a];
+            for(int d = 0; d < K1; d++) VT[(size_t)pos[d]*K1T + pos[a]] = V[(size_t)d*K1 + a];
+        }
+        free(pos);
+    }
     /* z statistics, as Stata reports for every xtivreg estimator; t
      * with the residual degrees of freedom when small is given (until
      * v1.6.117 the table was always the t one) */
@@ -1142,13 +1253,18 @@ static int xtivreg_core(Cmd *c, int *ntemps)
         printf("%-47s                avg = %8.1f\n", h1, (double)n/Ng);
         snprintf(h1, sizeof h1, "            overall = %.4f", r2o);
         printf("%-47s                max = %8g\n", h1, Tmax);
-        if(isfinite(chi2)){
+        if(o_small && isfinite(Fsm)){
+            snprintf(h2, sizeof h2, "F(%d, %ld) = %.2f", K, dfr, Fsm);
+            printf("%-47s Prob > F         = %8.4f\n", h2, Fsmp);
+        } else if(isfinite(chi2)){
             snprintf(h2, sizeof h2, "Wald chi2(%d) = %.2f", K, chi2);
             printf("%-47s Prob > chi2      = %8.4f\n", h2, chi2p);
         }
         snprintf(h2, sizeof h2, "corr(u_i, Xb) = %.4f", corr_uxb);
         printf("%s\n", h2);
-        p2_table(c->f->vars[yi].name, names, b, V, K1, (int)dfr, o_small ? 1 : 0);
+        p2_table(c->f->vars[yi].name, names_full, bT, VT, K1T, (int)dfr, o_small ? 1 : 0);
+        for(int k = 0; k < Kfull; k++) if(omx[k])
+            printf("note: %s omitted: it does not vary within the panels\n", names_full[k]);
         printf("     sigma_u | %10.8g\n     sigma_e | %10.8g\n         rho | %10.8g   (fraction of variance due to u_i)\n",
                sig_u, sig_e, rho);
         if(isfinite(F_f)) printf("F test that all u_i = 0:  F(%d, %ld) = %.2f   Prob > F = %.4f\n", Ng - 1, dfr, F_f, F_fp);
@@ -1156,9 +1272,10 @@ static int xtivreg_core(Cmd *c, int *ntemps)
         printf("Endogenous: %s...   Instruments: within-demeaned exogenous regressors plus the excluded ones\n",
                c->f->vars[endo[0]].name);
     }
-    p2_post(c, "xtivreg", c->f->vars[yi].name, names, b, V, K1, n, (int)dfr, used, Nfull, Ng);
+    p2_post(c, "xtivreg", c->f->vars[yi].name, names_full, bT, VT, K1T, n, (int)dfr, used, Nfull, Ng);
     {
         Estimates *ee = c->ws->last_est;
+        for(int k = 0; k < Kfull; k++) ee->omitted[k] = omx[k];
         ee->use_z = o_small ? 0 : 1;
         if(o_robust){ ee->se_kind = SE_CLUSTER; snprintf(ee->cluster_var, sizeof ee->cluster_var, "%s", c->f->vars[pi].name); ee->n_clusters = Ng; }
         ee->r2_w = isfinite(r2w) && r2w >= 0 ? r2w : NAN; ee->r2_b = r2b; ee->r2_o = r2o;
@@ -1166,7 +1283,7 @@ static int xtivreg_core(Cmd *c, int *ntemps)
         ee->T_min = (long)Tmin; ee->T_max = (long)Tmax; ee->T_avg = (double)n/Ng;
         char bb[40];
         #define RSET(nm, fmt, v) do{ snprintf(bb, sizeof bb, fmt, v); mac_set(&c->ip->rret, nm, bb); }while(0)
-        RSET("e(rank)", "%d", K1);
+        RSET("e(rank)", "%d", vrank);
         RSET("e(df_b)", "%d", K);
         RSET("e(df_m)", "%d", K + Ng);
         RSET("e(df_a)", "%d", Ng - 1);
@@ -1185,7 +1302,8 @@ static int xtivreg_core(Cmd *c, int *ntemps)
         if(isfinite(r2w) && r2w >= 0) RSET("e(r2_w)", "%.17g", r2w); else mac_set(&c->ip->rret, "e(r2_w)", ".");
         RSET("e(r2_b)", "%.17g", r2b);
         RSET("e(r2_o)", "%.17g", r2o);
-        if(isfinite(chi2)){ RSET("e(chi2)", "%.17g", chi2); RSET("e(chi2_p)", "%.17g", chi2p); }
+        if(o_small){ if(isfinite(Fsm)){ RSET("e(F)", "%.17g", Fsm); RSET("e(F_p)", "%.17g", Fsmp); } }
+        else if(isfinite(chi2)){ RSET("e(chi2)", "%.17g", chi2); RSET("e(chi2_p)", "%.17g", chi2p); }
         if(isfinite(F_f)){ RSET("e(F_f)", "%.17g", F_f); RSET("e(F_fp)", "%.17g", F_fp); }
         #undef RSET
         mac_set(&c->ip->rret, "e(model)", "fe");
@@ -1193,6 +1311,9 @@ static int xtivreg_core(Cmd *c, int *ntemps)
         if(o_robust) mac_set(&c->ip->rret, "e(vcetype)", "Robust");
     }
     free(yraw); free(Xraw);
+    if(bT != b){ free(bT); free(VT); }
+    if(names != names_full) free(names_full);
+    free(omx);
     free(names); free(y); free(X); free(Z); free(pv); free(g); free(bz);
     free(Xhat); free(b); free(A); free(Ainv); free(ipiv); free(u); free(V);
     free(XhX); free(used);

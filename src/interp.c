@@ -629,7 +629,7 @@ static int ext_simple(Interp *ip, const char *spec, char **out, char *err, size_
          * (lev:_cons), the plain ones leave it out, as Stata's do */
         char mn[64]; int cols = fcn[0] == 'c', full = strstr(fcn, "full") != NULL;
         if(!ext_word(&p, mn, sizeof mn)){ snprintf(err, nerr, ": %s must be followed by a matrix name", fcn); return -1; }
-        const char (*nmv)[33] = NULL; int nn = 0;
+        const char (*nmv)[33] = NULL; int nn = 0; const int *omv = NULL;
         static const char one[1][33] = {"y1"};
         (void)one;
         TeaMat *m = tea_mat_get(mn);
@@ -638,19 +638,21 @@ static int ext_simple(Interp *ip, const char *spec, char **out, char *err, size_
         else if(!strcmp(mn, "e(b)") || !strcmp(mn, "e(V)")){
             Estimates *E = ip->ws->last_est;
             if(E && E->K >= 1 && E->b){
-                if(cols || mn[2] == 'V'){ nmv = (const char (*)[33])E->xnames; nn = E->K; }
+                if(cols || mn[2] == 'V'){ nmv = (const char (*)[33])E->xnames; nn = E->K; omv = E->omitted; }
                 else { nmv = one; nn = 1; }
             }
         }
 #endif
         if(!nn){ snprintf(err, nerr, ": %s: matrix %s not found", fcn, mn); return -1; }
-        size_t cap2 = (size_t)nn*34 + 8, w = 0; char *b = malloc(cap2); b[0] = 0;
+        size_t cap2 = (size_t)nn*36 + 8, w = 0; char *b = malloc(cap2); b[0] = 0;
         for(int k = 0; k < nn; k++){
             char gen[16]; const char *nm = nmv ? nmv[k] : NULL;
             if(!nm || !nm[0]){ snprintf(gen, sizeof gen, "%c%d", cols ? 'c' : 'r', k + 1); nm = gen; }
             if(!full){ const char *cl = strchr(nm, ':'); if(cl) nm = cl + 1; }
             size_t L = strlen(nm);
             if(w) b[w++] = ' ';
+            /* an omitted coefficient is o.name, as in Stata */
+            if(omv && omv[k]){ b[w++] = 'o'; b[w++] = '.'; }
             memcpy(b + w, nm, L); w += L; b[w] = 0;
         }
         *out = b; return 1;
