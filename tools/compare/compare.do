@@ -4436,4 +4436,145 @@ capture scalar zzpin = _b[/observable:var(flow)]
 display "PIN y7.ratio.varobs " %12.1f zzpin
 constraint drop _all
 
+* Y8. estat after regress (tea from v1.6.113): vif, hettest, ovtest,
+* dwatson, bgodfrey, archlm; summarize and vce.
+use longley, clear
+quietly tsset year
+quietly regress employed gnp unemployed armedforces
+capture noisily quietly estat vif
+display "PIN y8.vif.rc " _rc
+display "PIN y8.vif " %12.6f r(vif_1) " " %12.6f r(vif_2) " " %12.6f r(vif_3) " `r(name_1)' `r(name_3)'"
+quietly regress employed gnp unemployed armedforces
+capture noisily quietly estat vif, uncentered
+display "PIN y8.vif.unc " %12.5f r(vif_1) " " %12.5f r(vif_2) " " %12.5f r(vif_4) " `r(name_2)'"
+quietly regress employed gnp unemployed armedforces
+capture noisily quietly estat hettest
+display "PIN y8.het.rc " _rc
+display "PIN y8.het " %12.7f r(chi2) " " r(df) " " %10.7f r(p)
+capture noisily quietly estat hettest, rhs
+display "PIN y8.het.rhs " %12.7f r(chi2) " " r(df) " " %10.7f r(p)
+capture noisily quietly estat hettest gnp, iid
+display "PIN y8.het.iid " %12.7f r(chi2) " " r(df) " " %10.7f r(p)
+capture noisily quietly estat hettest gnp armedforces
+display "PIN y8.het.vars " %12.7f r(chi2) " " r(df) " " %10.7f r(p)
+capture noisily quietly estat hettest, fstat
+display "PIN y8.het.f.rc " _rc
+display "PIN y8.het.f " %12.7f r(F) " " %10.7f r(p)
+display "PROBE y8.het.f.df " r(df_m) " " r(df_r) " " r(df)
+capture noisily quietly estat ovtest
+display "PIN y8.reset.rc " _rc
+display "PIN y8.reset " %12.7f r(F) " " r(df) " " r(df_r) " " %10.7f r(p)
+capture noisily quietly estat ovtest, rhs
+display "PIN y8.reset.rhs " %12.6f r(F) " " r(df) " " r(df_r) " " %10.7f r(p)
+capture noisily quietly estat dwatson
+display "PIN y8.dw.rc " _rc
+display "PIN y8.dw " %12.8f r(dw) " " r(k) " " r(N)
+capture noisily quietly estat bgodfrey
+display "PIN y8.bg.rc " _rc
+capture matrix y8a = r(chi2)
+capture matrix y8p = r(p)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y8a[1,1]
+capture scalar zzpin2 = y8p[1,1]
+display "PIN y8.bg1 " %12.7f zzpin " " %10.7f zzpin2
+capture noisily quietly estat bgodfrey, lags(1 2)
+capture matrix y8a = r(chi2)
+capture matrix y8p = r(p)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y8a[1,2]
+capture scalar zzpin2 = y8p[1,2]
+display "PIN y8.bg2 " %12.7f zzpin " " %10.7f zzpin2 " " colsof(y8a)
+capture noisily quietly estat bgodfrey, lags(2) nomiss0
+capture matrix y8a = r(chi2)
+scalar zzpin = .
+capture scalar zzpin = y8a[1,1]
+display "PIN y8.bg2.nomiss0 " %12.7f zzpin
+capture noisily quietly estat archlm, lags(1 2)
+display "PIN y8.arch.rc " _rc
+capture matrix drop y8a
+capture matrix y8a = r(arch)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y8a[1,1]
+capture scalar zzpin2 = y8a[1,2]
+display "PIN y8.arch " %12.8f zzpin " " %12.8f zzpin2
+capture noisily quietly estat summarize
+display "PIN y8.summ.rc " _rc
+capture matrix drop y8a
+capture matrix y8a = r(stats)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y8a[2,1]
+capture scalar zzpin2 = y8a[2,2]
+display "PIN y8.summ " rowsof(y8a) " " colsof(y8a) " " %12.6f zzpin " " %12.6f zzpin2
+capture noisily quietly estat vce
+display "PIN y8.vce.rc " _rc
+capture matrix drop y8a
+capture matrix y8a = r(V)
+scalar zzpin = .
+capture scalar zzpin = y8a[2,1]/_se[gnp]/_se[unemployed]
+display "PIN y8.vce " %12.8f zzpin
+capture noisily quietly estat vce, correlation
+capture matrix drop y8a
+capture matrix y8a = r(V)
+scalar zzpin = .
+capture scalar zzpin = y8a[2,1]
+display "PROBE y8.vce.corr " %12.8f zzpin
+* a regression through the origin: vif about the mean is refused
+quietly regress employed gnp unemployed armedforces, noconstant
+capture noisily quietly estat vif
+display "PIN y8.vif.nocons.rc " _rc
+* asked of Stata: the tests after robust standard errors, and after weights
+quietly regress employed gnp unemployed armedforces, vce(robust)
+capture noisily quietly estat hettest
+display "PROBE y8.robust.het.rc " _rc
+capture noisily quietly estat ovtest
+display "PROBE y8.robust.reset.rc " _rc
+capture noisily quietly estat vif
+display "PROBE y8.robust.vif.rc " _rc
+capture noisily quietly estat bgodfrey
+display "PROBE y8.robust.bg.rc " _rc
+quietly regress employed gnp unemployed armedforces [aweight = population]
+capture noisily quietly estat hettest
+display "PROBE y8.weights.het.rc " _rc
+capture noisily quietly estat vif
+display "PROBE y8.weights.vif.rc " _rc " " %10.5f r(vif_1)
+capture noisily quietly estat ovtest
+display "PROBE y8.weights.reset.rc " _rc " " %10.5f r(F)
+* a longer series, with lags among the regressors
+use nile, clear
+quietly tsset year
+quietly regress flow L.flow L2.flow
+capture noisily quietly estat bgodfrey, lags(1/3)
+capture matrix drop y8a
+capture matrix y8a = r(chi2)
+scalar zzpin = .
+scalar zzpin2 = .
+capture scalar zzpin = y8a[1,1]
+capture scalar zzpin2 = y8a[1,3]
+display "PIN y8.nile.bg " %12.7f zzpin " " %12.7f zzpin2
+capture noisily quietly estat dwatson
+display "PIN y8.nile.dw " %12.8f r(dw) " " r(k) " " r(N)
+capture noisily quietly estat archlm
+capture matrix drop y8a
+capture matrix y8a = r(arch)
+scalar zzpin = .
+capture scalar zzpin = y8a[1,1]
+display "PIN y8.nile.arch " %12.7f zzpin
+capture noisily quietly estat hettest
+display "PIN y8.nile.het " %12.7f r(chi2) " " %10.7f r(p)
+capture noisily quietly estat ovtest
+display "PIN y8.nile.reset " %12.7f r(F) " " r(df) " " r(df_r)
+* asked of Stata: subcommands tea does not have
+capture noisily quietly estat imtest, white
+display "PROBE y8.imtest.rc " _rc " " %12.6f r(chi2) " " r(df)
+capture noisily quietly estat durbinalt
+capture matrix drop y8a
+capture matrix y8a = r(chi2)
+scalar zzpin = .
+capture scalar zzpin = y8a[1,1]
+display "PROBE y8.durbinalt " %12.7f zzpin
+
 display "PIN z.done 1"

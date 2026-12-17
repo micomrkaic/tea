@@ -90,8 +90,8 @@ sspace: if and in are available for a model written in the error form (with e. t
 predict: after sspace, predict is for a model written in the error form (with e. terms),
          and that fit must be the last one; for the others, sspace's smstates(stub) saves the smoothed states
 301
-line 144: estat vif: not available; tea has  estat ic
-198
+estat vif: for the estimates of regress; the last are of sspace
+321
 
 Information criteria (sspace)
 -----------------------------------------------------------------------------
