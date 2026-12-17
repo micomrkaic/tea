@@ -681,6 +681,15 @@ export excel     [vars] using FILE [if] [in] [, replace nolabel firstrow(variabl
   xtivreg y [x..] (endo = inst..) [if] [in], fe [robust]   panel IV (within)
 ```
 
+## `table`
+
+```
+  table rowvar [colvar] [if] [in] [, statistic(stat [varlist]).. nformat(%fmt [stat..]) nototals missing]
+      frequencies, or the statistics asked for, by the levels of one or two variables (Stata 17's table)
+      stats: frequency percent mean sd variance semean cv median min max range total count p1-p99 q1 q2 q3 iqr
+      table (rowvar) (colvar) and table () (colvar) too; one variable to a dimension
+```
+
 ## `estat`
 
 ```

@@ -306,7 +306,7 @@ static int estat_vif(Cmd *c)
 /* ---- hettest ---- */
 static int estat_hettest(Cmd *c, const char *rest)
 {
-    ED D; int rc = ed_load(c, "hettest", &D, 1);         /* after aweights: the weighted one, Stata's of run 38 */
+    ED D; int rc = ed_load(c, "hettest", &D, 2);         /* after aweights and fweights: the weighted one (Stata's, runs 38 and 40) */
     if(rc) return rc;
     if(c->ws->last_est->se_kind != SE_CLASSICAL){
         /* as Stata (498, run 37) */
@@ -330,15 +330,15 @@ static int estat_hettest(Cmd *c, const char *rest)
     if(o_rhs) for(int j = 0; j < D.ns; j++) memcpy(Z + (size_t)(q++)*D.N, D.X + (size_t)j*D.N, (size_t)D.N*sizeof(double));
     for(long i = 0; i < D.N; i++) Z[(size_t)q*D.N + i] = 1.0;
     double *u = malloc((size_t)D.N*sizeof(double));
-    double s2 = D.rss/D.N;
+    double s2 = D.rss/D.Neff;
     for(long i = 0; i < D.N; i++) u[i] = D.e[i]*D.e[i]/((o_iid || o_f) ? 1.0 : s2);
     double rss, tss; int rk;
     aux_ols(Z, u, D.N, q + 1, 1, D.sw, &rss, &tss, &rk);
     int df = rk - 1;
     if(df < 1){ tea_err("estat hettest: the variables do not vary in the estimation sample\n"); free(Z); free(u); ed_free(&D); return 198; }
-    double stat, p; long dfr = D.N - df - 1;
+    double stat, p; long dfr = (long)(D.Neff + 0.5) - df - 1;
     if(o_f){ stat = ((tss - rss)/df)/(rss/dfr); p = gsl_cdf_fdist_Q(stat, df, (double)dfr); }
-    else if(o_iid){ stat = D.N*(1.0 - rss/tss); p = gsl_cdf_chisq_Q(stat, df); }
+    else if(o_iid){ stat = D.Neff*(1.0 - rss/tss); p = gsl_cdf_chisq_Q(stat, df); }
     else { stat = (tss - rss)/2.0; p = gsl_cdf_chisq_Q(stat, df); }
     if(!c->quiet){
         Estimates *e = c->ws->last_est;
@@ -573,7 +573,7 @@ static int estat_dwatson(Cmd *c)
 static int estat_bgodfrey(Cmd *c, int alt)
 {
     const char *me = alt ? "durbinalt" : "bgodfrey";
-    ED D; int rc = ed_load(c, me, &D, 0);
+    ED D; int rc = ed_load(c, me, &D, 1);                /* after aweights: of the residuals as they are (Stata's, run 40) */
     if(rc) return rc;
     if(c->ws->last_est->se_kind != SE_CLASSICAL){
         /* as Stata (198, run 37) */
@@ -654,7 +654,7 @@ static int estat_bgodfrey(Cmd *c, int alt)
 
 static int estat_archlm(Cmd *c)
 {
-    ED D; int rc = ed_load(c, "archlm", &D, 0);
+    ED D; int rc = ed_load(c, "archlm", &D, 1);
     if(rc) return rc;
     if(c->ws->last_est->se_kind != SE_CLASSICAL){
         /* as Stata (198, run 38) */
@@ -840,7 +840,7 @@ static int iv_load(Cmd *c, const char *what, IVD *V, int robust_ok)
     if(rc) return rc;
     ED *D = &V->D;
     int sk = c->ws->last_est->se_kind;
-    if(sk != SE_CLASSICAL && !(robust_ok && sk == SE_ROBUST)){
+    if(sk != SE_CLASSICAL && !(robust_ok && sk == SE_ROBUST) && !(robust_ok >= 2 && sk == SE_CLUSTER)){
         tea_err("estat %s: after %s standard errors Stata gives other tests; they are not built in tea\n", what,
                 sk == SE_ROBUST ? "robust" : "clustered");
         iv_free(V); return 198; }
@@ -873,13 +873,15 @@ static int iv_load(Cmd *c, const char *what, IVD *V, int robust_ok)
     return 0;
 }
 
+static double robust_wald(const double *A0, const double *y, long N, int K1, int p, const int *grp, int G);
 static int estat_firststage(Cmd *c)
 {
-    IVD V; int rc = iv_load(c, "firststage", &V, 0);
+    IVD V; int rc = iv_load(c, "firststage", &V, 1);
     if(rc) return rc;
     ED *D = &V.D; long N = D->N; int p = V.p;
+    int robust = c->ws->last_est->se_kind == SE_ROBUST;
     double *E = malloc((size_t)N*p*sizeof(double)), *Yp = malloc((size_t)N*p*sizeof(double));
-    double st[64*7]; int qz = 0; long dfr = 0;
+    double st[64*8]; int qz = 0; long dfr = 0;
     for(int k = 0; k < p; k++){
         const double *yk = D->X + (size_t)V.en[k]*N;
         double rf, tf, rr, tr; int kf, kr;
@@ -888,13 +890,16 @@ static int estat_firststage(Cmd *c)
         else { rr = tf; kr = 0; memcpy(Yp + (size_t)k*N, yk, (size_t)N*sizeof(double)); }
         qz = kf - kr; dfr = N - kf;
         double r2 = 1.0 - rf/tf, F = qz > 0 && dfr > 0 ? ((rr - rf)/qz)/(rf/dfr) : NAN;
-        st[k*7+0] = r2; st[k*7+1] = dfr > 0 ? 1.0 - (1.0 - r2)*(double)(N - D->has_cons)/dfr : NAN;
-        st[k*7+2] = rr > 0 ? 1.0 - rf/rr : NAN; st[k*7+3] = F; st[k*7+4] = qz; st[k*7+5] = (double)dfr;
-        st[k*7+6] = isnan(F) ? NAN : gsl_cdf_fdist_Q(F, qz, (double)dfr);
+        /* after vce(robust) the F is the robust one (v1.6.117, Stata's of run 40): the excluded instruments lead in W */
+        if(robust) F = (qz == V.nz && kf == V.Kw) ? robust_wald(V.W, yk, N, V.Kw, V.nz, NULL, 0) : NAN;
+        st[k*8+0] = r2; st[k*8+1] = dfr > 0 ? 1.0 - (1.0 - r2)*(double)(N - D->has_cons)/dfr : NAN;
+        st[k*8+2] = rr > 0 ? 1.0 - rf/rr : NAN; st[k*8+3] = F; st[k*8+4] = qz; st[k*8+5] = (double)dfr;
+        st[k*8+6] = isnan(F) ? NAN : gsl_cdf_fdist_Q(F, qz, (double)dfr);
+        st[k*8+7] = NAN;        /* Stata's matrix has an eighth column, missing in every case seen (runs 39 and 40) */
     }
     /* Cragg and Donald: the smallest eigenvalue of S^-1/2 (Yp'Yp - E'E) S^-1/2 / qz, S = E'E/dfr */
     double mineig = NAN;
-    if(qz > 0 && dfr > 0){
+    if(qz > 0 && dfr > 0 && !robust){
         double A[64*64], S[64*64];
         for(int a = 0; a < p; a++) for(int b = 0; b < p; b++){
             double ee = 0, yy = 0;
@@ -926,53 +931,38 @@ static int estat_firststage(Cmd *c)
     if(!c->quiet){
         printf("\nFirst-stage regressions: each instrumented variable on the instruments\n\n");
         printf("             |            Adjusted     Partial\n");
-        printf("    Variable |     R-sq.     R-sq.       R-sq.    F(%d,%ld)   Prob > F\n", qz, dfr);
+        printf("    Variable |     R-sq.     R-sq.       R-sq.  %sF(%d,%ld)   Prob > F\n", robust ? "Robust " : "  ", qz, dfr);
         printf("-------------+-------------------------------------------------------\n");
         for(int k = 0; k < p; k++)
-            printf("%12.12s | %9.4f %9.4f   %9.4f  %9.4f     %6.4f\n", D->names[V.en[k]], st[k*7], st[k*7+1], st[k*7+2], st[k*7+3], st[k*7+6]);
+            printf("%12.12s | %9.4f %9.4f   %9.4f  %9.4f     %6.4f\n", D->names[V.en[k]], st[k*8], st[k*8+1], st[k*8+2], st[k*8+3], st[k*8+6]);
         printf("-------------+-------------------------------------------------------\n");
-        printf("Minimum eigenvalue statistic (Cragg-Donald) = %.4f\n", mineig);
-        printf("(the critical values of Stock and Yogo are not shown)\n");
+        if(!robust){
+            printf("Minimum eigenvalue statistic (Cragg-Donald) = %.4f\n", mineig);
+            printf("(the critical values of Stock and Yogo are not shown)\n");
+        }
     }
-    char rn[64][33], cn[7][33] = { "rsq", "adjrsq", "pr2", "F", "df", "df_r", "pF" };
+    char rn[64][33], cn[8][33] = { "rsq", "adjrsq", "pr2", "F", "df", "df_r", "pF", "c8" };
     for(int k = 0; k < p; k++) snprintf(rn[k], 33, "%s", D->names[V.en[k]]);
-    rset(c, "r(mineig)", mineig);
-    tea_mat_set("r(singleresults)", p, 7, st, (const char (*)[33])rn, (const char (*)[33])cn);
+    if(!robust) rset(c, "r(mineig)", mineig); else rset(c, "r(df_r)", (double)dfr);
+    tea_mat_set("r(singleresults)", p, 8, st, (const char (*)[33])rn, (const char (*)[33])cn);
     free(E); free(Yp); iv_free(&V);
     return 0;
 }
 
-/* After vce(robust) (v1.6.116, to Stata's numbers of run 39):
- *   the robust score test: the first-stage residuals less their
- *     regression on the regressors, times the least-squares residuals of
- *     y on the regressors; N less the residual sum of squares of 1 on
- *     those products; chi2(p)
- *   the robust regression F: y on the regressors and the first-stage
- *     residuals; the Wald test of the latter with the HC1 covariance
- *     matrix, over p; F(p, N - K - p) */
-static int endog_robust(Cmd *c, IVD *V)
+/* y on the K1 columns of A0 (N x K1): the Wald test that the first p
+ * coefficients are 0, over p, with the covariance matrix robust to
+ * heteroskedasticity (HC1: N/(N-K1)) or, with groups, to clusters
+ * ((G/(G-1)) (N-1)/(N-K1)).  The columns are scaled to length 1 first;
+ * the test does not change.  Returns NAN where it cannot be had. */
+static double robust_wald(const double *A0, const double *y, long N, int K1, int p, const int *grp, int G)
 {
-    ED *D = &V->D; long N = D->N; int p = V->p, K = D->K, K1 = K + p;
-    double *Vr = malloc((size_t)N*p*sizeof(double)), *G = malloc((size_t)N*p*sizeof(double));
-    double *ue = malloc((size_t)N*sizeof(double)), *one = malloc((size_t)N*sizeof(double));
-    double r0, t0; int k0;
-    aux_ols_res(D->X, D->y, N, K, D->has_cons, NULL, &r0, &t0, &k0, ue);
-    for(int k = 0; k < p; k++){
-        double rf, tf; int kf;
-        aux_ols_res(V->W, D->X + (size_t)V->en[k]*N, N, V->Kw, D->has_cons, NULL, &rf, &tf, &kf, Vr + (size_t)k*N);
-        aux_ols_res(D->X, Vr + (size_t)k*N, N, K, D->has_cons, NULL, &rf, &tf, &kf, G + (size_t)k*N);
-        for(long i = 0; i < N; i++) G[(size_t)k*N + i] *= ue[i];
-    }
-    for(long i = 0; i < N; i++) one[i] = 1.0;
-    double rs, ts; int kg;
-    aux_ols(G, one, N, p, 0, NULL, &rs, &ts, &kg);
-    double score = N - rs, ps = gsl_cdf_chisq_Q(score, kg);
-    /* the regression with the residuals added: the columns scaled to
-     * length 1 (the test does not change), then the cross products */
+    long dfd = N - K1;
+    if(dfd < 1 || p < 1 || p > 64) return NAN;
     double *A = malloc((size_t)N*K1*sizeof(double)), *AtA = calloc((size_t)K1*K1, sizeof(double));
     double *b = calloc((size_t)K1, sizeof(double)), *M = calloc((size_t)K1*K1, sizeof(double)), *e = malloc((size_t)N*sizeof(double));
-    memcpy(A, Vr, (size_t)N*p*sizeof(double));                       /* the residuals first: their block is the leading one */
-    memcpy(A + (size_t)p*N, D->X, (size_t)N*K*sizeof(double));
+    double *Ay = calloc((size_t)K1, sizeof(double));
+    double F = NAN;
+    memcpy(A, A0, (size_t)N*K1*sizeof(double));
     for(int j = 0; j < K1; j++){
         double ss = 0;
         for(long i = 0; i < N; i++) ss += A[(size_t)j*N + i]*A[(size_t)j*N + i];
@@ -984,23 +974,28 @@ static int endog_robust(Cmd *c, IVD *V)
         for(long i = 0; i < N; i++) v += A[(size_t)a*N + i]*A[(size_t)b2*N + i];
         AtA[(size_t)b2*K1 + a] = AtA[(size_t)a*K1 + b2] = v;
     }
-    int rc = 0; double F = NAN, pF = NAN; long dfd = N - K1;
-    if(dfd < 1 || LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'L', K1, AtA, K1) != 0 || LAPACKE_dpotri(LAPACK_COL_MAJOR, 'L', K1, AtA, K1) != 0){
-        tea_err("estat endogenous: the regression with the first-stage residuals cannot be solved (the model is not identified)\n"); rc = 198;
-    } else {
+    if(LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'L', K1, AtA, K1) == 0 && LAPACKE_dpotri(LAPACK_COL_MAJOR, 'L', K1, AtA, K1) == 0){
         for(int a = 0; a < K1; a++) for(int b2 = 0; b2 < a; b2++) AtA[(size_t)a*K1 + b2] = AtA[(size_t)b2*K1 + a];
-        double *Ay = calloc((size_t)K1, sizeof(double));
-        for(int a = 0; a < K1; a++) for(long i = 0; i < N; i++) Ay[a] += A[(size_t)a*N + i]*D->y[i];
+        for(int a = 0; a < K1; a++) for(long i = 0; i < N; i++) Ay[a] += A[(size_t)a*N + i]*y[i];
         for(int a = 0; a < K1; a++) for(int b2 = 0; b2 < K1; b2++) b[a] += AtA[(size_t)b2*K1 + a]*Ay[b2];
-        for(long i = 0; i < N; i++){ double f = D->y[i]; for(int a = 0; a < K1; a++) f -= A[(size_t)a*N + i]*b[a]; e[i] = f; }
-        for(int a = 0; a < K1; a++) for(int b2 = 0; b2 < K1; b2++){
-            double v = 0;
-            for(long i = 0; i < N; i++) v += A[(size_t)a*N + i]*A[(size_t)b2*N + i]*e[i]*e[i];
-            M[(size_t)b2*K1 + a] = v;
+        for(long i = 0; i < N; i++){ double f = y[i]; for(int a = 0; a < K1; a++) f -= A[(size_t)a*N + i]*b[a]; e[i] = f; }
+        double adj;
+        if(grp && G > 1){
+            double *S = calloc((size_t)G*K1, sizeof(double));
+            for(long i = 0; i < N; i++) for(int a = 0; a < K1; a++) S[(size_t)grp[i]*K1 + a] += A[(size_t)a*N + i]*e[i];
+            for(int g = 0; g < G; g++) for(int a = 0; a < K1; a++) for(int b2 = 0; b2 < K1; b2++)
+                M[(size_t)b2*K1 + a] += S[(size_t)g*K1 + a]*S[(size_t)g*K1 + b2];
+            free(S);
+            adj = ((double)G/(G - 1))*((double)(N - 1)/(double)dfd);
+        } else {
+            for(int a = 0; a < K1; a++) for(int b2 = 0; b2 < K1; b2++){
+                double v = 0;
+                for(long i = 0; i < N; i++) v += A[(size_t)a*N + i]*A[(size_t)b2*N + i]*e[i]*e[i];
+                M[(size_t)b2*K1 + a] = v;
+            }
+            adj = (double)N/(double)dfd;
         }
-        /* Vb = (N/(N-K1)) inv M inv; its leading p x p block */
         double Vp[64*64], T1[64];
-        double hc1 = (double)N/(double)dfd;
         for(int a = 0; a < p; a++) for(int b2 = 0; b2 < p; b2++){
             double v = 0;
             for(int k = 0; k < K1; k++){
@@ -1008,15 +1003,84 @@ static int endog_robust(Cmd *c, IVD *V)
                 for(int l = 0; l < K1; l++) w += M[(size_t)l*K1 + k]*AtA[(size_t)b2*K1 + l];
                 v += AtA[(size_t)k*K1 + a]*w;
             }
-            Vp[(size_t)b2*p + a] = hc1*v;
+            Vp[(size_t)b2*p + a] = adj*v;
         }
         for(int a = 0; a < p; a++) T1[a] = b[a];
         if(LAPACKE_dposv(LAPACK_COL_MAJOR, 'L', p, 1, Vp, p, T1, p) == 0){
             double w = 0;
             for(int a = 0; a < p; a++) w += b[a]*T1[a];
-            F = w/p; pF = gsl_cdf_fdist_Q(F, p, (double)dfd);
+            F = w/p;
         }
-        free(Ay);
+    }
+    free(A); free(AtA); free(b); free(M); free(e); free(Ay);
+    return F;
+}
+/* the clusters of the fit as numbers 0 .. G-1 over the rows of the sample; NULL if there are none */
+static int *cluster_ids(Cmd *c, const char *what, const ED *D, int *G)
+{
+    Estimates *e = c->ws->last_est;
+    *G = 0;
+    if(e->se_kind != SE_CLUSTER || !e->cluster_var[0]) return NULL;
+    int vi = var_find(c->f, e->cluster_var);
+    if(vi < 0){ tea_err("estat %s: the cluster variable %s is not in the data\n", what, e->cluster_var); return NULL; }
+    int *id = malloc((size_t)D->N*sizeof(int));
+    Variable *v = &c->f->vars[vi];
+    for(long i = 0; i < D->N; i++){
+        int found = -1;
+        for(long k = 0; k < i && found < 0; k++){
+            if(v->type == VT_NUM ? v->num[D->row[k]] == v->num[D->row[i]] : !strcmp(v->str[D->row[k]], v->str[D->row[i]])) found = id[k];
+        }
+        id[i] = found >= 0 ? found : (*G)++;
+    }
+    return id;
+}
+/* After vce(robust) (v1.6.116, to Stata's numbers of run 39):
+ *   the robust score test: the first-stage residuals less their
+ *     regression on the regressors, times the least-squares residuals of
+ *     y on the regressors; N less the residual sum of squares of 1 on
+ *     those products; chi2(p)
+ *   the robust regression F: y on the regressors and the first-stage
+ *     residuals; the Wald test of the latter with the HC1 covariance
+ *     matrix, over p; F(p, N - K - p) */
+static int endog_robust(Cmd *c, IVD *V)
+{
+    ED *D = &V->D; long N = D->N; int p = V->p, K = D->K, K1 = K + p;
+    double *Vr = malloc((size_t)N*p*sizeof(double)), *Gm = malloc((size_t)N*p*sizeof(double));
+    double *ue = malloc((size_t)N*sizeof(double)), *one = malloc((size_t)N*sizeof(double));
+    double r0, t0; int k0;
+    aux_ols_res(D->X, D->y, N, K, D->has_cons, NULL, &r0, &t0, &k0, ue);
+    for(int k = 0; k < p; k++){
+        double rf, tf; int kf;
+        aux_ols_res(V->W, D->X + (size_t)V->en[k]*N, N, V->Kw, D->has_cons, NULL, &rf, &tf, &kf, Vr + (size_t)k*N);
+        aux_ols_res(D->X, Vr + (size_t)k*N, N, K, D->has_cons, NULL, &rf, &tf, &kf, Gm + (size_t)k*N);
+        for(long i = 0; i < N; i++) Gm[(size_t)k*N + i] *= ue[i];
+    }
+    for(long i = 0; i < N; i++) one[i] = 1.0;
+    double rs, ts; int kg;
+    aux_ols(Gm, one, N, p, 0, NULL, &rs, &ts, &kg);
+    double score = N - rs, ps = gsl_cdf_chisq_Q(score, kg);
+    /* the regression with the first-stage residuals added; they are the leading columns */
+    double *A = malloc((size_t)N*K1*sizeof(double));
+    memcpy(A, Vr, (size_t)N*p*sizeof(double));
+    memcpy(A + (size_t)p*N, D->X, (size_t)N*K*sizeof(double));
+    int G = 0; int *grp = cluster_ids(c, "endogenous", D, &G);
+    int clus = c->ws->last_est->se_kind == SE_CLUSTER;
+    int rc = 0; long dfd = clus ? G - 1 : N - K1;
+    double F = (clus && !grp) ? NAN : robust_wald(A, D->y, N, K1, p, grp, G);
+    double pF = isnan(F) || dfd < 1 ? NAN : gsl_cdf_fdist_Q(F, p, (double)dfd);
+    free(A); free(grp);
+    if(isnan(F)){
+        tea_err("estat endogenous: the regression with the first-stage residuals cannot be solved (the model is not identified)\n"); rc = 198; }
+    if(!rc && clus){
+        /* after clustered standard errors Stata leaves the regression F alone (run 40) */
+        if(!c->quiet){
+            printf("\nTest of endogeneity (robust to clusters in %s)\n  H0: the instrumented variables are exogenous\n\n", c->ws->last_est->cluster_var);
+            printf("  Robust regression F(%d,%ld)  = %9.5g   (p = %6.4f)\n", p, dfd, F, pF);
+        }
+        rset(c, "r(df)", kg);
+        rset(c, "r(regF)", F); rset(c, "r(p_regF)", pF); rset(c, "r(regFdf_n)", p); rset(c, "r(regFdf_d)", (double)dfd);
+        free(Vr); free(Gm); free(ue); free(one);
+        return 0;
     }
     if(!rc){
         if(!c->quiet){
@@ -1027,17 +1091,17 @@ static int endog_robust(Cmd *c, IVD *V)
         rset(c, "r(r_score)", score); rset(c, "r(p_r_score)", ps); rset(c, "r(df)", kg);
         rset(c, "r(regF)", F); rset(c, "r(p_regF)", pF); rset(c, "r(regFdf_n)", p); rset(c, "r(regFdf_d)", (double)dfd);
     }
-    free(Vr); free(G); free(ue); free(one); free(A); free(AtA); free(b); free(M); free(e);
+    free(Vr); free(Gm); free(ue); free(one);
     return rc;
 }
 static int estat_endogenous(Cmd *c, const char *rest)
 {
     for(const char *q = rest; *q; q++) if(!isspace((unsigned char)*q)){
         tea_err("estat endogenous: the test of some of the instrumented variables is not built; without a list it tests all\n"); return 198; }
-    IVD V; int rc = iv_load(c, "endogenous", &V, 1);
+    IVD V; int rc = iv_load(c, "endogenous", &V, 2);
     if(rc) return rc;
     ED *D = &V.D; long N = D->N; int p = V.p;
-    if(c->ws->last_est->se_kind == SE_ROBUST){ rc = endog_robust(c, &V); iv_free(&V); return rc; }
+    if(c->ws->last_est->se_kind != SE_CLASSICAL){ rc = endog_robust(c, &V); iv_free(&V); return rc; }
     /* least squares of y on [Y X], then with the first-stage residuals added */
     int K1 = D->K + p;
     double *R = malloc((size_t)N*K1*sizeof(double));

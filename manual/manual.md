@@ -2029,6 +2029,40 @@ six: $N$, the log likelihood of the model without regressors (missing
 where there is none), the log likelihood, $k$, AIC, BIC.  tea leaves
 the scalars `r(aic)`, `r(bic)`, `r(ll)`, `r(df)` and `r(N)` beside it.
 
+## `table`: frequencies and statistics by one or two variables
+
+    table rep78                                  // frequencies
+    table rep78 foreign                          // a cross-tabulation
+    table foreign, statistic(mean price) statistic(sd price)
+    table rep78 foreign, statistic(median mpg) nformat(%9.1f)
+    table (rep78) (foreign)                      // Stata's parentheses
+    table () (foreign), statistic(mean price mpg)
+
+(From v1.6.117: the one-way and two-way forms of the command Stata
+has had since its release 17.)  The first variable gives the rows, the
+second the columns; `()` leaves a dimension empty.  Without
+`statistic()` the cells are frequencies.  The statistics:
+
+    frequency percent
+    mean sd variance semean cv median min max range total count
+    p1 .. p99   q1 q2 q3   iqr
+
+`frequency` counts the observations of a cell and `percent` is that
+over all the observations of the table; the others are of the
+variables named, over the observations of the cell in which the
+variable is there.  With a column variable and several statistics,
+each row level has a line to a statistic.  A total row and column are
+added unless `nototals`.  Observations in which a row or column
+variable is missing are left out unless `missing`.  `nformat(%9.2f)`
+formats every statistic but the counts; `nformat(%9.2f mean sd)` only
+those named.  Value labels are shown.  `r(N)`, `r(r)` and `r(c)` are
+left.
+
+Not built, each with a message: more than one variable to a dimension,
+a third dimension, `result`, `var` or `statistic` as a dimension,
+`command()`, weights, the other options of Stata's `table`, and the
+collection Stata leaves for `collect`.
+
 ## `estat` after `regress`: tests of the regression
 
     regress y x1 x2
@@ -2050,11 +2084,11 @@ memory, over the rows the fit used; if the residuals so found are not
 the fit's -- the data have changed since -- it says so and stops.
 They are for `regress`.  After analytic weights `vif`, `ovtest` and
 `hettest` are the weighted ones and `dwatson` is that of the residuals,
-as in Stata; `imtest` is refused there as in Stata (101), and
-`bgodfrey`, `durbinalt` and `archlm` are not built after weights.
-After frequency weights `vif` and `ovtest` are built (the regression of
-the rows written out); the others not, nor any after sampling or
-importance weights.  After robust or clustered
+as in Stata; `bgodfrey`, `durbinalt` and `archlm` are those of the
+residuals too; `imtest` is refused there as in Stata (101).  After
+frequency weights `vif`, `ovtest` and `hettest` are built (the
+regression of the rows written out); the others not, nor any after
+sampling or importance weights.  After robust or clustered
 standard errors `hettest` (error 498), `bgodfrey`, `durbinalt` and
 `archlm` (198) are refused, as in Stata; the others do not depend on
 the standard errors.
@@ -2127,7 +2161,8 @@ v1.6.116.)
   Cragg and Donald's matrix, which with one instrumented variable is
   that $F$.  Results: `r(singleresults)`, a row to a variable with the
   columns in that order and then the degrees of freedom and the
-  p-value; `r(mineig)`.  The critical values of Stock and Yogo are not
+  p-value (and an eighth column, as Stata's matrix has, missing in
+  every case seen); `r(mineig)`.  The critical values of Stock and Yogo are not
   shown.
 - **`estat endogenous`**: with $Q$ the fall in the residual sum of
   squares of least squares when the first-stage residuals are added to
@@ -2146,9 +2181,12 @@ score test, $\chi^2(p)$ (`r(r_score)`, `r(p_r_score)`), and the robust
 regression $F$, the test of the first-stage residuals added to the
 regression with the HC1 covariance matrix (`r(regF)`, `r(p_regF)`,
 `r(regFdf_n)`, `r(regFdf_d)`); `estat overid` gives Wooldridge's score
-test (`r(score)`, `r(p_score)`, `r(df)`).  `estat firststage` after
-`vce(robust)`, and all three after clustered standard errors, are not
-built and say so.  With as many instruments as instrumented variables
+test (`r(score)`, `r(p_score)`, `r(df)`); `estat firststage` gives
+the robust $F$ of the excluded instruments, and no minimum eigenvalue.
+After clustered standard errors `estat endogenous` gives the
+regression $F$ alone, with the clusters less one as its degrees of
+freedom; `estat firststage` and `estat overid` there are not built and
+say so.  With as many instruments as instrumented variables
 `estat overid` is error 498, as in Stata.
 `ivregress` leaves `e(instd)`, `e(insts)` and `e(exogr)` as Stata does.
 

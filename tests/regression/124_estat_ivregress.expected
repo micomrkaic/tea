@@ -58,10 +58,21 @@ Test of overidentifying restrictions (robust to heteroskedasticity)
 
   Score chi2(2) =   6.27298  (p = 0.0434)
 6.2729783 0.0434350 2
-estat firststage: after robust standard errors Stata gives other tests; they are not built in tea
-198
-estat endogenous: after clustered standard errors Stata gives other tests; they are not built in tea
-198
+
+First-stage regressions: each instrumented variable on the instruments
+
+             |            Adjusted     Partial
+    Variable |     R-sq.     R-sq.       R-sq.  Robust F(3,10)   Prob > F
+-------------+-------------------------------------------------------
+         gnp |    0.9950    0.9930      0.7397    13.8056     0.0007
+-------------+-------------------------------------------------------
+0
+
+Test of endogeneity (robust to clusters in year)
+  H0: the instrumented variables are exogenous
+
+  Robust regression F(1,14)  =    1.0313   (p = 0.3271)
+0
 estat endogenous: the test of some of the instrumented variables is not built; without a list it tests all
 198
 estat vif: for the estimates of regress; the last are of ivregress
